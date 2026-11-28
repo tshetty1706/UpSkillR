@@ -181,8 +181,10 @@ export const DedicatedVideoUpload = ({
     }
 
     try {
-      const token = sessionStorage.getItem('upskillr_token');
+      const token = sessionStorage.getItem('upskillr_token') || localStorage.getItem('upskillr_token');
       const authHeaders = token ? { Authorization: `Bearer ${token}` } : getAuthHeader();
+      const uploadHeaders = { ...authHeaders };
+      delete uploadHeaders['Content-Type'];
 
       // 2. Request direct upload credentials from backend
       setUploadProgress(15);
@@ -267,10 +269,12 @@ export const DedicatedVideoUpload = ({
         }
 
         if (!isReady) {
-          finalAssetId = credData.uploadId;
-          finalPlaybackId = credData.uploadId;
-          if (!finalThumbnail) {
-            finalThumbnail = 'https://images.unsplash.com/photo-1534972195531-a756b1126f24?w=600&auto=format&fit=crop&q=80';
+          // Upload succeeded on Mux, but encoding is still in progress — keep playbackId empty instead of putting uploadId into stream.mux.com
+          finalAssetId = credData.assetId || credData.uploadId;
+          finalPlaybackId = '';
+          finalVideoUrl = '';
+          if (!finalThumbnail && capturedThumbnails.length > 0) {
+            finalThumbnail = capturedThumbnails[0];
           }
         }
       } else {
@@ -284,9 +288,7 @@ export const DedicatedVideoUpload = ({
 
         const uploadDirectRes = await fetch(`${apiBase}/courses/${courseId}/curriculum/upload/video`, {
           method: 'POST',
-          headers: {
-            ...authHeaders
-          },
+          headers: uploadHeaders,
           body: formData
         });
 
@@ -335,10 +337,10 @@ export const DedicatedVideoUpload = ({
           allowFreePreview: false,
           addToLessonNotes: false,
           thumbnailUrl: capturedThumbnails[0] || finalThumbnail,
-          thumbnails: capturedThumbnails.length > 0 ? capturedThumbnails : [finalThumbnail],
+          thumbnails: capturedThumbnails.length > 0 ? capturedThumbnails : (finalThumbnail ? [finalThumbnail] : []),
           fileName: file.name,
           fileSize: formatBytes(file.size),
-          status: 'ready'
+          status: (finalPlaybackId || finalVideoUrl) ? 'ready' : 'processing'
         }
       };
 

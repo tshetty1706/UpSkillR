@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 
-const answerSchema = new mongoose.Schema({
+const quizAnswerSchema = new mongoose.Schema({
   questionId: { type: mongoose.Schema.Types.ObjectId, required: true },
   questionText: { type: String, required: true },
   questionType: {
@@ -19,7 +19,7 @@ const answerSchema = new mongoose.Schema({
   feedback: { type: String, default: '' }
 });
 
-const gradeRecordSchema = new mongoose.Schema({
+const quizGradeRecordSchema = new mongoose.Schema({
   score: { type: Number, required: true },
   maxScore: { type: Number, required: true },
   gradeResult: {
@@ -34,11 +34,17 @@ const gradeRecordSchema = new mongoose.Schema({
   feedback: { type: String, default: '' }
 });
 
-const assessmentSubmissionSchema = new mongoose.Schema({
+/**
+ * Single consolidated collection for ALL quiz attempts (1st official attempt + all retakes).
+ * Database unique partial index guarantees at most one official attempt per
+ * (courseId, quizId, learnerId) even under concurrent submissions.
+ */
+const quizAttemptSchema = new mongoose.Schema({
   courseId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Course',
-    required: true
+    required: true,
+    index: true
   },
   moduleId: {
     type: mongoose.Schema.Types.ObjectId,
@@ -48,38 +54,50 @@ const assessmentSubmissionSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     default: null
   },
-  assessmentId: {
+  quizId: {
     type: mongoose.Schema.Types.ObjectId,
-    required: true
+    required: true,
+    index: true
   },
-  assessmentTitle: {
+  quizTitle: {
     type: String,
-    default: 'Assessment'
+    default: 'Quiz'
   },
   learnerId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Learner',
-    required: true
+    required: true,
+    index: true
   },
   learnerName: {
     type: String,
-    required: true
+    required: true,
+    trim: true
   },
   learnerEmail: {
     type: String,
-    required: true
-  },
-  submittedAt: {
-    type: Date,
-    default: Date.now
+    required: true,
+    trim: true
   },
   startedAt: {
     type: Date,
     default: Date.now
   },
+  submittedAt: {
+    type: Date,
+    default: null
+  },
   attemptNumber: {
     type: Number,
+    required: true,
+    min: 1,
     default: 1
+  },
+  attemptType: {
+    type: String,
+    enum: ['OFFICIAL', 'RETAKE'],
+    default: 'OFFICIAL',
+    index: true
   },
   timeTakenSeconds: {
     type: Number,
@@ -95,7 +113,8 @@ const assessmentSubmissionSchema = new mongoose.Schema({
   },
   isOfficial: {
     type: Boolean,
-    default: false
+    default: false,
+    index: true
   },
   correctCount: {
     type: Number,
@@ -115,8 +134,9 @@ const assessmentSubmissionSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['in_progress', 'submitted', 'graded', 'pending_review'],
-    default: 'submitted'
+    enum: ['in_progress', 'submitted', 'graded', 'pending_review', 'expired'],
+    default: 'in_progress',
+    index: true
   },
   totalScore: {
     type: Number,
@@ -177,12 +197,29 @@ const assessmentSubmissionSchema = new mongoose.Schema({
       timestamp: { type: Date, default: Date.now }
     }
   ],
-  answers: [answerSchema],
-  gradeRecords: [gradeRecordSchema]
+  answers: [quizAnswerSchema],
+  gradeRecords: [quizGradeRecordSchema]
+}, {
+  timestamps: true
 });
 
-assessmentSubmissionSchema.index({ assessmentId: 1, learnerId: 1, attemptNumber: 1 });
-assessmentSubmissionSchema.index({ assessmentId: 1, learnerId: 1, status: 1 });
-assessmentSubmissionSchema.index({ courseId: 1, learnerId: 1 });
+// Prevent duplicate official quiz attempts for the same learner & quiz
+quizAttemptSchema.index(
+  { courseId: 1, quizId: 1, learnerId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { isOfficial: true }
+  }
+);
 
-module.exports = mongoose.model('AssessmentSubmission', assessmentSubmissionSchema, 'assessment_submissions');
+// Prevent duplicate attempt numbers per learner & quiz
+quizAttemptSchema.index(
+  { courseId: 1, quizId: 1, learnerId: 1, attemptNumber: 1 },
+  { unique: true }
+);
+
+quizAttemptSchema.index({ quizId: 1, learnerId: 1, status: 1 });
+quizAttemptSchema.index({ quizId: 1, isOfficial: 1, status: 1, totalScore: -1 });
+quizAttemptSchema.index({ courseId: 1, learnerId: 1 });
+
+module.exports = mongoose.model('QuizAttempt', quizAttemptSchema, 'quiz_attempts');

@@ -1,8 +1,48 @@
 const Course = require('../model/Course');
 const Enrolment = require('../model/Enrolment');
-const AssessmentSubmission = require('../model/AssessmentSubmission');
+const QuizAttempt = require('../model/QuizAttempt');
+const AssessmentAttempt = require('../model/AssessmentAttempt');
 const CompletionRecord = require('../model/CompletionRecord');
 const mongoose = require('mongoose');
+
+/**
+ * Fetches both QuizAttempt and AssessmentAttempt records for the specified courses
+ * and normalizes them into a unified analytics shape.
+ */
+async function fetchUnifiedAnalyticsAttempts(courseIds) {
+  const [quizRows, assessmentRows] = await Promise.all([
+    QuizAttempt.find({
+      courseId: { $in: courseIds },
+      status: { $in: ['submitted', 'graded', 'pending_review'] }
+    }).sort({ submittedAt: 1 }).lean(),
+    AssessmentAttempt.find({
+      courseId: { $in: courseIds },
+      submissionStatus: { $in: ['submitted', 'timed_out'] }
+    }).sort({ submittedAt: 1 }).lean()
+  ]);
+
+  const normalizedQuizzes = quizRows.map((q) => ({
+    ...q,
+    assessmentId: q.quizId,
+    assessmentTitle: q.quizTitle || 'Quiz',
+    assessmentType: 'quiz'
+  }));
+
+  const normalizedAssessments = assessmentRows.map((a) => ({
+    ...a,
+    assessmentId: a.assessmentId,
+    assessmentTitle: a.assessmentTitle || 'Assessment',
+    assessmentType: 'assessment',
+    totalScore: a.obtainedMarks ?? 0,
+    maxScore: a.totalMarks ?? 0,
+    status: 'graded',
+    gradeResult: a.resultStatus === 'PASS' ? 'passed' : a.resultStatus === 'FAIL' ? 'failed' : 'pending'
+  }));
+
+  return [...normalizedQuizzes, ...normalizedAssessments].sort(
+    (a, b) => new Date(a.submittedAt || 0) - new Date(b.submittedAt || 0)
+  );
+}
 
 /**
  * Helper to format date string YYYY-MM-DD to readable date like "Sep 15"
@@ -72,10 +112,8 @@ exports.getInstructorAnalytics = async (req, res) => {
 
       const totalAssessments = assessmentCount + quizCount;
 
-      // Total submissions for instructor courses
-      const submissions = await AssessmentSubmission.find({
-        courseId: { $in: courseIds }
-      }).sort({ submittedAt: 1 });
+      // Total submissions across quizzes (quiz_attempts) and assessments (assessment_attempts)
+      const submissions = await fetchUnifiedAnalyticsAttempts(courseIds);
 
       const totalSubmissions = submissions.length;
 
@@ -308,8 +346,8 @@ exports.getInstructorAnalytics = async (req, res) => {
       message: 'Resource usage analytics are not available yet.'
     };
 
-    // 5. Assessment Analytics
-    const courseSubmissions = await AssessmentSubmission.find({ courseId: course._id }).sort({ submittedAt: 1 });
+    // 5. Assessment & Quiz Analytics (consolidated from quiz_attempts + assessment_attempts)
+    const courseSubmissions = await fetchUnifiedAnalyticsAttempts([course._id]);
 
     // Build assessment stats grouped by assessmentId or assessmentTitle
     const assessmentMap = {};

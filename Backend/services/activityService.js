@@ -4,7 +4,8 @@ const Course = mongoose.models.Course || require('../model/Course');
 const Learner = mongoose.models.Learner || require('../model/Learner');
 const Enrolment = mongoose.models.Enrolment || require('../model/Enrolment');
 const Certificate = mongoose.models.Certificate || require('../model/Certificate');
-const AssessmentSubmission = mongoose.models.AssessmentSubmission || require('../model/AssessmentSubmission');
+const QuizAttempt = mongoose.models.QuizAttempt || require('../model/QuizAttempt');
+const AssessmentAttempt = mongoose.models.AssessmentAttempt || require('../model/AssessmentAttempt');
 const Bookmark = mongoose.models.Bookmark || require('../model/Bookmark');
 const PersonalNote = mongoose.models.PersonalNote || require('../model/PersonalNote');
 const PointTransaction = mongoose.models.PointTransaction || require('../model/PointTransaction');
@@ -214,16 +215,16 @@ const syncLearnerActivities = async (learnerId) => {
       }
     });
 
-    // 2. Assessment / Quiz Submissions
-    const AssessmentSubmission = mongoose.models.AssessmentSubmission || require('../model/AssessmentSubmission');
-    const submissions = await AssessmentSubmission.find({
+    // 2. Quiz Submissions (official + retakes from quiz_attempts)
+    const QuizAttemptModel = mongoose.models.QuizAttempt || require('../model/QuizAttempt');
+    const submissions = await QuizAttemptModel.find({
       $or: [{ learnerId: lIdStr }, { learnerId: lIdObj }]
     }).populate('courseId', 'title').lean();
 
     submissions.forEach((sub) => {
       const isRetake = (sub.attemptNumber || 1) > 1;
       const type = isRetake ? 'quiz_retaken' : 'quiz_attempted';
-      const qTitle = sub.assessmentTitle || 'Quiz Knowledge Check';
+      const qTitle = sub.quizTitle || 'Quiz Knowledge Check';
       const cTitle = sub.courseId?.title || 'Course';
       const pct = Math.round(sub.percentage || 0);
       const scoreStr = `${sub.totalScore ?? 0}/${sub.maxScore ?? 0} (${pct}%)`;
@@ -256,6 +257,52 @@ const syncLearnerActivities = async (learnerId) => {
                 gradeResult: sub.gradeResult
               },
               createdAt: new Date(sub.submittedAt || sub.createdAt || new Date())
+            }
+          },
+          upsert: true
+        }
+      });
+    });
+
+    // Also ensure assessment attempts (official + retakes) are synced from assessment_attempts
+    const assessmentAttempts = await AssessmentAttempt.find({
+      $or: [{ learnerId: lIdStr }, { learnerId: lIdObj }],
+      submissionStatus: { $in: ['submitted', 'timed_out'] }
+    }).populate('courseId', 'title').lean();
+
+    assessmentAttempts.forEach((att) => {
+      const isRetake = att.attemptType === 'RETAKE' || (att.attemptNumber || 1) > 1;
+      const type = isRetake ? 'assessment_retaken' : 'assessment_attempted';
+      const aTitle = att.assessmentTitle || 'Course Assessment';
+      const cTitle = att.courseId?.title || 'Course';
+      const pct = Math.round(att.percentage || 0);
+      ops.push({
+        updateOne: {
+          filter: {
+            learnerId: lIdObj,
+            activityType: type,
+            referenceId: `assessment_att_${att._id}`
+          },
+          update: {
+            $setOnInsert: {
+              learnerId: lIdObj,
+              activityType: type,
+              title: isRetake ? `Assessment Retaken (Attempt #${att.attemptNumber})` : 'Assessment Completed',
+              description: `Completed "${aTitle}" with score ${att.obtainedMarks ?? 0}/${att.totalMarks ?? 0} (${pct}%)`,
+              courseId: att.courseId?._id || att.courseId,
+              courseTitle: cTitle,
+              lessonTitle: aTitle,
+              referenceId: `assessment_att_${att._id}`,
+              points: 0,
+              metadata: {
+                attemptNumber: att.attemptNumber || 1,
+                attemptType: att.attemptType,
+                obtainedMarks: att.obtainedMarks,
+                totalMarks: att.totalMarks,
+                percentage: pct,
+                resultStatus: att.resultStatus
+              },
+              createdAt: new Date(att.submittedAt || att.createdAt || new Date())
             }
           },
           upsert: true
@@ -419,6 +466,7 @@ const syncLearnerActivities = async (learnerId) => {
     if (learnerDoc && Array.isArray(learnerDoc.badges)) {
       learnerDoc.badges.forEach((b) => {
         if (!b || !b.badgeId) return;
+        const displayName = String(b.name || b.badgeId).replace(/\s+Normal\b/gi, '').trim();
         ops.push({
           updateOne: {
             filter: {
@@ -430,8 +478,8 @@ const syncLearnerActivities = async (learnerId) => {
               $setOnInsert: {
                 learnerId: lIdObj,
                 activityType: 'badge_unlocked',
-                title: `Badge Unlocked: ${b.name || b.badgeId}`,
-                description: `Unlocked achievement badge: ${b.name || b.badgeId}`,
+                title: `Badge Unlocked: ${displayName}`,
+                description: `Unlocked achievement badge: ${displayName}`,
                 points: 0,
                 referenceId: `badge_${b.badgeId}`,
                 createdAt: new Date(b.unlockedAt || learnerDoc.createdAt || new Date())

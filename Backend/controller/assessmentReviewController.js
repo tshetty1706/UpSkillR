@@ -1,11 +1,41 @@
-const AssessmentSubmission = require('../model/AssessmentSubmission');
+const QuizAttempt = require('../model/QuizAttempt');
+const AssessmentAttempt = require('../model/AssessmentAttempt');
 const Course = require('../model/Course');
 
-// Helper to verify instructor owns the course of a submission
+const formatReviewEntry = (doc, sourceType) => {
+  if (sourceType === 'assessment') {
+    return {
+      ...doc,
+      sourceType: 'assessment',
+      assessmentTitle: doc.assessmentTitle || 'Assessment',
+      totalScore: doc.obtainedMarks ?? 0,
+      maxScore: doc.totalMarks ?? 0,
+      gradeResult: doc.resultStatus === 'PASS' ? 'passed' : doc.resultStatus === 'FAIL' ? 'failed' : 'pending',
+      status: 'graded',
+      appealStatus: doc.appealStatus || 'none',
+      auditLog: doc.auditLog || []
+    };
+  }
+  return {
+    ...doc,
+    sourceType: 'quiz',
+    assessmentId: doc.quizId,
+    assessmentTitle: doc.quizTitle || 'Quiz',
+    appealStatus: doc.appealStatus || 'none',
+    auditLog: doc.auditLog || []
+  };
+};
+
+// Helper to verify instructor owns the course of a quiz or assessment attempt
 const verifySubmissionCourseOwner = async (submissionId, userId) => {
-  const submission = await AssessmentSubmission.findById(submissionId).populate('courseId', 'title instructorId instructor');
+  let sourceType = 'assessment';
+  let submission = await AssessmentAttempt.findById(submissionId).populate('courseId', 'title instructorId instructor');
   if (!submission) {
-    const err = new Error('Assessment submission not found');
+    sourceType = 'quiz';
+    submission = await QuizAttempt.findById(submissionId).populate('courseId', 'title instructorId instructor');
+  }
+  if (!submission) {
+    const err = new Error('Attempt record not found');
     err.status = 404;
     throw err;
   }
@@ -16,12 +46,12 @@ const verifySubmissionCourseOwner = async (submissionId, userId) => {
     err.status = 403;
     throw err;
   }
-  return submission;
+  return { submission, sourceType };
 };
 
 /**
  * GET /api/courses/instructor/assessments-review
- * Review-only surface listing learner attempts, appeals, cooldowns across all instructor courses
+ * Review-only surface listing learner quiz & assessment attempts across all instructor courses
  */
 exports.getInstructorAssessmentsReview = async (req, res) => {
   try {
@@ -41,35 +71,55 @@ exports.getInstructorAssessmentsReview = async (req, res) => {
     }
 
     const { courseFilter, statusFilter, appealFilter } = req.query;
-    const query = { courseId: { $in: courseIds } };
+    const baseCourseQuery = courseFilter && courseFilter !== 'all'
+      ? { courseId: courseFilter }
+      : { courseId: { $in: courseIds } };
 
-    if (courseFilter && courseFilter !== 'all') {
-      query.courseId = courseFilter;
-    }
-    if (statusFilter && statusFilter !== 'all') {
-      query.gradeResult = statusFilter;
-    }
-    if (appealFilter && appealFilter !== 'all') {
-      query.appealStatus = appealFilter;
-    }
+    const [allQuizDocs, allAssessmentDocs] = await Promise.all([
+      QuizAttempt.find({
+        ...baseCourseQuery,
+        status: { $in: ['submitted', 'graded', 'pending_review'] }
+      }).populate('courseId', 'title').lean(),
+      AssessmentAttempt.find({
+        ...baseCourseQuery,
+        submissionStatus: { $in: ['submitted', 'timed_out'] }
+      }).populate('courseId', 'title').lean()
+    ]);
 
-    const submissions = await AssessmentSubmission.find(query)
-      .populate('courseId', 'title')
-      .sort({ submittedAt: -1 })
-      .lean();
+    const allCombined = [
+      ...allAssessmentDocs.map(d => formatReviewEntry(d, 'assessment')),
+      ...allQuizDocs.map(d => formatReviewEntry(d, 'quiz'))
+    ].sort((a, b) => new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0));
 
-    // Compute stats
-    const allSubmissions = await AssessmentSubmission.find({ courseId: { $in: courseIds } }).select('gradeResult appealStatus').lean();
+    const filteredSubmissions = allCombined.filter((item) => {
+      if (statusFilter && statusFilter !== 'all' && item.gradeResult !== statusFilter) return false;
+      if (appealFilter && appealFilter !== 'all' && item.appealStatus !== appealFilter) return false;
+      return true;
+    });
+
+    // Global stats across all authored courses
+    const [statQuizDocs, statAssDocs] = courseFilter && courseFilter !== 'all'
+      ? await Promise.all([
+          QuizAttempt.find({ courseId: { $in: courseIds }, status: { $in: ['submitted', 'graded', 'pending_review'] } }).select('gradeResult appealStatus').lean(),
+          AssessmentAttempt.find({ courseId: { $in: courseIds }, submissionStatus: { $in: ['submitted', 'timed_out'] } }).select('resultStatus appealStatus').lean()
+        ])
+      : [allQuizDocs, allAssessmentDocs];
+
+    const statEntries = [
+      ...statAssDocs.map(d => formatReviewEntry(d, 'assessment')),
+      ...statQuizDocs.map(d => formatReviewEntry(d, 'quiz'))
+    ];
+
     const stats = {
-      total: allSubmissions.length,
-      pendingAppeals: allSubmissions.filter(s => s.appealStatus === 'pending').length,
-      passed: allSubmissions.filter(s => s.gradeResult === 'passed').length,
-      failed: allSubmissions.filter(s => s.gradeResult === 'failed').length
+      total: statEntries.length,
+      pendingAppeals: statEntries.filter(s => s.appealStatus === 'pending').length,
+      passed: statEntries.filter(s => s.gradeResult === 'passed').length,
+      failed: statEntries.filter(s => s.gradeResult === 'failed').length
     };
 
     res.json({
       success: true,
-      submissions,
+      submissions: filteredSubmissions,
       courses: instructorCourses,
       stats
     });
@@ -85,10 +135,11 @@ exports.grantExtraAttempt = async (req, res) => {
   try {
     const { submissionId } = req.params;
     const { reason } = req.body;
-    const submission = await verifySubmissionCourseOwner(submissionId, req.user);
+    const { submission } = await verifySubmissionCourseOwner(submissionId, req.user);
 
     submission.extraAttemptsGranted = (submission.extraAttemptsGranted || 0) + 1;
     submission.cooldownUntil = null; // Clear cooldown immediately
+    if (!Array.isArray(submission.auditLog)) submission.auditLog = [];
 
     submission.auditLog.push({
       action: 'grant_extra_attempt',
@@ -112,11 +163,17 @@ exports.markCompleteManually = async (req, res) => {
   try {
     const { submissionId } = req.params;
     const { reason } = req.body;
-    const submission = await verifySubmissionCourseOwner(submissionId, req.user);
+    const { submission, sourceType } = await verifySubmissionCourseOwner(submissionId, req.user);
 
     submission.manuallyMarkedComplete = true;
-    submission.gradeResult = 'passed';
-    submission.status = 'graded';
+    if (sourceType === 'assessment') {
+      submission.resultStatus = 'PASS';
+      submission.submissionStatus = 'submitted';
+    } else {
+      submission.gradeResult = 'passed';
+      submission.status = 'graded';
+    }
+    if (!Array.isArray(submission.auditLog)) submission.auditLog = [];
 
     submission.auditLog.push({
       action: 'mark_complete_manually',
@@ -145,13 +202,14 @@ exports.resolveAppeal = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Decision must be "approved" or "rejected"' });
     }
 
-    const submission = await verifySubmissionCourseOwner(submissionId, req.user);
+    const { submission } = await verifySubmissionCourseOwner(submissionId, req.user);
     submission.appealStatus = decision;
 
     if (decision === 'approved') {
       submission.extraAttemptsGranted = (submission.extraAttemptsGranted || 0) + 1;
       submission.cooldownUntil = null;
     }
+    if (!Array.isArray(submission.auditLog)) submission.auditLog = [];
 
     submission.auditLog.push({
       action: `appeal_${decision}`,
@@ -175,10 +233,11 @@ exports.resetAttempts = async (req, res) => {
   try {
     const { submissionId } = req.params;
     const { reason } = req.body;
-    const submission = await verifySubmissionCourseOwner(submissionId, req.user);
+    const { submission } = await verifySubmissionCourseOwner(submissionId, req.user);
 
-    submission.attemptNumber = 0;
     submission.cooldownUntil = null;
+    submission.extraAttemptsGranted = (submission.extraAttemptsGranted || 0) + 1;
+    if (!Array.isArray(submission.auditLog)) submission.auditLog = [];
 
     submission.auditLog.push({
       action: 'reset_attempts',

@@ -30,10 +30,23 @@ exports.getCloudinaryConfig = getCloudinaryConfig;
  */
 exports.uploadBufferToCloudinary = async (fileBuffer, mimetype, originalname = 'file', folder = 'upskillr_uploads') => {
   const config = getCloudinaryConfig();
-  const base64Data = `data:${mimetype};base64,${fileBuffer.toString('base64')}`;
+  const isVideo = typeof mimetype === 'string' && mimetype.toLowerCase().startsWith('video/');
+  const uploadResourceType = isVideo ? 'video' : 'auto';
+  const uploadTimeout = isVideo ? 180000 : 60000;
+  const safeName = originalname || (isVideo ? 'video.mp4' : 'file');
 
   if (!config.cloudName || !config.apiKey || !config.apiSecret) {
-    console.warn('Cloudinary credentials incomplete. Returning Data URL fallback.');
+    console.warn('Cloudinary credentials incomplete.');
+    if (isVideo) {
+      return {
+        public_id: '',
+        secure_url: '',
+        resource_type: 'video',
+        bytes: fileBuffer.length,
+        error: 'Cloudinary credentials incomplete'
+      };
+    }
+    const base64Data = `data:${mimetype};base64,${fileBuffer.toString('base64')}`;
     return {
       public_id: '',
       secure_url: base64Data,
@@ -42,26 +55,31 @@ exports.uploadBufferToCloudinary = async (fileBuffer, mimetype, originalname = '
     };
   }
 
+  const postMultipartToCloudinary = async (formData) => {
+    return axios.post(
+      `https://api.cloudinary.com/v1_1/${config.cloudName}/${uploadResourceType}/upload`,
+      formData,
+      {
+        maxBodyLength: Infinity,
+        maxContentLength: Infinity,
+        timeout: uploadTimeout
+      }
+    );
+  };
+
   try {
     const timestamp = Math.round(new Date().getTime() / 1000);
     const paramsToSign = `folder=${folder}&timestamp=${timestamp}${config.apiSecret}`;
     const signature = crypto.createHash('sha1').update(paramsToSign).digest('hex');
 
-    const params = new URLSearchParams();
-    params.append('file', base64Data);
-    params.append('api_key', config.apiKey);
-    params.append('timestamp', timestamp.toString());
-    params.append('signature', signature);
-    params.append('folder', folder);
+    const formData = new FormData();
+    formData.append('file', new Blob([fileBuffer], { type: mimetype || 'application/octet-stream' }), safeName);
+    formData.append('api_key', config.apiKey);
+    formData.append('timestamp', timestamp.toString());
+    formData.append('signature', signature);
+    formData.append('folder', folder);
 
-    const uploadRes = await axios.post(
-      `https://api.cloudinary.com/v1_1/${config.cloudName}/auto/upload`,
-      params.toString(),
-      {
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        timeout: 60000
-      }
-    );
+    const uploadRes = await postMultipartToCloudinary(formData);
 
     if (!uploadRes.data || !uploadRes.data.secure_url) {
       throw new Error('Cloudinary did not return a valid secure_url');
@@ -71,7 +89,7 @@ exports.uploadBufferToCloudinary = async (fileBuffer, mimetype, originalname = '
       public_id: uploadRes.data.public_id,
       secure_url: uploadRes.data.secure_url,
       format: uploadRes.data.format,
-      resource_type: uploadRes.data.resource_type || 'image',
+      resource_type: uploadRes.data.resource_type || (isVideo ? 'video' : 'image'),
       bytes: uploadRes.data.bytes
     };
   } catch (err) {
@@ -80,26 +98,19 @@ exports.uploadBufferToCloudinary = async (fileBuffer, mimetype, originalname = '
 
     // Attempt unsigned Cloudinary upload preset fallback if available
     try {
-      const unsignedParams = new URLSearchParams();
-      unsignedParams.append('file', base64Data);
-      unsignedParams.append('upload_preset', 'ml_default');
-      unsignedParams.append('folder', folder);
+      const unsignedFormData = new FormData();
+      unsignedFormData.append('file', new Blob([fileBuffer], { type: mimetype || 'application/octet-stream' }), safeName);
+      unsignedFormData.append('upload_preset', 'ml_default');
+      unsignedFormData.append('folder', folder);
 
-      const unsignedRes = await axios.post(
-        `https://api.cloudinary.com/v1_1/${config.cloudName}/auto/upload`,
-        unsignedParams.toString(),
-        {
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          timeout: 30000
-        }
-      );
+      const unsignedRes = await postMultipartToCloudinary(unsignedFormData);
 
       if (unsignedRes.data && unsignedRes.data.secure_url) {
         return {
           public_id: unsignedRes.data.public_id,
           secure_url: unsignedRes.data.secure_url,
           format: unsignedRes.data.format,
-          resource_type: unsignedRes.data.resource_type || 'image',
+          resource_type: unsignedRes.data.resource_type || (isVideo ? 'video' : 'image'),
           bytes: unsignedRes.data.bytes
         };
       }
@@ -107,7 +118,18 @@ exports.uploadBufferToCloudinary = async (fileBuffer, mimetype, originalname = '
       // Unsigned upload also unavailable
     }
 
+    if (isVideo) {
+      return {
+        public_id: '',
+        secure_url: '',
+        resource_type: 'video',
+        bytes: fileBuffer.length,
+        error: errMsg
+      };
+    }
+
     // Fallback to Data URL so photo upload always succeeds cleanly for the user
+    const base64Data = `data:${mimetype};base64,${fileBuffer.toString('base64')}`;
     return {
       public_id: '',
       secure_url: base64Data,
@@ -196,7 +218,7 @@ exports.deleteCloudinaryAsset = async (imageUrlOrPublicId, resourceType = 'image
     return { ok: true, skipped: true, deleted: false, notFound: false, reason: 'non_cloudinary_asset' };
   }
 
-  const primaryType = resourceType === 'raw' ? 'raw' : 'image';
+  const primaryType = ['raw', 'video'].includes(resourceType) ? resourceType : 'image';
 
   try {
     const config = getCloudinaryConfig();
@@ -271,7 +293,16 @@ exports.deleteCloudinaryAsset = async (imageUrlOrPublicId, resourceType = 'image
  * Delete a Mux video asset by assetId
  */
 exports.deleteMuxAsset = async (assetId) => {
-  if (!assetId || typeof assetId !== 'string' || assetId.startsWith('mock_') || assetId.startsWith('mux_mock_')) return;
+  if (
+    !assetId ||
+    typeof assetId !== 'string' ||
+    assetId.startsWith('mock_') ||
+    assetId.startsWith('mux_mock_') ||
+    assetId.startsWith('local_') ||
+    assetId.includes('/')
+  ) {
+    return;
+  }
   try {
     const tokenId = process.env.MUX_TOKEN_ID;
     const tokenSecret = process.env.MUX_TOKEN_SECRET;
@@ -300,14 +331,12 @@ exports.getUploadCredentials = async (req, res) => {
       const tokenSecret = process.env.MUX_TOKEN_SECRET;
 
       if (!tokenId || !tokenSecret) {
-        // Mock fallback for development if credentials aren't set
         return res.json({
           success: true,
-          provider: 'mux',
-          isMock: true,
+          provider: 'cloudinary_fallback',
+          isMock: false,
           uploadUrl: null,
-          assetId: `mock_asset_${Date.now()}`,
-          playbackId: `mock_playback_${Date.now()}`
+          warning: 'Mux credentials not configured; use direct server/Cloudinary video upload.'
         });
       }
 
@@ -340,16 +369,15 @@ exports.getUploadCredentials = async (req, res) => {
           assetId: data?.asset_id || null
         });
       } catch (muxErr) {
+        const muxErrMsg = muxErr.response?.data?.error?.messages?.[0] || muxErr.message;
         console.error('Mux Direct Upload Error:', muxErr.response?.data || muxErr.message);
-        // Provide mock fallback so development workflow does not break
+        // Signal fallback to Cloudinary/server video upload without returning bogus mock playback IDs
         return res.json({
           success: true,
-          provider: 'mux',
-          isMock: true,
+          provider: 'cloudinary_fallback',
+          isMock: false,
           uploadUrl: null,
-          assetId: `mock_asset_${Date.now()}`,
-          playbackId: `mock_playback_${Date.now()}`,
-          warning: 'Mux API call failed; returned development asset id.'
+          warning: muxErrMsg || 'Mux direct upload unavailable; falling back to server/Cloudinary upload.'
         });
       }
     } else {
@@ -492,27 +520,50 @@ exports.getMuxAssetStatus = async (req, res) => {
     const tokenId = process.env.MUX_TOKEN_ID;
     const tokenSecret = process.env.MUX_TOKEN_SECRET;
 
-    if (!tokenId || !tokenSecret || assetId.startsWith('mock_') || assetId.startsWith('mux_mock_')) {
-      const fallbackPlaybackId = 'gcCV5qBVR2vH00WmPt9J7iAIkHS72htVUJTWUwakeThY';
-      return res.json({
-        success: true,
-        status: 'ready',
-        isMock: true,
-        assetId,
-        playbackId: fallbackPlaybackId,
-        duration: 8,
-        videoUrl: `https://stream.mux.com/${fallbackPlaybackId}.m3u8`,
-        mp4Url: `https://stream.mux.com/${fallbackPlaybackId}/capped-1080p.mp4`,
-        thumbnailUrl: `https://image.mux.com/${fallbackPlaybackId}/thumbnail.jpg`
+    if (!assetId || assetId.startsWith('local_') || assetId.includes('/')) {
+      return res.status(404).json({
+        success: false,
+        status: 'not_mux',
+        message: 'This video is stored outside Mux and cannot be synced as a Mux asset.'
       });
     }
 
-    const assetRes = await axios.get(`https://api.mux.com/video/v1/assets/${assetId}`, {
-      auth: { username: tokenId, password: tokenSecret },
-      timeout: 8000
-    });
+    if (!tokenId || !tokenSecret || assetId.startsWith('mock_') || assetId.startsWith('mux_mock_')) {
+      return res.status(404).json({
+        success: false,
+        status: 'unavailable',
+        message: 'Mux asset is unavailable or mock-only.'
+      });
+    }
 
-    const asset = assetRes.data?.data;
+    let asset = null;
+    try {
+      const assetRes = await axios.get(`https://api.mux.com/video/v1/assets/${assetId}`, {
+        auth: { username: tokenId, password: tokenSecret },
+        timeout: 8000
+      });
+      asset = assetRes.data?.data;
+    } catch (assetErr) {
+      // If caller saved an uploadId while encoding was pending, resolve its asset_id
+      if (assetErr.response?.status === 404) {
+        const uploadRes = await axios.get(`https://api.mux.com/video/v1/uploads/${assetId}`, {
+          auth: { username: tokenId, password: tokenSecret },
+          timeout: 8000
+        });
+        const resolvedAssetId = uploadRes.data?.data?.asset_id;
+        if (!resolvedAssetId) {
+          return res.json({ success: true, status: 'processing', assetId });
+        }
+        const resolvedRes = await axios.get(`https://api.mux.com/video/v1/assets/${resolvedAssetId}`, {
+          auth: { username: tokenId, password: tokenSecret },
+          timeout: 8000
+        });
+        asset = resolvedRes.data?.data;
+      } else {
+        throw assetErr;
+      }
+    }
+
     if (!asset) {
       return res.status(404).json({ success: false, message: 'Asset not found on Mux.' });
     }

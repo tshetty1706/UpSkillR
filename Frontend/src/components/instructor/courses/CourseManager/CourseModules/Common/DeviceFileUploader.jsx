@@ -215,13 +215,33 @@ export const DeviceFileUploader = ({
             finalDuration = clientVideoDuration || 0;
             setUploadStatusMessage('Video uploaded! Finishing processing in background.');
           }
-        } else {
-          // Dev mock fallback
-          finalAssetId = credData.assetId || `mock_asset_${Date.now()}`;
-          finalPlaybackId = credData.playbackId || `mock_playback_${Date.now()}`;
-          finalUrl = `https://stream.mux.com/${finalPlaybackId}.m3u8`;
+        } else if (uploadEndpoint) {
+          // Fallback to backend Cloudinary/server video upload endpoint
+          setUploadProgress(40);
+          setUploadStatusMessage('Uploading video to cloud storage...');
+          const formData = new FormData();
+          formData.append('video', file);
+
+          const endpointHeaders = getAuthHeader ? getAuthHeader() : authHeaders;
+          const cleanHeaders = { ...endpointHeaders };
+          delete cleanHeaders['Content-Type'];
+
+          const uploadRes = await fetch(uploadEndpoint, {
+            method: 'POST',
+            headers: cleanHeaders,
+            body: formData
+          });
+          const uploadData = await uploadRes.json();
+          if (!uploadRes.ok || !uploadData.success || !uploadData.url) {
+            throw new Error(uploadData.message || 'Direct video upload to server failed.');
+          }
+          finalUrl = uploadData.url;
+          finalAssetId = uploadData.assetId || '';
+          finalPlaybackId = '';
           finalDuration = clientVideoDuration || 0;
           finalStatus = 'ready';
+        } else {
+          throw new Error(credData.warning || 'Video upload service is temporarily unavailable.');
         }
       } else {
         // Direct browser signed upload to Cloudinary

@@ -348,11 +348,13 @@ export const NotificationBell = ({ onNavigateToCourse, userRole }) => {
                         </div>
 
                         <p className="notif-course-title">
-                          {isBadge ? (notif.title || 'Badge Unlocked!') : (notif.title || notif.courseTitle)}
+                          {isBadge
+                            ? String(notif.title || 'Badge Unlocked!').replace(/\s+Normal\b/gi, '')
+                            : (notif.title || notif.courseTitle)}
                         </p>
                         <p className="notif-detail-text">
                           {isBadge ? (
-                            <strong>{notif.message}</strong>
+                            <strong>{String(notif.message || '').replace(/\s+Normal\b/gi, '')}</strong>
                           ) : (
                             <>
                               {notif.moduleTitle && isModule && (

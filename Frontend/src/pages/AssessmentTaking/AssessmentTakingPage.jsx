@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Clock,
   ArrowLeft,
@@ -9,7 +9,6 @@ import {
   HelpCircle,
   CheckSquare,
   Award,
-  Loader2,
   RotateCcw,
   BookOpen,
   Trophy,
@@ -22,6 +21,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
+import { usePageLoading } from '../../context/useNavigationLoading';
 import { navigateTo } from '../../utils/navigationHelper';
 import { RetakeLeaderboardPanel } from '../../components/learner/assessment/RetakeLeaderboardPanel';
 import './AssessmentTakingPage.css';
@@ -29,10 +29,10 @@ import './AssessmentTakingPage.css';
 export const AssessmentTakingPage = ({
   courseId,
   assessmentId,
-  attemptId = null,
-  user
+  attemptId = null
 }) => {
   const [isLoading, setIsLoading] = useState(true);
+  usePageLoading(isLoading, 'assessment-taking');
   const [error, setError] = useState(null);
 
   // Pre-start / details state (when !attemptId)
@@ -51,7 +51,9 @@ export const AssessmentTakingPage = ({
         const saved = sessionStorage.getItem(`upskillr_ass_answers_${attemptId}`);
         return saved ? JSON.parse(saved) : {};
       }
-    } catch (_) {}
+    } catch {
+      return {};
+    }
     return {};
   });
 
@@ -60,6 +62,7 @@ export const AssessmentTakingPage = ({
   const [isRetaking, setIsRetaking] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [showRetakeLeaderboard, setShowRetakeLeaderboard] = useState(false);
+  const [draftSyncStatus, setDraftSyncStatus] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
 
   // Review / Results state
   const [isReviewMode, setIsReviewMode] = useState(false);
@@ -78,7 +81,9 @@ export const AssessmentTakingPage = ({
     if (attemptId && !isReviewMode) {
       try {
         sessionStorage.setItem(`upskillr_ass_answers_${attemptId}`, JSON.stringify(answers));
-      } catch (_) {}
+      } catch {
+        // Ignore storage quota errors
+      }
     }
   }, [answers, attemptId, isReviewMode]);
 
@@ -95,11 +100,16 @@ export const AssessmentTakingPage = ({
     navigateTo(`/courses/${courseId}?tab=leaderboard`);
   }, [courseId]);
 
+  const handleViewAssessmentOverview = useCallback(() => {
+    navigateTo(`/assessment/${courseId}/${assessmentId}`);
+  }, [courseId, assessmentId]);
+
   // Debounced backend draft-answer sync so page reloads or timer expiry preserve answers
   const syncDraftAnswersToServer = useCallback(async (nextAnswers) => {
     if (!attemptId || isReviewMode) return;
+    setDraftSyncStatus('saving');
     try {
-      await fetch(`${API_BASE}/courses/${courseId}/assessments/${assessmentId}/attempt/${attemptId}/answers`, {
+      const res = await fetch(`${API_BASE}/courses/${courseId}/assessments/${assessmentId}/attempt/${attemptId}/answers`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -108,10 +118,14 @@ export const AssessmentTakingPage = ({
         credentials: 'include',
         body: JSON.stringify({ answers: nextAnswers })
       });
-    } catch (_) {}
+      setDraftSyncStatus(res.ok ? 'saved' : 'error');
+    } catch {
+      setDraftSyncStatus('error');
+    }
   }, [courseId, assessmentId, attemptId, isReviewMode]);
 
   const scheduleDraftSync = useCallback((nextAnswers) => {
+    setDraftSyncStatus('saving');
     if (draftSyncTimerRef.current) {
       clearTimeout(draftSyncTimerRef.current);
     }
@@ -133,6 +147,10 @@ export const AssessmentTakingPage = ({
     if (!courseId || !assessmentId) return;
     setIsLoading(true);
     setError(null);
+    setCurrentIndex(0);
+    setShowConfirmModal(false);
+    setShowRetakeLeaderboard(false);
+    setDraftSyncStatus('idle');
     autoSubmittedRef.current = false;
 
     try {
@@ -191,7 +209,9 @@ export const AssessmentTakingPage = ({
       if (data.isSubmitted && data.result) {
         try {
           sessionStorage.removeItem(`upskillr_ass_answers_${attemptId}`);
-        } catch (_) {}
+        } catch {
+          // Ignore storage removal errors
+        }
         setResultData(data.result);
         setOfficialSummary(data.officialAttempt || null);
         setReviewQuestions(data.review?.questions || []);
@@ -209,7 +229,9 @@ export const AssessmentTakingPage = ({
       try {
         const stored = sessionStorage.getItem(`upskillr_ass_answers_${attemptId}`);
         if (stored) localDraft = JSON.parse(stored);
-      } catch (_) {}
+      } catch {
+        localDraft = {};
+      }
       const merged = { ...serverDraft, ...localDraft };
       setAnswers(merged);
 
@@ -228,7 +250,15 @@ export const AssessmentTakingPage = ({
   }, [courseId, assessmentId, attemptId]);
 
   useEffect(() => {
-    loadPageData();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        loadPageData();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadPageData]);
 
   // Start or Resume Attempt from Instructions Screen / Retake
@@ -296,7 +326,9 @@ export const AssessmentTakingPage = ({
 
       try {
         sessionStorage.removeItem(`upskillr_ass_answers_${attemptId}`);
-      } catch (_) {}
+      } catch {
+        // Ignore storage removal errors
+      }
 
       setResultData(data.result);
       setOfficialSummary(data.officialAttempt || null);
@@ -432,14 +464,7 @@ export const AssessmentTakingPage = ({
   };
 
   if (isLoading) {
-    return (
-      <div className="assessment-taking-page centered-state">
-        <div className="assessment-loading-box">
-          <Loader2 size={28} className="ass-spinner" />
-          <span>Loading secure assessment workspace...</span>
-        </div>
-      </div>
-    );
+    return null;
   }
 
   if (error) {
@@ -473,7 +498,7 @@ export const AssessmentTakingPage = ({
           <div className="ass-top-left">
             <button type="button" className="btn-ass-back" onClick={handleBackToAssessments}>
               <ArrowLeft size={16} />
-              <span>Course Assessments</span>
+              <span>Back to Course Assessments</span>
             </button>
             <div className="ass-header-divider" />
             <div className="ass-top-meta">
@@ -509,10 +534,10 @@ export const AssessmentTakingPage = ({
                     {!isUnlocked
                       ? 'Locked'
                       : activeAttempt
-                        ? 'Attempt In Progress'
+                        ? 'Published • Attempt In Progress'
                         : hasOfficial
-                          ? 'Practice Retakes Open'
-                          : 'Ready to Begin'}
+                          ? 'Published • Retakes Open'
+                          : 'Published • Ready to Begin'}
                   </span>
                 </span>
               </div>
@@ -554,65 +579,120 @@ export const AssessmentTakingPage = ({
                   <BookOpen size={16} />
                   <span>Assessment Instructions</span>
                 </h3>
-                {detailsData.instructions && detailsData.instructions.trim() ? (
+                {detailsData.instructions && detailsData.instructions.trim() && (
                   <p className="ass-instructions-text">{detailsData.instructions}</p>
-                ) : (
-                  <ul className="ass-instructions-list">
-                    <li>You will have exactly <strong>{detailsData.durationMinutes} minutes</strong> once the assessment begins.</li>
-                    <li>The countdown timer is controlled by the server and continues across browser refreshes or tab switches.</li>
-                    <li>The assessment automatically submits when the timer reaches <strong>00:00</strong>.</li>
-                    <li>Your first submitted attempt becomes your permanent <strong>Official Score</strong> for the Course Leaderboard.</li>
-                  </ul>
                 )}
+                <ul className="ass-instructions-list">
+                  <li>You will have <strong>{detailsData.durationMinutes} minutes</strong> once the assessment begins.</li>
+                  <li>The countdown timer is controlled by the server and continues across browser refreshes or tab switches.</li>
+                  <li>The assessment automatically submits when the timer reaches <strong>00:00</strong>.</li>
+                  <li>Your first submitted attempt counts as your permanent <strong>Official Score</strong> for the Course Leaderboard.</li>
+                </ul>
               </div>
 
-              {/* Official vs Retake Notice */}
+              {/* Official Examination Policy */}
               <div className="ass-policy-callout">
                 <AlertCircle size={17} />
-                <div>
-                  {hasOfficial ? (
-                    <span>
-                      <strong>Official Attempt Completed ({detailsData.officialAttempt.obtainedMarks}/{detailsData.officialAttempt.totalMarks} &bull; {detailsData.officialAttempt.percentage}%):</strong> Starting a new session creates a <strong>Practice Retake</strong>. Practice retakes do not modify your official Course Leaderboard score.
-                    </span>
-                  ) : (
-                    <span>
-                      <strong>Official Examination Policy:</strong> Your first submitted attempt counts toward official Course Leaderboard standings. After finishing, you may retake the assessment for practice at any time.
-                    </span>
-                  )}
+                <div className="ass-policy-content">
+                  <strong>Official Examination Policy</strong>
+                  <p>
+                    {hasOfficial ? (
+                      <>
+                        Your first attempt ({detailsData.officialAttempt.obtainedMarks}/{detailsData.officialAttempt.totalMarks} &bull; {detailsData.officialAttempt.percentage}%) is permanently recorded as your official Course Leaderboard score. You may retake this assessment for practice; subsequent attempts are tracked separately and never replace your official score.
+                      </>
+                    ) : (
+                      <>
+                        The first submitted attempt determines your official Course Leaderboard score. You can retake the assessment for practice at any time after finishing, and subsequent attempts do not replace your original official score.
+                      </>
+                    )}
+                  </p>
                 </div>
               </div>
 
               {/* Prerequisite Module Breakdown */}
-              {reqMods.length > 0 && (
-                <div className={`ass-prereq-panel ${isUnlocked ? 'done' : 'locked'}`}>
-                  <div className="ass-prereq-top">
-                    <h4>
-                      <Layers size={15} />
-                      <span>Prerequisite Modules</span>
-                    </h4>
-                    {!isUnlocked && (
-                      <span className="ass-lock-warn">Complete all prerequisite modules to unlock this assessment.</span>
-                    )}
-                  </div>
-                  <div className="ass-prereq-grid">
-                    {reqMods.map((m) => (
-                      <div key={m._id} className={`ass-prereq-chip ${m.isCompleted ? 'done' : 'pending'}`}>
-                        <span className="chip-code">M{m.orderNumber || '?'}</span>
-                        <span className="chip-title">{m.title}</span>
-                        <span className="chip-pct">{m.isCompleted ? '100%' : `${m.progressPercentage}%`}</span>
-                      </div>
-                    ))}
-                  </div>
+              <div className={`ass-prereq-panel ${isUnlocked ? 'done' : 'locked'}`}>
+                <div className="ass-prereq-top">
+                  <h4>
+                    <Layers size={15} />
+                    <span>Prerequisite Modules</span>
+                  </h4>
+                  {!isUnlocked ? (
+                    <span className="ass-lock-warn">
+                      {(detailsData.prerequisiteInfo?.incompleteModules || []).length} of {reqMods.length} module{reqMods.length === 1 ? '' : 's'} incomplete
+                    </span>
+                  ) : (
+                    <span className="ass-prereq-ready">
+                      {reqMods.length > 0 ? 'All prerequisites completed' : 'No prerequisites required'}
+                    </span>
+                  )}
                 </div>
-              )}
+
+                {!isUnlocked && (
+                  <div className="ass-locked-banner" role="alert">
+                    <Lock size={18} aria-hidden="true" />
+                    <div className="ass-locked-banner-body">
+                      <strong>Assessment Locked</strong>
+                      <p>Complete all prerequisite modules to unlock this assessment.</p>
+                    </div>
+                  </div>
+                )}
+
+                {reqMods.length > 0 ? (
+                  <div className="ass-prereq-grid">
+                    {reqMods.map((m, idx) => {
+                      const pct = m.isCompleted ? 100 : (m.progressPercentage || 0);
+                      const completedItems = Number(m.completedItems) || 0;
+                      const totalItems = Number(m.totalItems) || 0;
+                      const statusLabel = m.isCompleted
+                        ? 'Completed'
+                        : pct > 0
+                          ? 'In Progress'
+                          : 'Not Started';
+
+                      return (
+                        <div key={m._id} className={`ass-prereq-chip ${m.isCompleted ? 'done' : 'pending'}`}>
+                          <div className="ass-prereq-chip-head">
+                            <span className="chip-code">Module {m.orderNumber || idx + 1}</span>
+                            <span className={`chip-status ${m.isCompleted ? 'done' : 'pending'}`}>
+                              {statusLabel} &bull; {pct}%
+                            </span>
+                          </div>
+                          <span className="chip-title">{m.title}</span>
+                          {totalItems > 0 && (
+                            <span className="chip-sub-progress">
+                              {completedItems} / {totalItems} items completed ({pct}%)
+                            </span>
+                          )}
+                          <div className="chip-progress-track" aria-hidden="true">
+                            <div className="chip-progress-fill" style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="ass-prereq-empty">No prerequisite modules are required for this assessment. You can begin whenever you are ready.</p>
+                )}
+              </div>
 
               {/* Action Row */}
               <div className="ass-prestart-actions">
                 {!isUnlocked ? (
-                  <button type="button" className="btn-ass-primary locked" disabled>
-                    <Lock size={16} />
-                    <span>Locked</span>
-                  </button>
+                  <div className="ass-locked-action-group">
+                    <button
+                      type="button"
+                      className="btn-ass-primary locked"
+                      disabled
+                      aria-disabled="true"
+                      title="Complete all prerequisite modules to unlock this assessment."
+                    >
+                      <Lock size={16} />
+                      <span>{hasOfficial ? 'Retake Assessment' : 'Start Assessment'}</span>
+                    </button>
+                    <p className="ass-locked-action-reason" role="note">
+                      Complete all prerequisite modules above ({(detailsData.prerequisiteInfo?.incompleteModules || []).length} remaining) to unlock and start this assessment.
+                    </p>
+                  </div>
                 ) : activeAttempt ? (
                   <button
                     type="button"
@@ -620,7 +700,7 @@ export const AssessmentTakingPage = ({
                     onClick={() => navigateTo(`/assessment/${courseId}/${assessmentId}/attempt/${activeAttempt.attemptId}`)}
                   >
                     <Clock size={16} />
-                    <span>Resume Active Assessment</span>
+                    <span>Resume Assessment</span>
                   </button>
                 ) : (
                   <button
@@ -634,7 +714,7 @@ export const AssessmentTakingPage = ({
                       {isStarting
                         ? 'Starting Session...'
                         : hasOfficial
-                          ? 'Retake Assessment (Practice)'
+                          ? 'Retake Assessment'
                           : 'Start Assessment'}
                     </span>
                   </button>
@@ -869,9 +949,13 @@ export const AssessmentTakingPage = ({
                   <span>View Retake Leaderboard</span>
                   {showRetakeLeaderboard ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                 </button>
+                <button type="button" className="btn-ass-secondary" onClick={handleViewAssessmentOverview}>
+                  <BookOpen size={16} />
+                  <span>Assessment Overview</span>
+                </button>
                 <button type="button" className="btn-ass-secondary" onClick={handleBackToAssessments}>
                   <ArrowLeft size={16} />
-                  <span>Back to Assessments</span>
+                  <span>Back to Course Assessments</span>
                 </button>
               </div>
 
@@ -1059,6 +1143,20 @@ export const AssessmentTakingPage = ({
             <Clock size={16} />
             <span>{formatTimer(remainingSeconds)}</span>
           </div>
+          <span
+            className={`ass-submission-status ${isSubmitting ? 'submitting' : draftSyncStatus}`}
+            aria-live="polite"
+          >
+            {isSubmitting
+              ? 'Submitting...'
+              : draftSyncStatus === 'saving'
+                ? 'Saving progress...'
+                : draftSyncStatus === 'saved'
+                  ? 'In Progress • Saved'
+                  : draftSyncStatus === 'error'
+                    ? 'In Progress • Local Copy'
+                    : 'In Progress'}
+          </span>
         </div>
 
         <div className="ass-top-right">
@@ -1143,7 +1241,7 @@ export const AssessmentTakingPage = ({
               disabled={currentIndex === 0}
             >
               <ArrowLeft size={16} />
-              <span>Previous</span>
+              <span>Previous Question</span>
             </button>
 
             {isQuestionAnswered(currentQ, currentIndex) && (
@@ -1162,7 +1260,7 @@ export const AssessmentTakingPage = ({
                 className="btn-ass-primary"
                 onClick={() => setCurrentIndex(prev => Math.min(totalQuestions - 1, prev + 1))}
               >
-                <span>Next</span>
+                <span>Next Question</span>
                 <ArrowRight size={16} />
               </button>
             ) : (

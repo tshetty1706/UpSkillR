@@ -11,6 +11,7 @@ import { Avatar } from '../../components/common/Avatar/Avatar';
 import { CourseRatingModal } from '../../components/learner/dashboard/LearnerDashboardOverview/CourseRatingModal';
 import { useToast } from '../../context/ToastContext';
 import { useTheme } from '../../context/ThemeContext';
+import { usePageLoading } from '../../context/useNavigationLoading';
 import { API_BASE } from '../../config/api';
 import {
   normalizeContentType,
@@ -57,6 +58,7 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
   const [announcements, setAnnouncements] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  usePageLoading(loading, 'course-workspace');
 
   // Sidebar collapse toggles
   const [isSidebar1Collapsed, setIsSidebar1Collapsed] = useState(false);
@@ -1276,15 +1278,7 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
   }, [course]);
 
   if (loading) {
-    return (
-      <div className="workspace-loading-screen">
-        <div className="workspace-loading-card">
-          <div className="workspace-spinner" />
-          <h2>Loading Learning Workspace...</h2>
-          <p>Restoring your curriculum position and lesson materials.</p>
-        </div>
-      </div>
-    );
+    return null;
   }
 
   if (error || !course) {

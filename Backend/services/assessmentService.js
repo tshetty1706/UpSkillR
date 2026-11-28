@@ -1,9 +1,23 @@
 const mongoose = require('mongoose');
 const AssessmentAttempt = require('../model/AssessmentAttempt');
-const OfficialAssessmentAttempt = require('../model/OfficialAssessmentAttempt');
-const AssessmentSubmission = require('../model/AssessmentSubmission');
+const QuizAttempt = require('../model/QuizAttempt');
 
 const TIMEOUT_GRACE_MS = 15 * 1000;
+
+/**
+ * Fetches the single immutable official submitted attempt for a learner & milestone assessment.
+ */
+async function findOfficialAssessmentAttempt({ courseId, assessmentId, learnerId }) {
+  return AssessmentAttempt.findOne({
+    courseId,
+    assessmentId,
+    learnerId,
+    submissionStatus: { $in: ['submitted', 'timed_out'] },
+    $or: [{ isOfficial: true }, { attemptType: 'OFFICIAL' }]
+  })
+    .sort({ isOfficial: -1, attemptNumber: 1, submittedAt: 1 })
+    .lean();
+}
 
 function shuffleArray(arr) {
   const copy = [...arr];
@@ -104,12 +118,12 @@ async function evaluateAssessmentPrerequisites(course, assessment, enrolment, le
   const progressSnapshot = calculateEnrolmentProgress(course, enrolment);
   const snapshotMap = new Map((progressSnapshot.modulesProgress || []).map(mp => [String(mp._id), mp]));
 
-  // Pre-fetch all submitted quiz assessmentIds for this learner & course
-  const submittedQuizDocs = await AssessmentSubmission.find({
+  // Pre-fetch all submitted quizIds for this learner & course
+  const submittedQuizDocs = await QuizAttempt.find({
     courseId: course._id,
     learnerId,
     status: { $in: ['submitted', 'graded'] }
-  }).distinct('assessmentId');
+  }).distinct('quizId');
   const submittedQuizIds = new Set(submittedQuizDocs.map(String));
 
   const getWatchRecordForKeys = (keys) => {
@@ -364,8 +378,11 @@ function buildReviewQuestionsFromAttempt(attempt, assessment) {
 }
 
 function buildResultSummaryFromAttempt(attempt, officialRecord = null) {
-  const isOfficial = attempt.attemptType === 'OFFICIAL' || Boolean(
-    officialRecord && String(officialRecord.attemptId) === String(attempt._id)
+  const officialId = officialRecord ? String(officialRecord._id || officialRecord.attemptId) : null;
+  const isOfficial = Boolean(
+    attempt.isOfficial ||
+    attempt.attemptType === 'OFFICIAL' ||
+    (officialId && officialId === String(attempt._id))
   );
   return {
     attemptId: attempt._id,
@@ -394,8 +411,8 @@ function buildResultSummaryFromAttempt(attempt, officialRecord = null) {
 
 /**
  * Evaluates submitted answers strictly against instructor answer keys on the backend,
- * transitions attempt atomically, and locks in an immutable OfficialAssessmentAttempt
- * if this is the learner's first submitted attempt for this assessment.
+ * transitions attempt atomically, and locks in the single official attempt flag
+ * inside assessment_attempts if this is the learner's first submitted attempt.
  */
 async function evaluateAndFinalizeAttempt({
   attempt,
@@ -568,7 +585,7 @@ async function evaluateAndFinalizeAttempt({
   if (!transitioned) {
     // Another request concurrently finalized this exact attempt
     const existingFinalized = await AssessmentAttempt.findById(attempt._id);
-    const officialRecord = await OfficialAssessmentAttempt.findOne({
+    const officialRecord = await findOfficialAssessmentAttempt({
       courseId: attempt.courseId,
       assessmentId: attempt.assessmentId,
       learnerId: attempt.learnerId
@@ -576,56 +593,80 @@ async function evaluateAndFinalizeAttempt({
     return { alreadyFinalized: true, attempt: existingFinalized, officialRecord };
   }
 
-  // Atomically establish immutable OfficialAssessmentAttempt if none exists yet
-  let officialRecord = await OfficialAssessmentAttempt.findOne({
+  // Atomically establish the single official attempt inside assessment_attempts if none exists yet
+  let officialRecord = await findOfficialAssessmentAttempt({
     courseId: transitioned.courseId,
     assessmentId: transitioned.assessmentId,
     learnerId: transitioned.learnerId
   });
 
+  let finalAttempt = transitioned;
+
   if (!officialRecord) {
     try {
-      officialRecord = await OfficialAssessmentAttempt.create({
-        learnerId: transitioned.learnerId,
-        courseId: transitioned.courseId,
-        assessmentId: transitioned.assessmentId,
-        attemptId: transitioned._id,
-        attemptNumber: transitioned.attemptNumber,
-        obtainedMarks: transitioned.obtainedMarks,
-        totalMarks: transitioned.totalMarks,
-        percentage: transitioned.percentage,
-        resultStatus: transitioned.resultStatus,
-        submissionStatus: transitioned.submissionStatus,
-        timeTakenSeconds: transitioned.timeTakenSeconds,
-        submittedAt: transitioned.submittedAt
-      });
-
-      if (transitioned.attemptType !== 'OFFICIAL') {
-        transitioned.attemptType = 'OFFICIAL';
-        await transitioned.save();
-      }
+      finalAttempt = await AssessmentAttempt.findOneAndUpdate(
+        { _id: transitioned._id },
+        {
+          $set: {
+            isOfficial: true,
+            isFirstAttempt: true,
+            attemptType: 'OFFICIAL'
+          }
+        },
+        { new: true }
+      );
+      officialRecord = finalAttempt.toObject();
     } catch (err) {
       if (err && err.code === 11000) {
-        // Concurrent first submission won the immutable official slot; keep existing official permanently
-        officialRecord = await OfficialAssessmentAttempt.findOne({
+        // Concurrent first submission won the unique isOfficial slot; demote this one permanently to RETAKE
+        finalAttempt = await AssessmentAttempt.findOneAndUpdate(
+          { _id: transitioned._id },
+          {
+            $set: {
+              isOfficial: false,
+              isFirstAttempt: false,
+              attemptType: 'RETAKE'
+            }
+          },
+          { new: true }
+        );
+        officialRecord = await findOfficialAssessmentAttempt({
           courseId: transitioned.courseId,
           assessmentId: transitioned.assessmentId,
           learnerId: transitioned.learnerId
         });
-        if (transitioned.attemptType !== 'RETAKE') {
-          transitioned.attemptType = 'RETAKE';
-          await transitioned.save();
-        }
       } else {
         throw err;
       }
     }
-  } else if (transitioned.attemptType !== 'RETAKE' && String(officialRecord.attemptId) !== String(transitioned._id)) {
-    transitioned.attemptType = 'RETAKE';
-    await transitioned.save();
+  } else if (String(officialRecord._id) !== String(transitioned._id)) {
+    finalAttempt = await AssessmentAttempt.findOneAndUpdate(
+      { _id: transitioned._id },
+      {
+        $set: {
+          isOfficial: false,
+          isFirstAttempt: false,
+          attemptType: 'RETAKE'
+        }
+      },
+      { new: true }
+    );
+  } else if (!transitioned.isOfficial || transitioned.attemptType !== 'OFFICIAL') {
+    finalAttempt = await AssessmentAttempt.findOneAndUpdate(
+      { _id: transitioned._id },
+      {
+        $set: {
+          isOfficial: true,
+          isFirstAttempt: true,
+          attemptType: 'OFFICIAL'
+        }
+      },
+      { new: true }
+    );
+    officialRecord = finalAttempt.toObject();
   }
 
-  return { alreadyFinalized: false, attempt: transitioned, officialRecord };
+  return { alreadyFinalized: false, attempt: finalAttempt, officialRecord };
 }
 
 /**
@@ -655,6 +696,7 @@ async function finalizeExpiredAttemptIfNeeded(attempt, assessment, nowMs = Date.
 
 module.exports = {
   TIMEOUT_GRACE_MS,
+  findOfficialAssessmentAttempt,
   getPublishedCourseAssessments,
   findPublishedCourseAssessment,
   findCourseAssessmentRaw,

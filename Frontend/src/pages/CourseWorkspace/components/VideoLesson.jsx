@@ -666,7 +666,7 @@ export const VideoLesson = ({
   const handleVideoError = (e) => {
     console.error('Video element error:', e);
     setIsLoading(false);
-    if (!usingFallbackMp4 && fallbackMp4Url) {
+    if (!usingFallbackMp4 && fallbackMp4Url && fallbackMp4Url !== activeSource) {
       setUsingFallbackMp4(true);
       return;
     }
@@ -911,7 +911,7 @@ export const VideoLesson = ({
         <EmptyContentState
           type="video"
           title="Video Not Available"
-          message="Video not available for this lesson."
+          message="The video for this lesson is missing or unavailable. If you are the instructor, please re-upload it in Course Studio."
         />
         <div className="content-meta-article">
           <h2 className="lesson-heading-title">{contentItem?.title || lesson?.title}</h2>

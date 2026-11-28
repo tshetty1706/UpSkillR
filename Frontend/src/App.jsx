@@ -1,6 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
+import { NavigationLoadingProvider } from './context/NavigationLoadingContext';
+import {
+  useNavigationLoading,
+  usePageLoading,
+  shouldShowTransitionLoaderForPath
+} from './context/useNavigationLoading';
 import { Navbar } from './components/common/Navbar/Navbar';
 import { HomePage } from './pages/Home/HomePage';
 import { Footer } from './components/common/Footer/Footer';
@@ -25,8 +31,13 @@ import { AnnouncementDetailsView } from './components/learner/trending/Announcem
 import { getAnnouncementBySlug, MOCK_TRENDING_ANNOUNCEMENTS } from './data/trendingAnnouncements';
 import { API_BASE } from './config/api';
 
-function App() {
+function AppContent() {
   const [currentPath, setCurrentPath] = useState(() => window.location.pathname + window.location.search);
+  const currentPathRef = useRef(currentPath);
+  currentPathRef.current = currentPath;
+  const navLoading = useNavigationLoading();
+  const beginNavigationRef = useRef(navLoading?.beginNavigation);
+  beginNavigationRef.current = navLoading?.beginNavigation;
   // Session-only: do NOT initialize from persistent localStorage
   const [currentUser, setCurrentUser] = useState(() => {
     const sessionStored = sessionStorage.getItem('upskillr_user');
@@ -35,7 +46,10 @@ function App() {
     }
     return null;
   });
+  const currentUserRef = useRef(currentUser);
+  currentUserRef.current = currentUser;
   const [authChecking, setAuthChecking] = useState(true);
+  usePageLoading(authChecking, 'auth-session');
 
   useEffect(() => {
     // Purge any lingering persistent auth in localStorage
@@ -142,7 +156,27 @@ function App() {
     // Custom event listener for seamless internal SPA navigation
     const handleNavigate = (e) => {
       const nextPath = e?.detail?.path || (window.location.pathname + window.location.search);
-      
+      const prevPath = currentPathRef.current;
+
+      // Trigger full-screen loader immediately for learner/course route transitions
+      try {
+        const storedUser = currentUserRef.current;
+        const cleanNext = (nextPath || '').toLowerCase().split('?')[0].split('#')[0];
+        const isWorkspaceOrDirectLearnerRoute =
+          cleanNext.startsWith('/learn/') ||
+          cleanNext.startsWith('/learner') ||
+          cleanNext.startsWith('/dashboard') ||
+          cleanNext.startsWith('/quiz/') ||
+          cleanNext.startsWith('/assessment/');
+        if (
+          nextPath !== prevPath &&
+          shouldShowTransitionLoaderForPath(nextPath) &&
+          (storedUser?.role === 'learner' || isWorkspaceOrDirectLearnerRoute)
+        ) {
+          beginNavigationRef.current?.(nextPath);
+        }
+      } catch (navErr) {}
+
       // Auto-record return URL when transitioning from an outside view into a course or workspace
       try {
         const isTargetCourse = isCourseInternalUrl(nextPath);
@@ -206,15 +240,7 @@ function App() {
 
   const renderContent = () => {
     if (authChecking) {
-      return (
-        <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--background, #0a0a0a)', color: 'var(--brand-primary, #10b981)', fontWeight: 600 }}>
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px' }}>
-            <div style={{ width: '36px', height: '36px', border: '3px solid rgba(16, 185, 129, 0.2)', borderTopColor: '#10b981', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }}></div>
-            <span style={{ fontSize: '15px', color: 'var(--text-secondary, #9ca3af)', letterSpacing: '0.02em' }}>Restoring session...</span>
-            <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
-          </div>
-        </div>
-      );
+      return null;
     }
 
     const rawPath = (currentPath || '').toLowerCase();
@@ -517,10 +543,16 @@ function App() {
     return <NotFound />;
   };
 
+  return renderContent();
+}
+
+function App() {
   return (
     <ThemeProvider>
       <ToastProvider>
-        {renderContent()}
+        <NavigationLoadingProvider>
+          <AppContent />
+        </NavigationLoadingProvider>
       </ToastProvider>
     </ThemeProvider>
   );

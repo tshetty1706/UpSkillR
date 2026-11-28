@@ -1129,7 +1129,7 @@ export const AssessmentCreationWizard = ({
                             {QUESTION_TYPES.find(t => t.value === q.type)?.shortBadge || 'MCQ'}
                           </span>
                         </td>
-                        <td className="as-table-marks">{q.marks} pts</td>
+                        <td className="as-table-marks">{q.marks} </td>
                         <td>
                           <span className="as-table-status-valid">
                             <CheckCircle2 size={13} />

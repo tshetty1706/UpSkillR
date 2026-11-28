@@ -38,6 +38,7 @@ import { CourseRatingModal } from '../../components/learner/dashboard/LearnerDas
 import { CourseLeaderboardView } from '../CourseWorkspace/components/CourseLeaderboardView.jsx';
 import { CourseAssessmentsTab } from './components/CourseAssessmentsTab.jsx';
 import { useToast } from '../../context/ToastContext';
+import { useNavigationLoading, usePageLoading } from '../../context/useNavigationLoading';
 import { API_BASE } from '../../config/api';
 import { getCourseReturnUrl, getCourseReturnLabel, navigateTo } from '../../utils/navigationHelper';
 import { getReviewerDisplayName, getReviewerAvatar } from '../../utils/reviewerDisplay';
@@ -46,6 +47,7 @@ import './CourseLearningPage.css';
 
 export const CourseLearningPage = ({ courseId, user = null }) => {
   const { toast } = useToast();
+  const navLoading = useNavigationLoading();
 
   const [course, setCourse] = useState(null);
   const [enrolment, setEnrolment] = useState(null);
@@ -55,6 +57,8 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const useFullScreenLoader = Boolean(user?.role === 'learner');
+  usePageLoading(loading && useFullScreenLoader, 'course-learning');
 
   // Enrollment & Q&A action states
   const [enrolling, setEnrolling] = useState(false);
@@ -846,6 +850,7 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
     const lIdx = resumeInfo.lessonIdx;
     const itIdx = resumeInfo.itemIdx;
     const navPath = `/learn/${courseId}?module=${mIdx}&lesson=${lIdx}&item=${itIdx}`;
+    navLoading?.beginNavigation(navPath);
     window.history.pushState({}, '', navPath);
     window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: navPath } }));
   };
@@ -915,6 +920,7 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
     const { lessonIdx, itemIdx } = getTargetLessonAndItemForModule(mIdx, isModDone);
     const modIdParam = mod?._id ? `&moduleId=${encodeURIComponent(String(mod._id))}` : '';
     const navPath = `/learn/${courseId}?module=${mIdx}${modIdParam}&lesson=${lessonIdx}&item=${itemIdx}`;
+    navLoading?.beginNavigation(navPath);
     window.history.pushState({}, '', navPath);
     window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: navPath } }));
   };
@@ -967,6 +973,9 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
 
   // ─── 3. Proper Shimmering Loading Skeleton Matching the NEW Course Page Layout ───
   if (loading) {
+    if (useFullScreenLoader) {
+      return null;
+    }
     return (
       <div className="course-learning-page-container skeleton-page" aria-busy="true" aria-label="Loading Course Overview">
         {/* 1. COMPACT HERO BANNER SKELETON */}

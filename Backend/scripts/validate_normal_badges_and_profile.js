@@ -6,7 +6,7 @@ const mongoose = require('mongoose');
 const Learner = require('../model/Learner');
 const Course = require('../model/Course');
 const Enrolment = require('../model/Enrolment');
-const AssessmentSubmission = require('../model/AssessmentSubmission');
+const QuizAttempt = require('../model/QuizAttempt');
 const Notification = require('../model/Notification');
 
 const {
@@ -132,14 +132,16 @@ async function runValidation() {
 
       // Test Perfectionist First-Attempt Logic against MongoDB:
       // Quiz 1: Attempt 1 -> 95% (Qualifies, count: 1)
-      await AssessmentSubmission.create({
+      await QuizAttempt.create({
         courseId: testCourseId1,
-        assessmentId: testQuizId1,
-        assessmentTitle: 'Quiz 1',
+        quizId: testQuizId1,
+        quizTitle: 'Quiz 1',
         learnerId: testLearnerId,
         learnerName: 'Test Learner',
         learnerEmail: testLearner.email,
         attemptNumber: 1,
+        attemptType: 'OFFICIAL',
+        isOfficial: true,
         isFirstAttempt: true,
         percentage: 95,
         totalScore: 95,
@@ -149,14 +151,16 @@ async function runValidation() {
       });
 
       // Quiz 1: Attempt 2 (retake) -> 100% (Should NOT increase count!)
-      await AssessmentSubmission.create({
+      await QuizAttempt.create({
         courseId: testCourseId1,
-        assessmentId: testQuizId1,
-        assessmentTitle: 'Quiz 1',
+        quizId: testQuizId1,
+        quizTitle: 'Quiz 1',
         learnerId: testLearnerId,
         learnerName: 'Test Learner',
         learnerEmail: testLearner.email,
         attemptNumber: 2,
+        attemptType: 'RETAKE',
+        isOfficial: false,
         isFirstAttempt: false,
         percentage: 100,
         totalScore: 100,
@@ -166,14 +170,16 @@ async function runValidation() {
       });
 
       // Quiz 2: Attempt 1 -> 80% (Did NOT reach 90%)
-      await AssessmentSubmission.create({
+      await QuizAttempt.create({
         courseId: testCourseId1,
-        assessmentId: testQuizId2,
-        assessmentTitle: 'Quiz 2',
+        quizId: testQuizId2,
+        quizTitle: 'Quiz 2',
         learnerId: testLearnerId,
         learnerName: 'Test Learner',
         learnerEmail: testLearner.email,
         attemptNumber: 1,
+        attemptType: 'OFFICIAL',
+        isOfficial: true,
         isFirstAttempt: true,
         percentage: 80,
         totalScore: 80,
@@ -183,14 +189,16 @@ async function runValidation() {
       });
 
       // Quiz 2: Attempt 2 (retake) -> 98% (Must NOT count because 1st attempt was <90%!)
-      await AssessmentSubmission.create({
+      await QuizAttempt.create({
         courseId: testCourseId1,
-        assessmentId: testQuizId2,
-        assessmentTitle: 'Quiz 2',
+        quizId: testQuizId2,
+        quizTitle: 'Quiz 2',
         learnerId: testLearnerId,
         learnerName: 'Test Learner',
         learnerEmail: testLearner.email,
         attemptNumber: 2,
+        attemptType: 'RETAKE',
+        isOfficial: false,
         isFirstAttempt: false,
         percentage: 98,
         totalScore: 98,
@@ -200,14 +208,16 @@ async function runValidation() {
       });
 
       // Quiz 3: Attempt 1 -> 90% (Qualifies, count: 2)
-      await AssessmentSubmission.create({
+      await QuizAttempt.create({
         courseId: testCourseId1,
-        assessmentId: testQuizId3,
-        assessmentTitle: 'Quiz 3',
+        quizId: testQuizId3,
+        quizTitle: 'Quiz 3',
         learnerId: testLearnerId,
         learnerName: 'Test Learner',
         learnerEmail: testLearner.email,
         attemptNumber: 1,
+        attemptType: 'OFFICIAL',
+        isOfficial: true,
         isFirstAttempt: true,
         percentage: 90,
         totalScore: 90,
@@ -220,14 +230,16 @@ async function runValidation() {
       assert(count === 2, 'Quiz 1 (retake ignored) + Quiz 2 (failed first attempt ignored) + Quiz 3 = exactly 2 qualifying quizzes');
 
       // Now add Quiz 4: Attempt 1 -> 92% (Qualifies, count: 3)
-      await AssessmentSubmission.create({
+      await QuizAttempt.create({
         courseId: testCourseId1,
-        assessmentId: testQuizId4,
-        assessmentTitle: 'Quiz 4',
+        quizId: testQuizId4,
+        quizTitle: 'Quiz 4',
         learnerId: testLearnerId,
         learnerName: 'Test Learner',
         learnerEmail: testLearner.email,
         attemptNumber: 1,
+        attemptType: 'OFFICIAL',
+        isOfficial: true,
         isFirstAttempt: true,
         percentage: 92,
         totalScore: 92,
@@ -315,7 +327,7 @@ async function runValidation() {
       await Learner.deleteOne({ _id: testLearnerId });
       await Course.deleteOne({ _id: testCourseId1 });
       await Enrolment.deleteMany({ learnerId: testLearnerId });
-      await AssessmentSubmission.deleteMany({ learnerId: testLearnerId });
+      await QuizAttempt.deleteMany({ learnerId: testLearnerId });
       await Notification.deleteMany({ recipientId: testLearnerId });
       await mongoose.disconnect();
       console.log('Cleaned up synthetic test records and disconnected from MongoDB.\n');

@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 require('dotenv').config();
 
 const Course = require('./model/Course');
-const AssessmentSubmission = require('./model/AssessmentSubmission');
+const AssessmentAttempt = require('./model/AssessmentAttempt');
 const { Instructor, Learner } = require('./model/User');
 
 const seed = async () => {
@@ -243,11 +243,11 @@ const seed = async () => {
     await course.save();
     console.log('Course curriculum seeded successfully:', course.title, course._id);
 
-    // 4. Seed Assessment Submissions for Instructor Review Surface
-    await AssessmentSubmission.deleteMany({ courseId: course._id });
+    // 4. Seed Assessment Attempts for Instructor Review Surface
+    await AssessmentAttempt.deleteMany({ courseId: course._id });
 
     // Submission 1: Passed
-    await AssessmentSubmission.create({
+    await AssessmentAttempt.create({
       courseId: course._id,
       assessmentId: assId,
       assessmentTitle: 'Full-Stack Capstone Certification Assessment',
@@ -255,12 +255,17 @@ const seed = async () => {
       learnerName: learner.fullName || 'Devon Vance',
       learnerEmail: learner.email,
       attemptNumber: 1,
-      maxAttempts: 3,
-      totalScore: 4,
-      maxScore: 4,
+      attemptType: 'OFFICIAL',
+      isOfficial: true,
+      isFirstAttempt: true,
+      durationMinutes: 45,
+      startedAt: new Date(Date.now() - 3600000 * 24 - 1200000),
+      expiresAt: new Date(Date.now() - 3600000 * 23),
+      obtainedMarks: 4,
+      totalMarks: 4,
       percentage: 100,
-      gradeResult: 'passed',
-      status: 'graded',
+      resultStatus: 'PASS',
+      submissionStatus: 'submitted',
       submittedAt: new Date(Date.now() - 3600000 * 24),
       cooldownUntil: null,
       appealStatus: 'none',
@@ -276,20 +281,25 @@ const seed = async () => {
     });
 
     // Submission 2: Failed with Active Cooldown
-    await AssessmentSubmission.create({
+    await AssessmentAttempt.create({
       courseId: course._id,
       assessmentId: assId,
       assessmentTitle: 'Full-Stack Capstone Certification Assessment',
-      learnerId: learner._id,
+      learnerId: new mongoose.Types.ObjectId(),
       learnerName: 'Jordan Reed',
       learnerEmail: 'jordan.reed@example.com',
-      attemptNumber: 3,
-      maxAttempts: 3,
-      totalScore: 2,
-      maxScore: 4,
+      attemptNumber: 1,
+      attemptType: 'OFFICIAL',
+      isOfficial: true,
+      isFirstAttempt: true,
+      durationMinutes: 45,
+      startedAt: new Date(Date.now() - 3600000 * 2 - 1200000),
+      expiresAt: new Date(Date.now() - 3600000 * 1),
+      obtainedMarks: 2,
+      totalMarks: 4,
       percentage: 50,
-      gradeResult: 'failed',
-      status: 'graded',
+      resultStatus: 'FAIL',
+      submissionStatus: 'submitted',
       submittedAt: new Date(Date.now() - 3600000 * 2),
       cooldownUntil: new Date(Date.now() + 3600000 * 4), // 4 hours left
       appealStatus: 'none',
@@ -297,20 +307,25 @@ const seed = async () => {
     });
 
     // Submission 3: Appeal Pending
-    await AssessmentSubmission.create({
+    await AssessmentAttempt.create({
       courseId: course._id,
       assessmentId: assId,
       assessmentTitle: 'Full-Stack Capstone Certification Assessment',
-      learnerId: learner._id,
+      learnerId: new mongoose.Types.ObjectId(),
       learnerName: 'Maya Patel',
       learnerEmail: 'maya.patel@example.com',
-      attemptNumber: 3,
-      maxAttempts: 3,
-      totalScore: 2,
-      maxScore: 4,
+      attemptNumber: 1,
+      attemptType: 'OFFICIAL',
+      isOfficial: true,
+      isFirstAttempt: true,
+      durationMinutes: 45,
+      startedAt: new Date(Date.now() - 3600000 * 5 - 1200000),
+      expiresAt: new Date(Date.now() - 3600000 * 4),
+      obtainedMarks: 2,
+      totalMarks: 4,
       percentage: 50,
-      gradeResult: 'failed',
-      status: 'pending_review',
+      resultStatus: 'FAIL',
+      submissionStatus: 'timed_out',
       submittedAt: new Date(Date.now() - 3600000 * 5),
       cooldownUntil: new Date(Date.now() + 3600000 * 1),
       appealStatus: 'pending',
@@ -319,7 +334,7 @@ const seed = async () => {
       auditLog: []
     });
 
-    console.log('Seeded 3 assessment submissions with review scenarios successfully.');
+    console.log('Seeded 3 assessment attempts with review scenarios successfully.');
     process.exit(0);
   } catch (err) {
     console.error('Seeding error:', err);

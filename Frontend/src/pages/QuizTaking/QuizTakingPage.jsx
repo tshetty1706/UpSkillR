@@ -16,6 +16,7 @@ import {
   Eye
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
+import { usePageLoading } from '../../context/useNavigationLoading';
 import './QuizTakingPage.css';
 
 export const QuizTakingPage = ({
@@ -25,6 +26,7 @@ export const QuizTakingPage = ({
   user
 }) => {
   const [isLoading, setIsLoading] = useState(true);
+  usePageLoading(isLoading, 'quiz-taking');
   const [error, setError] = useState(null);
   const [quizData, setQuizData] = useState(null);
   const [questions, setQuestions] = useState([]);
@@ -290,14 +292,7 @@ export const QuizTakingPage = ({
   };
 
   if (isLoading) {
-    return (
-      <div className="quiz-taking-page" style={{ alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', color: 'var(--brand-primary, #10b981)', fontWeight: 600 }}>
-          <Loader2 className="animate-spin" size={28} />
-          <span>Setting up your secure quiz session...</span>
-        </div>
-      </div>
-    );
+    return null;
   }
 
   if (error) {

@@ -1,9 +1,8 @@
 const Course = require('../model/Course');
 const Enrolment = require('../model/Enrolment');
 const Learner = require('../model/Learner');
-const AssessmentSubmission = require('../model/AssessmentSubmission');
+const QuizAttempt = require('../model/QuizAttempt');
 const AssessmentAttempt = require('../model/AssessmentAttempt');
-const OfficialAssessmentAttempt = require('../model/OfficialAssessmentAttempt');
 
 const OFFICIAL_METHODOLOGY_TEXT =
   'Overall standings are calculated using the first officially submitted attempt for every quiz and assessment in this course. Subsequent attempts are recorded separately for practice and do not affect official rankings.';
@@ -104,8 +103,8 @@ async function calculateCourseLeaderboard({
   const learnerMap = new Map(learners.map(l => [String(l._id), l]));
   const activeLearnerIds = enrolledLearnerIds.filter(lid => learnerMap.has(lid));
 
-  // 1. Official Quiz Marks: 1st submitted attempt per unique module/lesson quiz
-  const quizSubmissions = await AssessmentSubmission.find({
+  // 1. Official Quiz Marks: 1st submitted attempt per unique module/lesson quiz from quiz_attempts
+  const quizSubmissions = await QuizAttempt.find({
     courseId: course._id,
     status: { $in: ['submitted', 'graded'] }
   })
@@ -115,7 +114,7 @@ async function calculateCourseLeaderboard({
   const learnerFirstQuizMap = new Map();
   for (const sub of quizSubmissions) {
     const lid = String(sub.learnerId);
-    const qid = String(sub.assessmentId);
+    const qid = String(sub.quizId);
 
     // Exclude milestone courseAssessments from quiz aggregation so they are never double-counted
     if (assessmentIdsSet.has(qid) || !quizIdsSet.has(qid)) {
@@ -129,15 +128,19 @@ async function calculateCourseLeaderboard({
 
     if (!qMap.has(qid)) {
       qMap.set(qid, sub);
-    } else if (sub.isOfficial && !qMap.get(qid).isOfficial) {
+    } else if ((sub.isOfficial || sub.attemptType === 'OFFICIAL') && !(qMap.get(qid).isOfficial || qMap.get(qid).attemptType === 'OFFICIAL')) {
       qMap.set(qid, sub);
     }
   }
 
-  // 2. Official Assessment Marks: immutable first submitted attempt per course assessment
-  const officialAssessments = await OfficialAssessmentAttempt.find({
-    courseId: course._id
-  }).lean();
+  // 2. Official Assessment Marks: single official submitted attempt per course assessment from assessment_attempts
+  const officialAssessments = await AssessmentAttempt.find({
+    courseId: course._id,
+    submissionStatus: { $in: ['submitted', 'timed_out'] },
+    $or: [{ isOfficial: true }, { attemptType: 'OFFICIAL' }]
+  })
+    .sort({ isOfficial: -1, attemptNumber: 1, submittedAt: 1 })
+    .lean();
 
   const learnerOfficialAssessmentMap = new Map();
   for (const off of officialAssessments) {

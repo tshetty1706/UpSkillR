@@ -5,7 +5,8 @@ const Notification = require('../model/Notification');
 const CourseView = require('../model/CourseView');
 const CourseReview = require('../model/CourseReview');
 const Enrolment = require('../model/Enrolment');
-const AssessmentSubmission = require('../model/AssessmentSubmission');
+const QuizAttempt = require('../model/QuizAttempt');
+const AssessmentAttempt = require('../model/AssessmentAttempt');
 const Announcement = require('../model/Announcement');
 const { Instructor, Learner } = require('../model/User');
 const mongoose = require('mongoose');
@@ -67,26 +68,41 @@ const normalizeVideoContentItem = (item) => {
   let status = v.status || 'unavailable';
 
   const backendBase = (process.env.BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '');
-
-  // Check if file exists in local storage /uploads/videos/
+  const uploadDir = path.join(__dirname, '..', 'uploads', 'videos');
   const fileName = (v.fileName || itemObj.fileName || '').trim();
-  if (!rawUrl && !playbackId && fileName) {
-    const uploadDir = path.join(__dirname, '..', 'uploads', 'videos');
-    if (fs.existsSync(uploadDir)) {
+
+  const findLocalVideoFileUrl = (preferredBasename = '') => {
+    if (!fs.existsSync(uploadDir)) return '';
+    if (preferredBasename && fs.existsSync(path.join(uploadDir, preferredBasename))) {
+      return `${backendBase}/uploads/videos/${preferredBasename}`;
+    }
+    if (fileName) {
       if (fs.existsSync(path.join(uploadDir, fileName))) {
-        rawUrl = `${backendBase}/uploads/videos/${fileName}`;
-      } else {
-        try {
-          const files = fs.readdirSync(uploadDir);
-          const matched = files.find(f => f.endsWith(`_${fileName}`) || f.toLowerCase() === fileName.toLowerCase());
-          if (matched) {
-            rawUrl = `${backendBase}/uploads/videos/${matched}`;
-          }
-        } catch (e) {
-          console.warn('Local video readdir warning:', e.message);
+        return `${backendBase}/uploads/videos/${fileName}`;
+      }
+      try {
+        const files = fs.readdirSync(uploadDir);
+        const matched = files.find(f => f.endsWith(`_${fileName}`) || f.toLowerCase() === fileName.toLowerCase());
+        if (matched) {
+          return `${backendBase}/uploads/videos/${matched}`;
         }
+      } catch (e) {
+        console.warn('Local video readdir warning:', e.message);
       }
     }
+    return '';
+  };
+
+  // Check if file exists in local storage /uploads/videos/ when no URL or playbackId is present
+  if (!rawUrl && !playbackId && fileName) {
+    rawUrl = findLocalVideoFileUrl();
+  }
+
+  // Verify local /uploads/videos/ URLs actually exist on disk (e.g. gitignored uploads from another machine)
+  if (!playbackId && rawUrl && (rawUrl.startsWith('/uploads/videos/') || rawUrl.includes('/uploads/videos/'))) {
+    const cleanPathPart = rawUrl.split(/[?#]/)[0];
+    const requestedFile = path.basename(cleanPathPart);
+    rawUrl = findLocalVideoFileUrl(requestedFile);
   }
 
   // Auto-recovery for known instructor-uploaded video assets
@@ -660,15 +676,20 @@ exports.deleteCourse = async (req, res) => {
       }
     }
 
-    // 3. Clean up Lesson Videos (Mux Assets and Local Videos)
+    // 3. Clean up Lesson Videos (Mux Assets, Cloudinary Videos, and Local Videos)
     for (const mod of course.modules || []) {
       for (const lesson of mod.lessons || []) {
         for (const item of lesson.items || []) {
-          if (item.video?.muxAssetId) {
-            deleteMuxAsset(item.video.muxAssetId).catch(() => {});
-          } else if (item.video?.videoUrl && item.video.videoUrl.includes('/uploads/videos/')) {
+          const vUrl = item.video?.videoUrl || item.video?.url || item.video?.fileUrl || item.fileUrl || '';
+          const mAssetId = item.video?.muxAssetId || '';
+          if (mAssetId && !mAssetId.startsWith('mock_') && !mAssetId.startsWith('mux_mock_') && !mAssetId.startsWith('local_') && !mAssetId.includes('/')) {
+            deleteMuxAsset(mAssetId).catch(() => {});
+          }
+          if (vUrl && vUrl.includes('cloudinary.com')) {
+            deleteCloudinaryAsset(vUrl, 'video').catch(() => {});
+          } else if (vUrl && vUrl.includes('/uploads/videos/')) {
             try {
-              const vidPath = path.join(__dirname, '../uploads/videos', path.basename(item.video.videoUrl));
+              const vidPath = path.join(__dirname, '../uploads/videos', path.basename(vUrl.split(/[?#]/)[0]));
               if (fs.existsSync(vidPath)) fs.unlinkSync(vidPath);
             } catch (fErr) {}
           }
@@ -678,7 +699,8 @@ exports.deleteCourse = async (req, res) => {
 
     await Course.deleteOne({ _id: courseId });
     await Enrolment.deleteMany({ courseId });
-    await AssessmentSubmission.deleteMany({ courseId });
+    await QuizAttempt.deleteMany({ courseId });
+    await AssessmentAttempt.deleteMany({ courseId });
     await CourseOverview.deleteMany({ courseId });
     await CourseQuestion.deleteMany({ courseId });
     await CourseView.deleteMany({ courseId });
@@ -1532,7 +1554,34 @@ exports.deleteAssessment = async (req, res) => {
 exports.getAssessmentSubmissions = async (req, res) => {
   try {
     const { assessmentId } = req.params;
-    const submissions = await AssessmentSubmission.find({ assessmentId }).sort({ submittedAt: -1 });
+    const [assessmentRows, quizRows] = await Promise.all([
+      AssessmentAttempt.find({
+        assessmentId,
+        submissionStatus: { $in: ['submitted', 'timed_out'] }
+      })
+        .sort({ submittedAt: -1 })
+        .lean(),
+      QuizAttempt.find({
+        quizId: assessmentId,
+        status: { $in: ['submitted', 'graded', 'pending_review'] }
+      })
+        .sort({ submittedAt: -1 })
+        .lean()
+    ]);
+
+    const submissions = assessmentRows.length > 0
+      ? assessmentRows.map((a) => ({
+          ...a,
+          totalScore: a.obtainedMarks ?? 0,
+          maxScore: a.totalMarks ?? 0,
+          gradeResult: a.resultStatus === 'PASS' ? 'passed' : a.resultStatus === 'FAIL' ? 'failed' : 'pending',
+          status: 'graded'
+        }))
+      : quizRows.map((q) => ({
+          ...q,
+          assessmentId: q.quizId,
+          assessmentTitle: q.quizTitle
+        }));
 
     return res.status(200).json({
       success: true,
@@ -1548,7 +1597,10 @@ exports.getAssessmentSubmissions = async (req, res) => {
 exports.getSubmissionDetails = async (req, res) => {
   try {
     const { submissionId } = req.params;
-    const submission = await AssessmentSubmission.findById(submissionId);
+    let submission = await AssessmentAttempt.findById(submissionId);
+    if (!submission) {
+      submission = await QuizAttempt.findById(submissionId);
+    }
 
     if (!submission) {
       return res.status(404).json({ success: false, message: 'Submission record not found.' });
@@ -1567,7 +1619,12 @@ exports.gradeSubmission = async (req, res) => {
     const { submissionId } = req.params;
     const { answers, generalFeedback, reason } = req.body;
 
-    const submission = await AssessmentSubmission.findById(submissionId);
+    let isQuiz = false;
+    let submission = await AssessmentAttempt.findById(submissionId);
+    if (!submission) {
+      submission = await QuizAttempt.findById(submissionId);
+      isQuiz = Boolean(submission);
+    }
     if (!submission) {
       return res.status(404).json({ success: false, message: 'Submission record not found.' });
     }
@@ -1579,7 +1636,7 @@ exports.gradeSubmission = async (req, res) => {
           if (gradedAns.marksAwarded !== undefined) {
             targetAns.marksAwarded = Number(gradedAns.marksAwarded);
           }
-          if (gradedAns.feedback !== undefined) {
+          if (gradedAns.feedback !== undefined && targetAns.feedback !== undefined) {
             targetAns.feedback = gradedAns.feedback;
           }
           if (gradedAns.isCorrect !== undefined) {
@@ -1599,16 +1656,25 @@ exports.gradeSubmission = async (req, res) => {
     const percentage = maxScore > 0 ? Math.round((totalScore / maxScore) * 100) : 0;
 
     const course = await Course.findById(submission.courseId);
-    const assessment = course ? course.assessments.id(submission.assessmentId) : null;
+    const targetAssessmentId = isQuiz ? submission.quizId : submission.assessmentId;
+    const assessment = course && course.assessments ? course.assessments.id(targetAssessmentId) : null;
     const passingMarks = assessment ? assessment.passingMarks : Math.round(maxScore * 0.5);
 
     const gradeResult = totalScore >= passingMarks ? 'passed' : 'failed';
 
-    submission.totalScore = totalScore;
-    submission.maxScore = maxScore;
-    submission.percentage = percentage;
-    submission.gradeResult = gradeResult;
-    submission.status = 'graded';
+    if (isQuiz) {
+      submission.totalScore = totalScore;
+      submission.maxScore = maxScore;
+      submission.percentage = percentage;
+      submission.gradeResult = gradeResult;
+      submission.status = 'graded';
+    } else {
+      submission.obtainedMarks = totalScore;
+      submission.totalMarks = maxScore;
+      submission.percentage = percentage;
+      submission.resultStatus = gradeResult === 'passed' ? 'PASS' : 'FAIL';
+      submission.submissionStatus = 'submitted';
+    }
 
     // REQUIREMENT 27: APPEND-ONLY AUDIT RECORDING
     const newGradeRecord = {
@@ -1622,6 +1688,9 @@ exports.gradeSubmission = async (req, res) => {
       feedback: generalFeedback || ''
     };
 
+    if (!Array.isArray(submission.gradeRecords)) {
+      submission.gradeRecords = [];
+    }
     submission.gradeRecords.push(newGradeRecord);
 
     await submission.save();
@@ -2673,10 +2742,10 @@ exports.updateLessonProgress = async (req, res) => {
       const quizDetails = getQuizDetailsForLesson(course, lessonKey, req.body?.lessonId || req.params?.lessonId);
       if (quizDetails.isQuiz && quizDetails.quizzes.length > 0) {
         for (const q of quizDetails.quizzes) {
-          const submittedAttempt = await AssessmentSubmission.findOne({
+          const submittedAttempt = await QuizAttempt.findOne({
             courseId: course._id,
             learnerId: req.user.id,
-            assessmentId: q.assessmentId,
+            quizId: q.assessmentId,
             status: { $in: ['submitted', 'graded'] }
           });
 
@@ -2778,10 +2847,10 @@ exports.updateLessonProgress = async (req, res) => {
       const quizDetails = getQuizDetailsForLesson(course, lessonKey, req.body?.lessonId || req.params?.lessonId);
       if (quizDetails.isQuiz && quizDetails.quizzes.length > 0) {
         for (const q of quizDetails.quizzes) {
-          const submittedAttempt = await AssessmentSubmission.findOne({
+          const submittedAttempt = await QuizAttempt.findOne({
             courseId: course._id,
             learnerId: req.user.id,
-            assessmentId: q.assessmentId,
+            quizId: q.assessmentId,
             status: { $in: ['submitted', 'graded'] }
           });
           if (submittedAttempt) {

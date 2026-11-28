@@ -89,6 +89,33 @@ const CATEGORY_METADATA = {
 };
 
 /**
+ * Strips the legacy "Normal" suffix from default-tier badge names while
+ * keeping Bronze, Silver, and Gold tier names unchanged.
+ *
+ * @param {string} name
+ * @returns {string}
+ */
+export const formatBadgeDisplayName = (name = '') =>
+  String(name || '').replace(/\s+Normal\b/gi, '').trim();
+
+/**
+ * Formats the UI tier tag label for a badge. Default ("normal") tier omits a
+ * tier label so the UI displays a clean badge name without the word "Normal".
+ *
+ * @param {string} tier
+ * @param {string} [existingTierLabel='']
+ * @returns {string}
+ */
+export const formatBadgeTierLabel = (tier = 'normal', existingTierLabel = '') => {
+  const normalized = String(tier || 'normal').toLowerCase();
+  if (normalized === 'normal') return '';
+  if (existingTierLabel && !/^normal\s+tier$/i.test(existingTierLabel)) {
+    return existingTierLabel;
+  }
+  return `${normalized.charAt(0).toUpperCase() + normalized.slice(1)} Tier`;
+};
+
+/**
  * Normalizes badge metadata across Streak, Knowledge Seeker, and Perfectionist categories.
  *
  * @param {Object} badge
@@ -106,9 +133,10 @@ export const normalizeBadgeMetadata = (badge, defaultCategory = 'streak') => {
         ? 'bronze'
         : 'normal')).toLowerCase();
 
-  const tierLabel = badge?.tierLabel || `${rawTier.charAt(0).toUpperCase() + rawTier.slice(1)} Tier`;
+  const tierLabel = formatBadgeTierLabel(rawTier, badge?.tierLabel);
   const categoryLabel = badge?.categoryLabel || catMeta.categoryLabel;
   const unit = badge?.unit || catMeta.unit;
+  const displayName = formatBadgeDisplayName(badge?.name || badge?.title || categoryLabel);
 
   const fallbackArtwork =
     badge?.fallbackImage ||
@@ -120,6 +148,8 @@ export const normalizeBadgeMetadata = (badge, defaultCategory = 'streak') => {
 
   return {
     ...badge,
+    name: displayName,
+    title: badge?.title ? formatBadgeDisplayName(badge.title) : displayName,
     category,
     categoryLabel,
     tier: rawTier,

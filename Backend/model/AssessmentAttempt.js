@@ -62,6 +62,15 @@ const assessmentAttemptSchema = new mongoose.Schema({
     required: true,
     index: true
   },
+  isOfficial: {
+    type: Boolean,
+    default: false,
+    index: true
+  },
+  isFirstAttempt: {
+    type: Boolean,
+    default: false
+  },
   startedAt: {
     type: Date,
     required: true,
@@ -139,7 +148,61 @@ const assessmentAttemptSchema = new mongoose.Schema({
     enum: ['in_progress', 'submitted', 'timed_out', 'expired'],
     default: 'in_progress',
     index: true
-  }
+  },
+  generalFeedback: {
+    type: String,
+    default: ''
+  },
+  cooldownUntil: {
+    type: Date,
+    default: null
+  },
+  extraAttemptsGranted: {
+    type: Number,
+    default: 0
+  },
+  manuallyMarkedComplete: {
+    type: Boolean,
+    default: false
+  },
+  appealStatus: {
+    type: String,
+    enum: ['none', 'pending', 'approved', 'rejected'],
+    default: 'none'
+  },
+  appealMessage: {
+    type: String,
+    default: ''
+  },
+  appealedAt: {
+    type: Date,
+    default: null
+  },
+  auditLog: [
+    {
+      action: { type: String, required: true },
+      performedBy: { type: String, default: 'Instructor' },
+      performedByRole: { type: String, default: 'instructor' },
+      reason: { type: String, required: true },
+      timestamp: { type: Date, default: Date.now }
+    }
+  ],
+  gradeRecords: [
+    {
+      score: { type: Number, required: true },
+      maxScore: { type: Number, required: true },
+      gradeResult: {
+        type: String,
+        enum: ['passed', 'failed', 'pending'],
+        default: 'pending'
+      },
+      recordedBy: { type: String, default: 'Instructor' },
+      recordedByRole: { type: String, default: 'instructor' },
+      timestamp: { type: Date, default: Date.now },
+      reason: { type: String, default: 'Initial grading' },
+      feedback: { type: String, default: '' }
+    }
+  ]
 }, {
   timestamps: true
 });
@@ -150,6 +213,15 @@ assessmentAttemptSchema.index(
   {
     unique: true,
     partialFilterExpression: { submissionStatus: 'in_progress' }
+  }
+);
+
+// Prevent duplicate official attempts per (courseId, assessmentId, learnerId) even under concurrent requests
+assessmentAttemptSchema.index(
+  { courseId: 1, assessmentId: 1, learnerId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { isOfficial: true }
   }
 );
 

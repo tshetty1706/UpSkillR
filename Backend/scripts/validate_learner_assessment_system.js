@@ -5,9 +5,8 @@ const mongoose = require('mongoose');
 const Course = require('../model/Course');
 const Learner = require('../model/Learner');
 const Enrolment = require('../model/Enrolment');
-const AssessmentSubmission = require('../model/AssessmentSubmission');
+const QuizAttempt = require('../model/QuizAttempt');
 const AssessmentAttempt = require('../model/AssessmentAttempt');
-const OfficialAssessmentAttempt = require('../model/OfficialAssessmentAttempt');
 
 const learnerAssessmentController = require('../controller/learnerAssessmentController');
 const courseContentController = require('../controller/courseContentController');
@@ -364,16 +363,17 @@ async function run() {
         }
       }
     );
-    await AssessmentSubmission.create({
+    await QuizAttempt.create({
       courseId,
       moduleId: m2Id,
       lessonId: m2L1Id,
-      assessmentId: m2QuizId,
-      assessmentTitle: 'Module 2 Knowledge Check',
+      quizId: m2QuizId,
+      quizTitle: 'Module 2 Knowledge Check',
       learnerId: mainLearnerId,
       learnerName: mainUser.name,
       learnerEmail: mainUser.email,
       attemptNumber: 1,
+      attemptType: 'OFFICIAL',
       status: 'submitted',
       totalScore: 4,
       maxScore: 4,
@@ -474,8 +474,8 @@ async function run() {
       })
     ]);
 
-    const officialCountAfterRace = await OfficialAssessmentAttempt.countDocuments({
-      courseId, assessmentId: ass1Id, learnerId: mainLearnerId
+    const officialCountAfterRace = await AssessmentAttempt.countDocuments({
+      courseId, assessmentId: ass1Id, learnerId: mainLearnerId, isOfficial: true
     });
     assert(
       sub1a.status === 200 &&
@@ -514,8 +514,8 @@ async function run() {
       },
       user: mainUser
     });
-    const officialAfterRetake = await OfficialAssessmentAttempt.findOne({
-      courseId, assessmentId: ass1Id, learnerId: mainLearnerId
+    const officialAfterRetake = await AssessmentAttempt.findOne({
+      courseId, assessmentId: ass1Id, learnerId: mainLearnerId, isOfficial: true
     }).lean();
     assert(
       retakeSubmit.status === 200 &&
@@ -603,28 +603,37 @@ async function run() {
       const peerId = extraLearners[i];
       if (i < 12) {
         // Quiz = 4, Assessment = 10 -> Total 14 (> 12)
-        await AssessmentSubmission.create({
+        await QuizAttempt.create({
           courseId,
-          assessmentId: m2QuizId,
-          assessmentTitle: 'Quiz',
+          quizId: m2QuizId,
+          quizTitle: 'Quiz',
           learnerId: peerId,
           learnerName: `Peer ${i}`,
           learnerEmail: `p${i}@ex.com`,
           attemptNumber: 1,
+          attemptType: 'OFFICIAL',
           status: 'submitted',
           submittedAt: new Date(nowBase + i * 1000),
           totalScore: 4,
           maxScore: 4,
           percentage: 100,
           gradeResult: 'passed',
-          isOfficial: true
+          isOfficial: true,
+          isFirstAttempt: true
         });
-        await OfficialAssessmentAttempt.create({
+        await AssessmentAttempt.create({
           learnerId: peerId,
+          learnerName: `Peer ${i}`,
+          learnerEmail: `p${i}@ex.com`,
           courseId,
           assessmentId: ass1Id,
-          attemptId: new mongoose.Types.ObjectId(),
           attemptNumber: 1,
+          attemptType: 'OFFICIAL',
+          isOfficial: true,
+          isFirstAttempt: true,
+          startedAt: new Date(nowBase + i * 1000 - 60000),
+          expiresAt: new Date(nowBase + i * 1000 + 600000),
+          durationMinutes: 10,
           obtainedMarks: 10,
           totalMarks: 10,
           percentage: 100,
@@ -634,28 +643,37 @@ async function run() {
         });
       } else if (i === 12) {
         // Tie with mainLearner at 12 total (Quiz 4 + Ass 8), submitted EARLIER -> beats mainLearner via earliest completion tie-breaker!
-        await AssessmentSubmission.create({
+        await QuizAttempt.create({
           courseId,
-          assessmentId: m2QuizId,
-          assessmentTitle: 'Quiz',
+          quizId: m2QuizId,
+          quizTitle: 'Quiz',
           learnerId: peerId,
           learnerName: `Peer ${i}`,
           learnerEmail: `p${i}@ex.com`,
           attemptNumber: 1,
+          attemptType: 'OFFICIAL',
           status: 'submitted',
           submittedAt: new Date(nowBase - 50000),
           totalScore: 4,
           maxScore: 4,
           percentage: 100,
           gradeResult: 'passed',
-          isOfficial: true
+          isOfficial: true,
+          isFirstAttempt: true
         });
-        await OfficialAssessmentAttempt.create({
+        await AssessmentAttempt.create({
           learnerId: peerId,
+          learnerName: `Peer ${i}`,
+          learnerEmail: `p${i}@ex.com`,
           courseId,
           assessmentId: ass1Id,
-          attemptId: new mongoose.Types.ObjectId(),
           attemptNumber: 1,
+          attemptType: 'OFFICIAL',
+          isOfficial: true,
+          isFirstAttempt: true,
+          startedAt: new Date(nowBase - 110000),
+          expiresAt: new Date(nowBase + 600000),
+          durationMinutes: 10,
           obtainedMarks: 8,
           totalMarks: 10,
           percentage: 80,
@@ -712,8 +730,7 @@ async function run() {
   } finally {
     // Cleanup temporary test data completely
     await AssessmentAttempt.deleteMany({ courseId });
-    await OfficialAssessmentAttempt.deleteMany({ courseId });
-    await AssessmentSubmission.deleteMany({ courseId });
+    await QuizAttempt.deleteMany({ courseId });
     await Enrolment.deleteMany({ courseId });
     await Course.deleteOne({ _id: courseId });
     await Learner.deleteMany({ _id: { $in: createdLearnerIds } });

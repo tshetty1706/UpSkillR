@@ -328,8 +328,10 @@ export const DedicatedVideoEditor = ({
   const handleUploadFile = async (file) => {
     if (!file) return;
 
-    if (!file.type.startsWith('video/')) {
-      toast?.error?.('Please select a valid video file (MP4, MOV, WebM, AVI).');
+    const validExtensions = ['.mp4', '.mov', '.webm', '.avi', '.mkv'];
+    const hasValidExt = validExtensions.some((ext) => file.name.toLowerCase().endsWith(ext));
+    if (!file.type.startsWith('video/') && !hasValidExt) {
+      toast?.error?.('Please select a valid video file (MP4, MOV, WebM, AVI, MKV).');
       return;
     }
 
@@ -367,8 +369,10 @@ export const DedicatedVideoEditor = ({
     }
 
     try {
-      const token = sessionStorage.getItem('upskillr_token');
-      const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
+      const token = sessionStorage.getItem('upskillr_token') || localStorage.getItem('upskillr_token');
+      const rawAuthHeaders = token ? { Authorization: `Bearer ${token}` } : getAuthHeader();
+      const authHeaders = { ...rawAuthHeaders };
+      delete authHeaders['Content-Type'];
 
       const credRes = await fetch(`${apiBase}/media/upload-credentials`, {
         method: 'POST',
@@ -421,6 +425,7 @@ export const DedicatedVideoEditor = ({
             if (statusData.status === 'ready' && statusData.playbackId) {
               setMuxAssetId(statusData.assetId);
               setMuxPlaybackId(statusData.playbackId);
+              setExternalUrl(`https://stream.mux.com/${statusData.playbackId}.m3u8`);
               const finalDur = statusData.duration || clientDuration || 564;
               setDuration(finalDur);
               setTrimEnd(finalDur);
@@ -436,7 +441,9 @@ export const DedicatedVideoEditor = ({
         }
 
         if (!isReady) {
-          setMuxAssetId(credData.uploadId);
+          setMuxAssetId(credData.assetId || credData.uploadId);
+          setMuxPlaybackId('');
+          setExternalUrl('');
           toast?.info?.('Video uploaded! Encoding will finish in background.');
         } else {
           toast?.success?.('Video processed and ready for streaming!');

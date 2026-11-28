@@ -78,7 +78,7 @@ const STREAK_BADGES_CONFIG = [
   }
 ];
 
-// ─── Cloudinary Normal Badges Configuration ───
+// ─── Cloudinary Default Tier Badges Configuration ───
 const CLOUDINARY_KS_NORMAL = 'https://res.cloudinary.com/dudqnkdte/image/upload/v1/upskillr/achievements/badges/knowledge-seeker-normal.png';
 const CLOUDINARY_PERF_NORMAL = 'https://res.cloudinary.com/dudqnkdte/image/upload/v1/upskillr/achievements/badges/perfectionist-normal.png';
 
@@ -87,7 +87,7 @@ const KNOWLEDGE_SEEKER_CONFIG = [
   {
     badgeId: 'knowledge_seeker_normal',
     tier: 'normal',
-    name: 'Knowledge Seeker Normal',
+    name: 'Knowledge Seeker',
     threshold: 5,
     requirement: 'Complete 5 courses',
     description: 'Explore new subjects, expand your expertise, and complete 5 full courses.',
@@ -135,7 +135,7 @@ const PERFECTIONIST_CONFIG = [
   {
     badgeId: 'perfectionist_normal',
     tier: 'normal',
-    name: 'Perfectionist Normal',
+    name: 'Perfectionist',
     threshold: 3,
     requirement: 'Score 90%+ in 3 first attempts',
     description: 'Score 90% or above in 3 unique quizzes on your first attempt.',
@@ -539,7 +539,7 @@ export const LearnerAchievementsView = ({
             <Star size={24} />
           </div>
           <div className="achieve-stat-meta">
-            <span className="achieve-stat-number">{stats.totalPoints} pts</span>
+            <span className="achieve-stat-number">{stats.totalPoints}</span>
             <span className="achieve-stat-label">Total Points</span>
           </div>
           <span className="stat-card-badge points-badge">+25 / Course</span>
@@ -611,7 +611,9 @@ export const LearnerAchievementsView = ({
                   <div className="achieve-earned-content">
                     <div className="achieve-badge-tags-row">
                       <span className="achieve-badge-category-tag">{badge.categoryLabel}</span>
-                      <span className={`achieve-badge-tier-tag tier-tag-${tier}`}>{badge.tierLabel}</span>
+                      {badge.tierLabel && (
+                        <span className={`achieve-badge-tier-tag tier-tag-${tier}`}>{badge.tierLabel}</span>
+                      )}
                     </div>
                     <h3 className="achieve-earned-title">{badge.name}</h3>
                     <p className="achieve-earned-condition">{badge.requirement}</p>
@@ -696,7 +698,9 @@ export const LearnerAchievementsView = ({
                     <div className="achieve-progress-meta">
                       <div className="achieve-badge-tags-row">
                         <span className="achieve-badge-category-tag">{badge.categoryLabel}</span>
-                        <span className={`achieve-badge-tier-tag tier-tag-${tier}`}>{badge.tierLabel}</span>
+                        {badge.tierLabel && (
+                          <span className={`achieve-badge-tier-tag tier-tag-${tier}`}>{badge.tierLabel}</span>
+                        )}
                       </div>
                       <h3 className="achieve-progress-title">{badge.name}</h3>
                       <p className="achieve-progress-req">{badge.requirement}</p>

@@ -47,7 +47,6 @@ export const ArticleLesson = ({ lesson, contentItem }) => {
           <Clock size={14} />
           <span>{readingTime} min read</span>
         </span>
-        <h2 className="lesson-heading-title">{contentItem?.title || lesson?.title}</h2>
         {(contentItem?.description || lesson?.description) && (
           <p className="lesson-lead-summary">
             {contentItem?.description || lesson?.description}

@@ -19,9 +19,8 @@ const Bookmark = require('../model/Bookmark');
 const BookmarkFolder = require('../model/BookmarkFolder');
 const Certificate = require('../model/Certificate');
 const CompletionRecord = require('../model/CompletionRecord');
-const AssessmentSubmission = require('../model/AssessmentSubmission');
+const QuizAttempt = require('../model/QuizAttempt');
 const AssessmentAttempt = require('../model/AssessmentAttempt');
-const OfficialAssessmentAttempt = require('../model/OfficialAssessmentAttempt');
 const PointTransaction = require('../model/PointTransaction');
 const LearnerActivity = require('../model/LearnerActivity');
 const Notification = require('../model/Notification');
@@ -100,9 +99,8 @@ async function assertAllLearnerRecordsGone(learnerId) {
     folders,
     certs,
     completions,
-    submissions,
-    attempts,
-    officialAttempts,
+    quizAttempts,
+    assessmentAttempts,
     points,
     activities,
     notifications,
@@ -116,9 +114,8 @@ async function assertAllLearnerRecordsGone(learnerId) {
     BookmarkFolder.countDocuments({ learnerId }),
     Certificate.countDocuments({ learnerId }),
     CompletionRecord.countDocuments({ learner_id: learnerId }),
-    AssessmentSubmission.countDocuments({ learnerId }),
+    QuizAttempt.countDocuments({ learnerId }),
     AssessmentAttempt.countDocuments({ learnerId }),
-    OfficialAssessmentAttempt.countDocuments({ learnerId }),
     PointTransaction.countDocuments({ $or: [{ learnerId }, { userId: learnerId }] }),
     LearnerActivity.countDocuments({ learnerId }),
     Notification.countDocuments({ recipientId: learnerId }),
@@ -133,9 +130,8 @@ async function assertAllLearnerRecordsGone(learnerId) {
   assert.strictEqual(folders, 0, 'BookmarkFolder count must be 0');
   assert.strictEqual(certs, 0, 'Certificate count must be 0');
   assert.strictEqual(completions, 0, 'CompletionRecord count must be 0');
-  assert.strictEqual(submissions, 0, 'AssessmentSubmission count must be 0');
-  assert.strictEqual(attempts, 0, 'AssessmentAttempt count must be 0');
-  assert.strictEqual(officialAttempts, 0, 'OfficialAssessmentAttempt count must be 0');
+  assert.strictEqual(quizAttempts, 0, 'QuizAttempt count must be 0');
+  assert.strictEqual(assessmentAttempts, 0, 'AssessmentAttempt count must be 0');
   assert.strictEqual(points, 0, 'PointTransaction count must be 0');
   assert.strictEqual(activities, 0, 'LearnerActivity count must be 0');
   assert.strictEqual(notifications, 0, 'Notification count must be 0');
@@ -399,16 +395,17 @@ async function runSuite() {
     });
 
     // Scenario 4: Quiz attempts & retakes
-    await AssessmentSubmission.create([
+    await QuizAttempt.create([
       {
         courseId: courseA._id,
         moduleId: moduleAId,
         lessonId: lessonAId,
-        assessmentId: itemQuizId,
+        quizId: itemQuizId,
         learnerId: richLearner._id,
         learnerName: richLearner.fullName,
         learnerEmail: richLearner.email,
         attemptNumber: 1,
+        attemptType: 'OFFICIAL',
         isFirstAttempt: true,
         isOfficial: true,
         status: 'graded',
@@ -420,11 +417,12 @@ async function runSuite() {
         courseId: courseA._id,
         moduleId: moduleAId,
         lessonId: lessonAId,
-        assessmentId: itemQuizId,
+        quizId: itemQuizId,
         learnerId: richLearner._id,
         learnerName: richLearner.fullName,
         learnerEmail: richLearner.email,
         attemptNumber: 2,
+        attemptType: 'RETAKE',
         isFirstAttempt: false,
         isOfficial: false,
         status: 'graded',
@@ -435,7 +433,7 @@ async function runSuite() {
     ]);
 
     // Scenario 5: Official & Retake Milestone Assessments
-    const officialAtt = await AssessmentAttempt.create({
+    await AssessmentAttempt.create({
       learnerId: richLearner._id,
       learnerName: richLearner.fullName,
       learnerEmail: richLearner.email,
@@ -443,6 +441,8 @@ async function runSuite() {
       assessmentId: assessAId,
       attemptNumber: 1,
       attemptType: 'OFFICIAL',
+      isOfficial: true,
+      isFirstAttempt: true,
       startedAt: new Date(Date.now() - 60000),
       expiresAt: new Date(Date.now() + 600000),
       submittedAt: new Date(),
@@ -461,6 +461,8 @@ async function runSuite() {
       assessmentId: assessAId,
       attemptNumber: 2,
       attemptType: 'RETAKE',
+      isOfficial: false,
+      isFirstAttempt: false,
       startedAt: new Date(Date.now() - 30000),
       expiresAt: new Date(Date.now() + 600000),
       submittedAt: new Date(),
@@ -470,19 +472,6 @@ async function runSuite() {
       totalMarks: 10,
       percentage: 100,
       resultStatus: 'PASS'
-    });
-    await OfficialAssessmentAttempt.create({
-      learnerId: richLearner._id,
-      courseId: courseA._id,
-      assessmentId: assessAId,
-      attemptId: officialAtt._id,
-      attemptNumber: 1,
-      obtainedMarks: 8,
-      totalMarks: 10,
-      percentage: 80,
-      resultStatus: 'PASS',
-      submissionStatus: 'submitted',
-      submittedAt: new Date()
     });
 
     // Scenario 6 & 7: Points & Streak/Activity history
@@ -840,9 +829,8 @@ async function runSuite() {
         PersonalNote.deleteMany({ learnerId: { $in: lIds } }),
         Certificate.deleteMany({ learnerId: { $in: lIds } }),
         CompletionRecord.deleteMany({ learner_id: { $in: lIds } }),
-        AssessmentSubmission.deleteMany({ learnerId: { $in: lIds } }),
+        QuizAttempt.deleteMany({ learnerId: { $in: lIds } }),
         AssessmentAttempt.deleteMany({ learnerId: { $in: lIds } }),
-        OfficialAssessmentAttempt.deleteMany({ learnerId: { $in: lIds } }),
         PointTransaction.deleteMany({ $or: [{ learnerId: { $in: lIds } }, { userId: { $in: lIds } }] }),
         LearnerActivity.deleteMany({ learnerId: { $in: lIds } }),
         Notification.deleteMany({ recipientId: { $in: lIds } }),

@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 const Course = require('../model/Course');
 const Enrolment = require('../model/Enrolment');
 const Learner = require('../model/Learner');
-const AssessmentSubmission = require('../model/AssessmentSubmission');
+const QuizAttempt = require('../model/QuizAttempt');
 const { calculateCourseLeaderboard, findCourseQuizzesOnly } = require('../services/leaderboardService');
 
 /**
@@ -183,8 +183,8 @@ exports.getQuizInfo = async (req, res) => {
     const totalQuestions = quizInfo.questions.length;
 
     // Fetch previous submissions by this student for this quiz
-    const submissions = await AssessmentSubmission.find({
-      assessmentId: quizInfo.assessmentId,
+    const submissions = await QuizAttempt.find({
+      quizId: quizInfo.assessmentId,
       learnerId: req.user.id,
       status: { $in: ['submitted', 'graded'] }
     }).sort({ attemptNumber: 1, submittedAt: 1 });
@@ -204,8 +204,8 @@ exports.getQuizInfo = async (req, res) => {
       unansweredCount: s.unansweredCount || 0,
       timeTakenSeconds: s.timeTakenSeconds || 0,
       submittedAt: s.submittedAt,
-      isOfficial: Boolean(s.isOfficial || s.isFirstAttempt || s.attemptNumber === 1),
-      isFirstAttempt: Boolean(s.isFirstAttempt || s.attemptNumber === 1)
+      isOfficial: Boolean(s.isOfficial || s.attemptType === 'OFFICIAL' || s.isFirstAttempt || s.attemptNumber === 1),
+      isFirstAttempt: Boolean(s.isFirstAttempt || s.isOfficial || s.attemptNumber === 1)
     }));
 
     if (attemptsCount > 0) {
@@ -214,8 +214,8 @@ exports.getQuizInfo = async (req, res) => {
     }
 
     // Check if there is an active in-progress attempt within valid window
-    const activeAttempt = await AssessmentSubmission.findOne({
-      assessmentId: quizInfo.assessmentId,
+    const activeAttempt = await QuizAttempt.findOne({
+      quizId: quizInfo.assessmentId,
       learnerId: req.user.id,
       status: 'in_progress'
     }).sort({ startedAt: -1 });
@@ -281,8 +281,8 @@ exports.startQuizAttempt = async (req, res) => {
     const questions = quizInfo.questions;
 
     // Check for existing in-progress attempt that hasn't expired
-    let attempt = await AssessmentSubmission.findOne({
-      assessmentId: quizInfo.assessmentId,
+    let attempt = await QuizAttempt.findOne({
+      quizId: quizInfo.assessmentId,
       learnerId: req.user.id,
       status: 'in_progress'
     }).sort({ startedAt: -1 });
@@ -296,27 +296,43 @@ exports.startQuizAttempt = async (req, res) => {
         await attempt.save().catch(() => {});
       }
 
-      // Determine attempt number
-      const previousCount = await AssessmentSubmission.countDocuments({
-        assessmentId: quizInfo.assessmentId,
-        learnerId: req.user.id,
-        status: { $in: ['submitted', 'graded'] }
-      });
+      // Determine monotonic attempt number and official vs retake intent
+      const [lastAttemptDoc, existingOfficial] = await Promise.all([
+        QuizAttempt.findOne({
+          courseId: course._id,
+          quizId: quizInfo.assessmentId,
+          learnerId: req.user.id
+        })
+          .sort({ attemptNumber: -1 })
+          .select('attemptNumber')
+          .lean(),
+        QuizAttempt.findOne({
+          courseId: course._id,
+          quizId: quizInfo.assessmentId,
+          learnerId: req.user.id,
+          isOfficial: true
+        })
+          .select('_id')
+          .lean()
+      ]);
 
       const learnerUser = await Learner.findById(req.user.id) || req.user;
       const learnerDisplayName = learnerUser.name || learnerUser.fullName || req.user.name || 'Learner';
 
-      attempt = new AssessmentSubmission({
+      attempt = new QuizAttempt({
         courseId: course._id,
         moduleId: quizInfo.module?._id || null,
         lessonId: quizInfo.lesson?._id || null,
-        assessmentId: quizInfo.assessmentId,
-        assessmentTitle: quizInfo.title,
+        quizId: quizInfo.assessmentId,
+        quizTitle: quizInfo.title,
         learnerId: req.user.id,
         learnerName: learnerDisplayName,
         learnerEmail: req.user.email,
         startedAt: new Date(),
-        attemptNumber: previousCount + 1,
+        attemptNumber: (lastAttemptDoc?.attemptNumber || 0) + 1,
+        attemptType: existingOfficial ? 'RETAKE' : 'OFFICIAL',
+        isOfficial: false,
+        isFirstAttempt: false,
         durationMinutes,
         maxScore: totalMarks,
         totalQuestions: questions.length,
@@ -367,7 +383,7 @@ exports.startQuizAttempt = async (req, res) => {
 exports.getQuizAttempt = async (req, res) => {
   try {
     const { courseId, quizId, attemptId } = req.params;
-    const attempt = await AssessmentSubmission.findById(attemptId);
+    const attempt = await QuizAttempt.findById(attemptId);
 
     if (!attempt || String(attempt.learnerId) !== String(req.user.id)) {
       return res.status(404).json({ success: false, message: 'Attempt not found or access denied.' });
@@ -485,7 +501,7 @@ exports.submitQuizAttempt = async (req, res) => {
     const { courseId, quizId, attemptId } = req.params;
     const { answers = {} } = req.body;
 
-    const attempt = await AssessmentSubmission.findById(attemptId);
+    let attempt = await QuizAttempt.findById(attemptId);
     if (!attempt || String(attempt.learnerId) !== String(req.user.id)) {
       return res.status(404).json({ success: false, message: 'Attempt not found or unauthorized.' });
     }
@@ -615,45 +631,100 @@ exports.submitQuizAttempt = async (req, res) => {
     const elapsedSeconds = Math.max(1, Math.round((now.getTime() - startTime) / 1000));
     const timeTakenSeconds = Math.min((attempt.durationMinutes || 10) * 60, elapsedSeconds);
 
-    // ─── CRITICAL FIRST ATTEMPT RULE ───
-    // Check if an official attempt already exists for this learner & quiz
-    const priorOfficial = await AssessmentSubmission.findOne({
-      assessmentId: quizInfo.assessmentId,
+    // ─── CRITICAL FIRST ATTEMPT RULE (Atomic & DB Unique Guarded) ───
+    const finalized = await QuizAttempt.findOneAndUpdate(
+      { _id: attempt._id, learnerId: req.user.id, status: 'in_progress' },
+      {
+        $set: {
+          status: 'submitted',
+          submittedAt: now,
+          timeTakenSeconds,
+          totalScore,
+          maxScore,
+          percentage,
+          gradeResult,
+          correctCount,
+          incorrectCount,
+          unansweredCount,
+          totalQuestions: questions.length,
+          answers: evaluatedAnswers
+        }
+      },
+      { new: true }
+    );
+
+    if (finalized) {
+      attempt = finalized;
+    } else {
+      // Another concurrent submission finalized this attempt; fetch finalized record
+      attempt = await QuizAttempt.findById(attempt._id);
+    }
+
+    const priorOfficial = await QuizAttempt.findOne({
+      courseId: attempt.courseId,
+      quizId: quizInfo.assessmentId,
       learnerId: req.user.id,
       isOfficial: true,
       status: { $in: ['submitted', 'graded'] },
       _id: { $ne: attempt._id }
-    });
+    }).lean();
 
-    const isFirstOfficial = !priorOfficial;
-
-    attempt.status = 'submitted';
-    attempt.submittedAt = now;
-    attempt.timeTakenSeconds = timeTakenSeconds;
-    attempt.totalScore = totalScore;
-    attempt.maxScore = maxScore;
-    attempt.percentage = percentage;
-    attempt.gradeResult = gradeResult;
-    attempt.correctCount = correctCount;
-    attempt.incorrectCount = incorrectCount;
-    attempt.unansweredCount = unansweredCount;
-    attempt.totalQuestions = questions.length;
-    attempt.answers = evaluatedAnswers;
-    attempt.isFirstAttempt = isFirstOfficial;
-    attempt.isOfficial = isFirstOfficial;
-
-    await attempt.save();
+    let isFirstOfficial = !priorOfficial;
+    if (isFirstOfficial && !attempt.isOfficial) {
+      try {
+        attempt = await QuizAttempt.findOneAndUpdate(
+          { _id: attempt._id },
+          {
+            $set: {
+              isFirstAttempt: true,
+              isOfficial: true,
+              attemptType: 'OFFICIAL'
+            }
+          },
+          { new: true }
+        );
+      } catch (dupErr) {
+        if (dupErr && dupErr.code === 11000) {
+          isFirstOfficial = false;
+          attempt = await QuizAttempt.findOneAndUpdate(
+            { _id: attempt._id },
+            {
+              $set: {
+                isFirstAttempt: false,
+                isOfficial: false,
+                attemptType: 'RETAKE'
+              }
+            },
+            { new: true }
+          );
+        } else {
+          throw dupErr;
+        }
+      }
+    } else if (!isFirstOfficial && (attempt.isOfficial || attempt.attemptType !== 'RETAKE')) {
+      attempt = await QuizAttempt.findOneAndUpdate(
+        { _id: attempt._id },
+        {
+          $set: {
+            isFirstAttempt: false,
+            isOfficial: false,
+            attemptType: 'RETAKE'
+          }
+        },
+        { new: true }
+      );
+    }
 
     try {
       const { logLearnerActivity } = require('../services/activityService');
-      const isRetake = (attempt.attemptNumber || 1) > 1;
+      const isRetake = !isFirstOfficial || (attempt.attemptNumber || 1) > 1;
       logLearnerActivity(req.user.id, {
         activityType: isRetake ? 'quiz_retaken' : 'quiz_attempted',
         title: isRetake ? `Quiz Retaken (Attempt #${attempt.attemptNumber})` : 'Quiz Attempted',
-        description: `Completed "${attempt.assessmentTitle || 'Quiz'}" with score ${totalScore}/${maxScore} (${attempt.percentage}%)`,
+        description: `Completed "${attempt.quizTitle || 'Quiz'}" with score ${totalScore}/${maxScore} (${attempt.percentage}%)`,
         courseId: course?._id || courseId,
         courseTitle: course?.title || 'Course',
-        lessonTitle: attempt.assessmentTitle || 'Quiz',
+        lessonTitle: attempt.quizTitle || 'Quiz',
         referenceId: `quiz_sub_${attempt._id}`,
         points: isFirstOfficial ? 10 : 0,
         metadata: {
@@ -809,8 +880,8 @@ exports.getMyQuizAttempts = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Quiz not found.' });
     }
 
-    const submissions = await AssessmentSubmission.find({
-      assessmentId: quizInfo.assessmentId,
+    const submissions = await QuizAttempt.find({
+      quizId: quizInfo.assessmentId,
       learnerId: req.user.id,
       status: { $in: ['submitted', 'graded'] }
     }).sort({ attemptNumber: 1, submittedAt: 1 });
@@ -829,8 +900,8 @@ exports.getMyQuizAttempts = async (req, res) => {
       unansweredCount: s.unansweredCount || 0,
       timeTakenSeconds: s.timeTakenSeconds || 0,
       submittedAt: s.submittedAt,
-      isOfficial: Boolean(s.isOfficial || s.isFirstAttempt || s.attemptNumber === 1),
-      isFirstAttempt: Boolean(s.isFirstAttempt || s.attemptNumber === 1)
+      isOfficial: Boolean(s.isOfficial || s.attemptType === 'OFFICIAL' || s.isFirstAttempt || s.attemptNumber === 1),
+      isFirstAttempt: Boolean(s.isFirstAttempt || s.isOfficial || s.attemptNumber === 1)
     }));
 
     const officialAttempt = attempts.find(a => a.isOfficial || a.isFirstAttempt) || attempts[0] || null;
@@ -853,8 +924,8 @@ exports.getQuizLeaderboard = async (req, res) => {
     const { courseId, quizId } = req.params;
 
     // Strict access control: Student MUST have completed at least one attempt
-    const userCompletedAttempt = await AssessmentSubmission.findOne({
-      assessmentId: quizId,
+    const userCompletedAttempt = await QuizAttempt.findOne({
+      quizId,
       learnerId: req.user.id,
       status: { $in: ['submitted', 'graded'] }
     });
@@ -868,8 +939,8 @@ exports.getQuizLeaderboard = async (req, res) => {
     }
 
     // Fetch all submitted attempts for this quiz, populated with learner display info
-    const submissions = await AssessmentSubmission.find({
-      assessmentId: quizId,
+    const submissions = await QuizAttempt.find({
+      quizId,
       status: { $in: ['submitted', 'graded'] }
     })
       .sort({ submittedAt: 1, attemptNumber: 1 })

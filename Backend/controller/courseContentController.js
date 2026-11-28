@@ -4,6 +4,61 @@ const Course = require('../model/Course');
 const mongoose = require('mongoose');
 const { notifyStudentsOnNewContent } = require('./notificationController');
 const { courseCache, normalizeVideoContentItem } = require('./courseController');
+const { uploadBufferToCloudinary, getUploadCredentials, deleteCloudinaryAsset, deleteMuxAsset } = require('./mediaController');
+
+// Check whether any remaining item in the course still references a given asset ID or URL
+const isAssetReferencedInCourse = (course, assetId, mediaUrl, excludeItemId = null) => {
+  for (const mod of course.modules || []) {
+    for (const les of mod.lessons || []) {
+      for (const it of les.items || []) {
+        if (excludeItemId && String(it._id) === String(excludeItemId)) continue;
+        if (assetId && it.video?.muxAssetId === assetId) return true;
+        const urls = [it.video?.videoUrl, it.video?.url, it.video?.fileUrl, it.fileUrl, it.mediaUrl];
+        if (mediaUrl && urls.includes(mediaUrl)) return true;
+      }
+    }
+  }
+  return false;
+};
+
+// Clean up Mux, Cloudinary, and local assets associated with a single content item
+const cleanupItemAssets = (course, item, excludeItemId = null) => {
+  if (!item) return;
+  const itemType = (item.type || '').toLowerCase();
+  if (itemType === 'video' || item.video) {
+    const mAssetId = item.video?.muxAssetId || '';
+    const vUrl = item.video?.videoUrl || item.video?.url || item.video?.fileUrl || item.fileUrl || '';
+    if (
+      mAssetId &&
+      !mAssetId.startsWith('mock_') &&
+      !mAssetId.startsWith('mux_mock_') &&
+      !mAssetId.startsWith('local_') &&
+      !mAssetId.includes('/') &&
+      !isAssetReferencedInCourse(course, mAssetId, null, excludeItemId)
+    ) {
+      deleteMuxAsset(mAssetId).catch(() => {});
+    }
+    if (vUrl && vUrl.includes('cloudinary.com') && !isAssetReferencedInCourse(course, null, vUrl, excludeItemId)) {
+      deleteCloudinaryAsset(vUrl, 'video').catch(() => {});
+    } else if (vUrl && vUrl.includes('/uploads/videos/') && !isAssetReferencedInCourse(course, null, vUrl, excludeItemId)) {
+      try {
+        const vidPath = path.join(__dirname, '..', 'uploads', 'videos', path.basename(vUrl.split(/[?#]/)[0]));
+        if (fs.existsSync(vidPath)) fs.unlinkSync(vidPath);
+      } catch (e) {}
+    }
+  } else {
+    const fUrl = item.fileUrl || item.mediaUrl || '';
+    if (fUrl && fUrl.includes('cloudinary.com') && !isAssetReferencedInCourse(course, null, fUrl, excludeItemId)) {
+      const resType = fUrl.includes('/raw/upload/') || fUrl.toLowerCase().endsWith('.pdf') ? 'raw' : 'image';
+      deleteCloudinaryAsset(fUrl, resType).catch(() => {});
+    } else if (fUrl && fUrl.includes('/uploads/resources/') && !isAssetReferencedInCourse(course, null, fUrl, excludeItemId)) {
+      try {
+        const resPath = path.join(__dirname, '..', 'uploads', 'resources', path.basename(fUrl.split(/[?#]/)[0]));
+        if (fs.existsSync(resPath)) fs.unlinkSync(resPath);
+      } catch (e) {}
+    }
+  }
+};
 
 // Helper to generate fractional / lexicographical sort key (LexoRank style)
 const generateSortKey = (prevKey, nextKey) => {
@@ -420,7 +475,14 @@ exports.deleteModule = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Module not found.' });
     }
 
+    const modSnapshot = mod.toObject ? mod.toObject() : mod;
     course.modules.pull(moduleId);
+
+    for (const les of modSnapshot.lessons || []) {
+      for (const it of les.items || []) {
+        cleanupItemAssets(course, it);
+      }
+    }
 
     // Also remove from any courseAssessment requiredModuleIds
     if (Array.isArray(course.courseAssessments)) {
@@ -616,7 +678,11 @@ exports.deleteLesson = async (req, res) => {
     const lesson = mod.lessons.id(lessonId);
     if (!lesson) return res.status(404).json({ success: false, message: 'Lesson not found.' });
 
+    const lessonSnapshot = lesson.toObject ? lesson.toObject() : lesson;
     mod.lessons.pull(lessonId);
+    for (const it of lessonSnapshot.items || []) {
+      cleanupItemAssets(course, it);
+    }
     if (!canPublishModule(mod)) {
       mod.state = 'draft';
     }
@@ -882,21 +948,58 @@ exports.updateContentItem = async (req, res) => {
 
     // Rule A.6.1 & A.6.2: Versioning logic
     if (targetItem.type === 'video' && video) {
-      // If video media file was replaced, increment version
-      if (video.muxAssetId && video.muxAssetId !== targetItem.video?.muxAssetId) {
+      const oldMuxAssetId = targetItem.video?.muxAssetId || '';
+      const oldVideoUrl = targetItem.video?.videoUrl || targetItem.video?.url || targetItem.video?.fileUrl || '';
+
+      const incomingMuxAssetId = video.muxAssetId !== undefined ? video.muxAssetId : undefined;
+      const incomingMuxPlaybackId = video.muxPlaybackId !== undefined ? video.muxPlaybackId : undefined;
+      const incomingVideoUrl = video.videoUrl !== undefined
+        ? video.videoUrl
+        : (video.url !== undefined ? video.url : video.fileUrl);
+
+      const resolvedMuxPlaybackId = incomingMuxPlaybackId !== undefined
+        ? (incomingMuxPlaybackId || ((incomingVideoUrl || '').trim() ? '' : (targetItem.video?.muxPlaybackId || '')))
+        : (targetItem.video?.muxPlaybackId || '');
+
+      const resolvedMuxAssetId = incomingMuxAssetId !== undefined
+        ? (incomingMuxAssetId || ((incomingVideoUrl || '').trim() ? '' : oldMuxAssetId))
+        : oldMuxAssetId;
+
+      let resolvedVideoUrl = '';
+      if (incomingVideoUrl !== undefined && incomingVideoUrl !== '') {
+        resolvedVideoUrl = incomingVideoUrl;
+      } else if (resolvedMuxPlaybackId && resolvedMuxPlaybackId !== targetItem.video?.muxPlaybackId) {
+        resolvedVideoUrl = `https://stream.mux.com/${resolvedMuxPlaybackId}.m3u8`;
+      } else {
+        resolvedVideoUrl = oldVideoUrl;
+      }
+
+      const mediaReplaced = Boolean(
+        (resolvedMuxAssetId && resolvedMuxAssetId !== oldMuxAssetId) ||
+        (resolvedVideoUrl && resolvedVideoUrl !== oldVideoUrl)
+      );
+
+      // If video media file was replaced, increment version and clean up replaced asset
+      if (mediaReplaced) {
         targetItem.version = (targetItem.version || 1) + 1;
         versionBumped = true;
       }
+
+      const oldSnapshot = mediaReplaced ? { type: 'video', video: { muxAssetId: oldMuxAssetId, videoUrl: oldVideoUrl } } : null;
+
       targetItem.video = {
-        muxAssetId: video.muxAssetId || targetItem.video?.muxAssetId || '',
-        muxPlaybackId: video.muxPlaybackId || targetItem.video?.muxPlaybackId || '',
-        videoUrl: video.videoUrl || video.url || video.fileUrl || targetItem.video?.videoUrl || targetItem.video?.url || '',
-        url: video.url || video.videoUrl || video.fileUrl || targetItem.video?.url || targetItem.video?.videoUrl || '',
-        fileUrl: video.fileUrl || video.videoUrl || video.url || targetItem.video?.fileUrl || '',
+        muxAssetId: resolvedMuxAssetId,
+        muxPlaybackId: resolvedMuxPlaybackId,
+        videoUrl: resolvedVideoUrl,
+        url: resolvedVideoUrl,
+        fileUrl: resolvedVideoUrl,
+        mp4Url: video.mp4Url !== undefined
+          ? video.mp4Url
+          : (resolvedMuxPlaybackId ? `https://stream.mux.com/${resolvedMuxPlaybackId}/capped-1080p.mp4` : resolvedVideoUrl),
         duration: Number(video.duration) || targetItem.video?.duration || 0,
         watchedThresholdPercent: Number(video.watchedThresholdPercent) || targetItem.video?.watchedThresholdPercent || 90,
         allowScrubAhead: video.allowScrubAhead !== undefined ? video.allowScrubAhead : true,
-        status: (video.muxPlaybackId || video.videoUrl || video.url || targetItem.video?.muxPlaybackId || targetItem.video?.videoUrl) ? 'ready' : (targetItem.video?.status || 'ready'),
+        status: (resolvedMuxPlaybackId || resolvedVideoUrl) ? 'ready' : (video.status || targetItem.video?.status || 'processing'),
         allowFreePreview: video.allowFreePreview !== undefined ? Boolean(video.allowFreePreview) : Boolean(targetItem.video?.allowFreePreview),
         addToLessonNotes: video.addToLessonNotes !== undefined ? Boolean(video.addToLessonNotes) : Boolean(targetItem.video?.addToLessonNotes),
         thumbnailUrl: video.thumbnailUrl !== undefined ? video.thumbnailUrl : (targetItem.video?.thumbnailUrl || ''),
@@ -906,6 +1009,12 @@ exports.updateContentItem = async (req, res) => {
         ...targetItem.video,
         watchedPctThreshold: targetItem.video.watchedThresholdPercent
       };
+      targetItem.fileUrl = resolvedVideoUrl;
+      targetItem.mediaUrl = resolvedVideoUrl;
+
+      if (oldSnapshot) {
+        cleanupItemAssets(course, oldSnapshot, targetItem._id);
+      }
     } else if (targetItem.type === 'quiz' && quiz) {
       const sanitizedQuestions = sanitizeAndValidateQuizQuestions(quiz.questions || targetItem.quiz?.questions || []);
       const totalQuestions = sanitizedQuestions.length;
@@ -1112,10 +1221,12 @@ exports.deleteContentItem = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Content item not found.' });
     }
 
+    const itemSnapshot = targetItem.toObject ? targetItem.toObject() : targetItem;
     targetLesson.items.pull(itemId);
     if (targetLesson.contentItems) {
       targetLesson.contentItems.pull(itemId);
     }
+    cleanupItemAssets(course, itemSnapshot, itemId);
 
     if (!canPublishLesson(targetLesson)) {
       targetLesson.state = 'draft';
@@ -1693,7 +1804,6 @@ exports.deleteAssessment = async (req, res) => {
 /**
  * Direct Upload Handlers for Curriculum
  */
-const { uploadBufferToCloudinary, getUploadCredentials, deleteCloudinaryAsset, deleteMuxAsset } = require('./mediaController');
 
 exports.uploadVideoFromDevice = async (req, res) => {
   try {
@@ -1742,8 +1852,9 @@ exports.uploadVideoFromDevice = async (req, res) => {
 
     res.json({
       success: true,
+      provider: finalUrl.includes('cloudinary.com') ? 'cloudinary' : 'local',
       url: finalUrl,
-      playbackId: publicId,
+      playbackId: '',
       assetId: publicId,
       fileName: req.file.originalname,
       fileSize: req.file.size

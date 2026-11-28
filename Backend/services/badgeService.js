@@ -1,7 +1,7 @@
 const Notification = require('../model/Notification');
 const Enrolment = require('../model/Enrolment');
 const Course = require('../model/Course');
-const AssessmentSubmission = require('../model/AssessmentSubmission');
+const QuizAttempt = require('../model/QuizAttempt');
 const { logLearnerActivity } = require('./activityService');
 
 // ─── Four Learning Streak Badges Configuration ───
@@ -74,12 +74,12 @@ const KNOWLEDGE_SEEKER_BADGES = [
     badgeId: 'knowledge_seeker_normal',
     tier: 'normal',
     threshold: 5,
-    name: 'Knowledge Seeker Normal',
-    title: 'Knowledge Seeker Normal',
+    name: 'Knowledge Seeker',
+    title: 'Knowledge Seeker',
     requirement: 'Complete 5 courses',
     thresholdLabel: '5 Courses',
     description: 'Explore new subjects, expand your expertise, and complete 5 full courses.',
-    notificationMessage: "Congratulations! You've completed 5 courses and unlocked Knowledge Seeker Normal!",
+    notificationMessage: "Congratulations! You've completed 5 courses and unlocked Knowledge Seeker!",
     image: CLOUDINARY_KS_NORMAL,
     cloudinaryUrl: CLOUDINARY_KS_NORMAL,
     fallbackImage: '/assets/badges/knowledge-seeker-normal.png',
@@ -138,12 +138,12 @@ const PERFECTIONIST_BADGES = [
     badgeId: 'perfectionist_normal',
     tier: 'normal',
     threshold: 3,
-    name: 'Perfectionist Normal',
-    title: 'Perfectionist Normal',
+    name: 'Perfectionist',
+    title: 'Perfectionist',
     requirement: 'Score 90%+ in 3 first attempts',
     thresholdLabel: '3 Qualifying Quizzes',
     description: 'Score 90% or above in 3 unique quizzes on your first attempt.',
-    notificationMessage: "Fantastic achievement! You've scored 90%+ on your first attempt in 3 unique quizzes and unlocked Perfectionist Normal!",
+    notificationMessage: "Fantastic achievement! You've scored 90%+ on your first attempt in 3 unique quizzes and unlocked Perfectionist!",
     image: CLOUDINARY_PERF_NORMAL,
     cloudinaryUrl: CLOUDINARY_PERF_NORMAL,
     fallbackImage: '/assets/badges/perfectionist-normal.png',
@@ -261,8 +261,8 @@ const getUniqueFirstAttemptQualifyingQuizzesCountForPerfectionist = async (learn
     const enrolledCourseIds = new Set(enrolments.map(e => String(e.courseId)));
     if (enrolledCourseIds.size === 0) return 0;
 
-    // 2. Fetch all submitted or graded attempts by this learner
-    const submissions = await AssessmentSubmission.find({
+    // 2. Fetch all submitted or graded quiz attempts by this learner
+    const submissions = await QuizAttempt.find({
       learnerId,
       status: { $in: ['submitted', 'graded'] }
     }).populate({
@@ -270,16 +270,16 @@ const getUniqueFirstAttemptQualifyingQuizzesCountForPerfectionist = async (learn
       select: '_id title isDeleted modules courseAssessments'
     });
 
-    // 3. Group attempts by unique quiz ID (assessmentId)
+    // 3. Group attempts by unique quiz ID (quizId)
     const attemptsByQuiz = new Map();
 
     for (const sub of submissions) {
       if (!sub.courseId || sub.courseId.isDeleted) continue;
       if (!enrolledCourseIds.has(String(sub.courseId._id))) continue;
 
-      const targetAssessmentIdStr = String(sub.assessmentId);
+      const targetAssessmentIdStr = String(sub.quizId);
 
-      // Verify whether this assessment is explicitly a quiz:
+      // Verify whether this record is explicitly a quiz:
       let isQuiz = false;
       if (sub.lessonId || sub.moduleId) {
         // Module/lesson item quiz
@@ -309,7 +309,7 @@ const getUniqueFirstAttemptQualifyingQuizzesCountForPerfectionist = async (learn
       }
 
       // Fallback: If title explicitly indicates quiz
-      if (!isQuiz && sub.assessmentTitle && sub.assessmentTitle.toLowerCase().includes('quiz')) {
+      if (!isQuiz && sub.quizTitle && sub.quizTitle.toLowerCase().includes('quiz')) {
         isQuiz = true;
       }
 
@@ -695,6 +695,12 @@ const getLearnerBadgeProgress = async (
     });
   }
 
+  const formatTierLabel = (t) => {
+    const normalized = String(t || 'normal').toLowerCase();
+    if (normalized === 'normal') return '';
+    return `${normalized.charAt(0).toUpperCase() + normalized.slice(1)} Tier`;
+  };
+
   // 1. Format Streak Badges
   const streakCards = STREAK_BADGES.map((config) => {
     const earned = earnedBadgesMap.has(config.badgeId) || effectiveStreak >= config.threshold;
@@ -708,8 +714,6 @@ const getLearnerBadgeProgress = async (
       100,
       Math.max(0, Math.round((currentProgress / config.threshold) * 100))
     );
-
-    const formatTierLabel = (t) => (t ? `${t.charAt(0).toUpperCase() + t.slice(1)} Tier` : 'Normal Tier');
 
     return {
       badgeId: config.badgeId,
@@ -754,7 +758,7 @@ const getLearnerBadgeProgress = async (
     return {
       badgeId: config.badgeId,
       tier: t,
-      tierLabel: `${t.charAt(0).toUpperCase() + t.slice(1)} Tier`,
+      tierLabel: formatTierLabel(t),
       categoryLabel: 'Knowledge Seeker',
       unit: 'courses',
       name: config.name,
@@ -796,7 +800,7 @@ const getLearnerBadgeProgress = async (
     return {
       badgeId: config.badgeId,
       tier: t,
-      tierLabel: `${t.charAt(0).toUpperCase() + t.slice(1)} Tier`,
+      tierLabel: formatTierLabel(t),
       categoryLabel: 'Perfectionist',
       unit: 'quizzes',
       name: config.name,

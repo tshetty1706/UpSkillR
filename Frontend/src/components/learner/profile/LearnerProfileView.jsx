@@ -8,6 +8,7 @@ import {
 import { Avatar } from '../../common/Avatar/Avatar';
 import { useToast } from '../../../context/ToastContext';
 import { API_BASE } from '../../../config/api';
+import { normalizeBadgeMetadata } from '../../../utils/badgeProgress';
 import './LearnerProfileView.css';
 
 // ─── Platform Icon Components (Inline SVG) ───
@@ -788,16 +789,11 @@ export const LearnerProfileView = ({ user, onNavigateSettings }) => {
             </div>
           ) : (
             <div className="profile-earned-badges-grid">
-              {earnedBadges.map((badge) => {
-                const tier = badge.tier || (badge.category === 'streak' ? 'streak' : 'normal');
-                const categoryLabel = badge.category === 'course_completion'
-                  ? 'Knowledge Seeker'
-                  : badge.category === 'quiz_excellence'
-                    ? 'Perfectionist'
-                    : 'Learning Streak';
-                const tierLabel = badge.tier
-                  ? `${badge.tier.charAt(0).toUpperCase() + badge.tier.slice(1)} Tier`
-                  : 'Streak Badge';
+              {earnedBadges.map((rawBadge) => {
+                const badge = normalizeBadgeMetadata(rawBadge, rawBadge.category || 'streak');
+                const tier = badge.tier || 'normal';
+                const categoryLabel = badge.categoryLabel;
+                const tierLabel = badge.tierLabel;
 
                 const formattedEarnedDate = badge.unlockedAt
                   ? new Date(badge.unlockedAt).toLocaleDateString('en-US', {
@@ -807,14 +803,8 @@ export const LearnerProfileView = ({ user, onNavigateSettings }) => {
                     })
                   : null;
 
-                const primaryImg = badge.cloudinaryUrl || badge.image;
-                const fallbackImg =
-                  badge.fallbackImage ||
-                  (badge.badgeId === 'knowledge_seeker_normal'
-                    ? '/assets/badges/knowledge-seeker-normal.png'
-                    : badge.badgeId === 'perfectionist_normal'
-                      ? '/assets/badges/perfectionist-normal.png'
-                      : badge.image);
+                const primaryImg = badge.artworkSrc;
+                const fallbackImg = badge.fallbackArtworkSrc;
 
                 return (
                   <div
@@ -841,7 +831,9 @@ export const LearnerProfileView = ({ user, onNavigateSettings }) => {
                     <div className="profile-badge-content">
                       <div className="profile-badge-tags-row">
                         <span className="profile-badge-category-tag">{categoryLabel}</span>
-                        <span className={`profile-badge-tier-tag tier-tag-${tier}`}>{tierLabel}</span>
+                        {tierLabel && (
+                          <span className={`profile-badge-tier-tag tier-tag-${tier}`}>{tierLabel}</span>
+                        )}
                       </div>
                       <h3 className="profile-badge-title">{badge.name}</h3>
                       <p className="profile-badge-desc">

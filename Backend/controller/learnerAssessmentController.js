@@ -3,9 +3,9 @@ const Course = require('../model/Course');
 const Enrolment = require('../model/Enrolment');
 const Learner = require('../model/Learner');
 const AssessmentAttempt = require('../model/AssessmentAttempt');
-const OfficialAssessmentAttempt = require('../model/OfficialAssessmentAttempt');
 const {
   TIMEOUT_GRACE_MS,
+  findOfficialAssessmentAttempt,
   getPublishedCourseAssessments,
   findPublishedCourseAssessment,
   resolveAssessmentDurationMinutes,
@@ -78,7 +78,7 @@ function formatSafeAssessmentCard({
     },
     hasCompletedOfficial,
     officialAttempt: officialRecord ? {
-      attemptId: officialRecord.attemptId,
+      attemptId: officialRecord._id || officialRecord.attemptId,
       attemptNumber: officialRecord.attemptNumber || 1,
       obtainedMarks: officialRecord.obtainedMarks,
       totalMarks: officialRecord.totalMarks,
@@ -90,7 +90,7 @@ function formatSafeAssessmentCard({
     } : null,
     attemptsCount,
     retakesCount,
-    latestAttemptId: latestAttempt ? latestAttempt._id : (officialRecord ? officialRecord.attemptId : null),
+    latestAttemptId: latestAttempt ? latestAttempt._id : (officialRecord ? (officialRecord._id || officialRecord.attemptId) : null),
     activeAttempt: (activeAttempt && remainingSeconds !== null && remainingSeconds > 0) ? {
       attemptId: activeAttempt._id,
       attemptNumber: activeAttempt.attemptNumber,
@@ -152,14 +152,6 @@ exports.getCourseAssessments = async (req, res) => {
 
       const prereq = await evaluateAssessmentPrerequisites(course, assessment, enrolment, req.user.id);
 
-      const officialRecord = enrolment
-        ? await OfficialAssessmentAttempt.findOne({
-            courseId: course._id,
-            assessmentId: assessment._id,
-            learnerId: req.user.id
-          }).lean()
-        : null;
-
       const submittedAttempts = enrolment
         ? await AssessmentAttempt.find({
             courseId: course._id,
@@ -168,9 +160,11 @@ exports.getCourseAssessments = async (req, res) => {
             submissionStatus: { $in: ['submitted', 'timed_out'] }
           })
             .sort({ attemptNumber: -1 })
-            .select('_id attemptNumber attemptType obtainedMarks totalMarks percentage resultStatus submissionStatus submittedAt timeTakenSeconds')
+            .select('_id attemptNumber attemptType isOfficial obtainedMarks totalMarks percentage resultStatus submissionStatus submittedAt timeTakenSeconds')
             .lean()
         : [];
+
+      const officialRecord = submittedAttempts.find(a => a.isOfficial || a.attemptType === 'OFFICIAL') || null;
 
       assessments.push(formatSafeAssessmentCard({
         course,
@@ -235,12 +229,6 @@ exports.getSingleAssessmentDetails = async (req, res) => {
     const activeAttempt = await syncExpiredActiveAttemptsForAssessment(req.user.id, course._id, assessment);
     const prereq = await evaluateAssessmentPrerequisites(course, assessment, enrolment, req.user.id);
 
-    const officialRecord = await OfficialAssessmentAttempt.findOne({
-      courseId: course._id,
-      assessmentId: assessment._id,
-      learnerId: req.user.id
-    }).lean();
-
     const submittedAttempts = await AssessmentAttempt.find({
       courseId: course._id,
       assessmentId: assessment._id,
@@ -248,8 +236,10 @@ exports.getSingleAssessmentDetails = async (req, res) => {
       submissionStatus: { $in: ['submitted', 'timed_out'] }
     })
       .sort({ attemptNumber: -1 })
-      .select('_id attemptNumber attemptType obtainedMarks totalMarks percentage resultStatus submissionStatus submittedAt timeTakenSeconds')
+      .select('_id attemptNumber attemptType isOfficial obtainedMarks totalMarks percentage resultStatus submissionStatus submittedAt timeTakenSeconds')
       .lean();
+
+    const officialRecord = submittedAttempts.find(a => a.isOfficial || a.attemptType === 'OFFICIAL') || null;
 
     const nowMs = Date.now();
     const card = formatSafeAssessmentCard({
@@ -392,12 +382,12 @@ exports.startAssessmentAttempt = async (req, res) => {
       attempt = null;
     }
 
-    // Check official attempt presence
-    const officialRecord = await OfficialAssessmentAttempt.findOne({
+    // Check official attempt presence directly inside assessment_attempts
+    const officialRecord = await findOfficialAssessmentAttempt({
       courseId: course._id,
       assessmentId: assessment._id,
       learnerId: req.user.id
-    }).lean();
+    });
 
     const lastAttemptDoc = await AssessmentAttempt.findOne({
       courseId: course._id,
@@ -568,11 +558,11 @@ exports.getAssessmentAttempt = async (req, res) => {
       attempt = maybeFinalized;
     }
 
-    const officialRecord = await OfficialAssessmentAttempt.findOne({
+    const officialRecord = await findOfficialAssessmentAttempt({
       courseId: course._id,
       assessmentId: assessment._id,
       learnerId: req.user.id
-    }).lean();
+    });
 
     const isFinalized = attempt.submissionStatus === 'submitted' || attempt.submissionStatus === 'timed_out';
     if (isFinalized) {
@@ -589,7 +579,7 @@ exports.getAssessmentAttempt = async (req, res) => {
         submissionStatus: attempt.submissionStatus,
         result: buildResultSummaryFromAttempt(attempt, officialRecord),
         officialAttempt: officialRecord ? {
-          attemptId: officialRecord.attemptId,
+          attemptId: officialRecord._id || officialRecord.attemptId,
           attemptNumber: officialRecord.attemptNumber,
           obtainedMarks: officialRecord.obtainedMarks,
           totalMarks: officialRecord.totalMarks,
@@ -728,8 +718,8 @@ exports.saveAssessmentDraftAnswers = async (req, res) => {
 /**
  * POST /api/courses/:courseId/assessments/:assessmentId/attempt/:attemptId/submit
  * Strictly validates attempt ownership, prerequisites, server deadline, evaluates answers
- * on backend, records immutable OfficialAssessmentAttempt on 1st submission, and never
- * overwrites official score on retakes.
+ * on backend, marks the single official attempt on 1st submission inside assessment_attempts,
+ * and never overwrites official score on retakes.
  */
 exports.submitAssessmentAttempt = async (req, res) => {
   try {
@@ -769,11 +759,11 @@ exports.submitAssessmentAttempt = async (req, res) => {
 
     // If attempt was already finalized earlier
     if (attempt.submissionStatus === 'submitted' || attempt.submissionStatus === 'timed_out') {
-      const officialRecord = await OfficialAssessmentAttempt.findOne({
+      const officialRecord = await findOfficialAssessmentAttempt({
         courseId: course._id,
         assessmentId: assessment._id,
         learnerId: req.user.id
-      }).lean();
+      });
 
       // If caller sends a late submission well after expiry on a timed-out attempt, reject clearly
       if (attempt.submissionStatus === 'timed_out' && nowMs > expiresAtMs + TIMEOUT_GRACE_MS && !isTimeoutSubmit) {
@@ -789,7 +779,7 @@ exports.submitAssessmentAttempt = async (req, res) => {
         alreadySubmitted: true,
         result: buildResultSummaryFromAttempt(attempt, officialRecord),
         officialAttempt: officialRecord ? {
-          attemptId: officialRecord.attemptId,
+          attemptId: officialRecord._id || officialRecord.attemptId,
           attemptNumber: officialRecord.attemptNumber,
           obtainedMarks: officialRecord.obtainedMarks,
           totalMarks: officialRecord.totalMarks,
@@ -888,7 +878,7 @@ exports.submitAssessmentAttempt = async (req, res) => {
       success: true,
       result: buildResultSummaryFromAttempt(finalizedAttempt, officialRecord),
       officialAttempt: officialRecord ? {
-        attemptId: officialRecord.attemptId,
+        attemptId: officialRecord._id || officialRecord.attemptId,
         attemptNumber: officialRecord.attemptNumber,
         obtainedMarks: officialRecord.obtainedMarks,
         totalMarks: officialRecord.totalMarks,

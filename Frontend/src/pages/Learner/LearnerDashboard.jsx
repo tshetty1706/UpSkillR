@@ -14,12 +14,14 @@ import { AnnouncementDetailsView } from '../../components/learner/trending/Annou
 import { getAnnouncementBySlug, MOCK_TRENDING_ANNOUNCEMENTS } from '../../data/trendingAnnouncements';
 import { LogoutModal } from '../../components/common/LogoutModal/LogoutModal';
 import { useToast } from '../../context/ToastContext';
+import { useNavigationLoading, usePageLoading } from '../../context/useNavigationLoading';
 import { API_BASE } from '../../config/api';
 import { recordCourseReturnUrl } from '../../utils/navigationHelper';
 import './LearnerDashboard.css';
 
 export const LearnerDashboard = ({ user }) => {
   const { toast } = useToast();
+  const navLoading = useNavigationLoading();
 
   // Extract announcement slug if URL points to a trending details page
   const getInitialAnnouncementSlug = () => {
@@ -48,6 +50,7 @@ export const LearnerDashboard = ({ user }) => {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [enrolments, setEnrolments] = useState([]);
   const [loading, setLoading] = useState(true);
+  usePageLoading(loading, 'learner-dashboard');
   const [gamification, setGamification] = useState({
     points: 0,
     currentStreak: 0,
@@ -122,8 +125,11 @@ export const LearnerDashboard = ({ user }) => {
 
   const fetchDashboardData = useCallback(async () => {
     setLoading(true);
-    await Promise.all([fetchMyEnrolments(), fetchGamificationData()]);
-    setLoading(false);
+    try {
+      await Promise.all([fetchMyEnrolments(), fetchGamificationData()]);
+    } finally {
+      setLoading(false);
+    }
   }, [fetchMyEnrolments, fetchGamificationData]);
 
   useEffect(() => {
@@ -201,6 +207,7 @@ export const LearnerDashboard = ({ user }) => {
     } catch (e) {}
 
     const path = `/courses/${targetId}`;
+    navLoading?.beginNavigation(path);
     window.history.pushState({}, '', path);
     window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path } }));
   };
@@ -211,6 +218,7 @@ export const LearnerDashboard = ({ user }) => {
     if (!targetId) return;
     recordCourseReturnUrl();
     const path = `/courses/${targetId}`;
+    navLoading?.beginNavigation(path);
     window.history.pushState({}, '', path);
     window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path } }));
   };
@@ -323,6 +331,10 @@ export const LearnerDashboard = ({ user }) => {
     window.history.pushState({}, '', '/');
     window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: '/' } }));
   };
+
+  if (loading) {
+    return null;
+  }
 
   return (
     <div className="learner-dashboard-root">

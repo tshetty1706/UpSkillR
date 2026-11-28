@@ -770,7 +770,7 @@ export const AssessmentDashboard = ({
                                 {q.type === 'multiple_response' ? 'Multiple Response' : q.type === 'true_false' ? 'True / False' : 'MCQ'}
                               </span>
                             </td>
-                            <td className="font-bold text-brand">{q.marks || 1} pts</td>
+                            <td className="font-bold text-brand">{q.marks || 1}</td>
                           </tr>
                         ))}
                       </tbody>
