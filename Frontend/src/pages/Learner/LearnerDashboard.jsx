@@ -184,7 +184,7 @@ export const LearnerDashboard = ({ user }) => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Navigate to dedicated course learning page (/courses/:courseId or /learn/:courseId)
+  // Navigate to protected enrolled course Module Breakdown page (/learner/courses/:courseId)
   const handleNavigateToCourse = async (courseId) => {
     const targetId = typeof courseId === 'object' ? courseId?._id : courseId;
     if (!targetId) return;
@@ -206,7 +206,7 @@ export const LearnerDashboard = ({ user }) => {
       }
     } catch (e) {}
 
-    const path = `/courses/${targetId}`;
+    const path = `/learner/courses/${targetId}`;
     navLoading?.beginNavigation(path);
     window.history.pushState({}, '', path);
     window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path } }));
@@ -223,14 +223,22 @@ export const LearnerDashboard = ({ user }) => {
     window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path } }));
   };
 
-  // Enroll in a course (Single Action with Toast & State Update)
+  // Enroll in a course (Verify auth + backend enrollment + redirect to My Learning)
   const handleEnrolCourse = async (courseId) => {
     const token = sessionStorage.getItem('upskillr_token');
-    toast.success('🎉 Enrolled successfully! Course added to My Learning.');
+    if (!token) {
+      sessionStorage.setItem('upskillr_redirect_after_login', `/courses/${courseId}`);
+      toast.info('Please log in to enroll in this course.');
+      window.history.pushState({}, '', '/login');
+      window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: '/login' } }));
+      return;
+    }
 
     try {
-      const headers = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const headers = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      };
 
       const res = await fetch(`${API_BASE}/courses/enrol`, {
         method: 'POST',
@@ -239,12 +247,17 @@ export const LearnerDashboard = ({ user }) => {
         body: JSON.stringify({ courseId })
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
+        toast.success(res.status === 200 ? 'You are already enrolled in this course.' : '🎉 Enrolled successfully! Course added to My Learning.');
         await fetchMyEnrolments();
         window.dispatchEvent(new Event('upskillr_points_updated'));
+        handleSelectView('my-learning', '/learner/my-learning?tab=not_started');
+      } else {
+        toast.error(data.message || 'Could not enroll in course. Please try again.');
       }
     } catch (err) {
       console.error('Error enrolling in course:', err);
+      toast.error('Network error while enrolling. Please try again.');
     }
   };
 

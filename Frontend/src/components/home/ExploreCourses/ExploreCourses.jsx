@@ -86,6 +86,7 @@ export const ExploreCourses = () => {
   const handleEnrol = async (courseId, courseTitle) => {
     const token = sessionStorage.getItem('upskillr_token');
     if (!token) {
+      sessionStorage.setItem('upskillr_redirect_after_login', `/courses/${courseId}`);
       toast.warning('Please log in as a Learner to enrol in courses.');
       window.history.pushState({}, '', '/login');
       window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: '/login' } }));
@@ -99,12 +100,17 @@ export const ExploreCourses = () => {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
+        credentials: 'include',
         body: JSON.stringify({ courseId })
       });
       const data = await response.json();
-      if (data.success) {
+      if (response.ok && data.success) {
         toast.success(data.message || `Successfully enrolled in ${courseTitle}!`);
         setEnrolledMap((prev) => ({ ...prev, [courseId]: true }));
+        window.dispatchEvent(new Event('upskillr_points_updated'));
+        const nextPath = '/learner/my-learning?tab=not_started';
+        window.history.pushState({}, '', nextPath);
+        window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: nextPath } }));
       } else {
         toast.error(data.message || 'Enrolment failed.');
       }

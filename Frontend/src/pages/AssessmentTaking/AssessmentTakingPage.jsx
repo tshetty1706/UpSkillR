@@ -15,15 +15,11 @@ import {
   Play,
   Lock,
   Layers,
-  Target,
-  ChevronDown,
-  ChevronUp,
   ShieldCheck
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 import { usePageLoading } from '../../context/useNavigationLoading';
 import { navigateTo } from '../../utils/navigationHelper';
-import { RetakeLeaderboardPanel } from '../../components/learner/assessment/RetakeLeaderboardPanel';
 import './AssessmentTakingPage.css';
 
 export const AssessmentTakingPage = ({
@@ -39,6 +35,9 @@ export const AssessmentTakingPage = ({
   const [detailsData, setDetailsData] = useState(null);
   const [attemptsHistory, setAttemptsHistory] = useState([]);
   const [isStarting, setIsStarting] = useState(false);
+  const [learnerRank, setLearnerRank] = useState(null);
+  const [rankLoading, setRankLoading] = useState(false);
+  const [rankError, setRankError] = useState(false);
 
   // Active exam state (when attemptId)
   const [assessmentMeta, setAssessmentMeta] = useState(null);
@@ -61,7 +60,6 @@ export const AssessmentTakingPage = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRetaking, setIsRetaking] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
-  const [showRetakeLeaderboard, setShowRetakeLeaderboard] = useState(false);
   const [draftSyncStatus, setDraftSyncStatus] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
 
   // Review / Results state
@@ -93,11 +91,11 @@ export const AssessmentTakingPage = ({
   };
 
   const handleBackToAssessments = useCallback(() => {
-    navigateTo(`/courses/${courseId}?tab=assessments`);
+    navigateTo(`/learner/courses/${courseId}?tab=assessments`);
   }, [courseId]);
 
   const handleViewCourseLeaderboard = useCallback(() => {
-    navigateTo(`/courses/${courseId}?tab=leaderboard`);
+    navigateTo(`/learner/courses/${courseId}?tab=leaderboard`);
   }, [courseId]);
 
   const handleViewAssessmentOverview = useCallback(() => {
@@ -142,6 +140,39 @@ export const AssessmentTakingPage = ({
     };
   }, []);
 
+  const fetchLeaderboardRank = useCallback(async () => {
+    if (!courseId) return;
+    setRankLoading(true);
+    setRankError(false);
+    try {
+      const res = await fetch(`${API_BASE}/courses/${courseId}/course-leaderboard?page=1&limit=1`, {
+        headers: {
+          'Content-Type': 'application/json',
+          ...getAuthHeader()
+        },
+        credentials: 'include'
+      });
+      const lbData = await res.json().catch(() => null);
+      if (!res.ok || !lbData?.success) {
+        setRankError(true);
+        setLearnerRank(null);
+        return;
+      }
+      const rankVal = lbData?.currentUserRank?.rank;
+      const isEligible = Boolean(lbData?.currentLearnerStatus?.isEligible ?? rankVal);
+      if (isEligible && Number.isInteger(rankVal) && rankVal > 0) {
+        setLearnerRank(rankVal);
+      } else {
+        setLearnerRank(null);
+      }
+    } catch {
+      setRankError(true);
+      setLearnerRank(null);
+    } finally {
+      setRankLoading(false);
+    }
+  }, [courseId]);
+
   // Load either pre-start instructions OR active/finalized attempt
   const loadPageData = useCallback(async () => {
     if (!courseId || !assessmentId) return;
@@ -149,22 +180,24 @@ export const AssessmentTakingPage = ({
     setError(null);
     setCurrentIndex(0);
     setShowConfirmModal(false);
-    setShowRetakeLeaderboard(false);
     setDraftSyncStatus('idle');
     autoSubmittedRef.current = false;
 
     try {
       if (!attemptId) {
-        // Pre-start Instructions Screen
-        const res = await fetch(`${API_BASE}/courses/${courseId}/assessments/${assessmentId}/details`, {
-          headers: {
-            'Content-Type': 'application/json',
-            ...getAuthHeader()
-          },
-          credentials: 'include'
-        });
-        const data = await res.json();
-        if (!res.ok || !data.success) {
+        // Pre-start Instructions Screen (+ Course Leaderboard rank)
+        const [detailsRes] = await Promise.all([
+          fetch(`${API_BASE}/courses/${courseId}/assessments/${assessmentId}/details`, {
+            headers: {
+              'Content-Type': 'application/json',
+              ...getAuthHeader()
+            },
+            credentials: 'include'
+          }),
+          fetchLeaderboardRank()
+        ]);
+        const data = await detailsRes.json();
+        if (!detailsRes.ok || !data.success) {
           throw new Error(data.message || 'Unable to load assessment details.');
         }
         setDetailsData(data.assessment);
@@ -247,7 +280,23 @@ export const AssessmentTakingPage = ({
     } finally {
       setIsLoading(false);
     }
-  }, [courseId, assessmentId, attemptId]);
+  }, [courseId, assessmentId, attemptId, fetchLeaderboardRank]);
+
+  // Keep course rank synced dynamically with competition on Instructions view
+  useEffect(() => {
+    if (attemptId) return;
+    const handleSyncRank = () => {
+      fetchLeaderboardRank();
+    };
+    window.addEventListener('focus', handleSyncRank);
+    window.addEventListener('upskillr_points_updated', handleSyncRank);
+    window.addEventListener('upskillr_leaderboard_updated', handleSyncRank);
+    return () => {
+      window.removeEventListener('focus', handleSyncRank);
+      window.removeEventListener('upskillr_points_updated', handleSyncRank);
+      window.removeEventListener('upskillr_leaderboard_updated', handleSyncRank);
+    };
+  }, [attemptId, fetchLeaderboardRank]);
 
   useEffect(() => {
     let cancelled = false;
@@ -334,6 +383,8 @@ export const AssessmentTakingPage = ({
       setOfficialSummary(data.officialAttempt || null);
       setReviewQuestions(data.review?.questions || []);
       setIsReviewMode(true);
+      window.dispatchEvent(new Event('upskillr_points_updated'));
+      window.dispatchEvent(new Event('upskillr_leaderboard_updated'));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setError(err.message || 'Submission failed. Please try again.');
@@ -565,10 +616,29 @@ export const AssessmentTakingPage = ({
                   </div>
                 </div>
                 <div className="ass-prestart-metric">
-                  <Target size={16} />
+                  <Trophy size={16} />
                   <div>
-                    <span className="m-label">Passing Score</span>
-                    <span className="m-val">{detailsData.passThresholdPercent}%</span>
+                    <span className="m-label">Your Rank</span>
+                    <span
+                      className="m-val"
+                      title={
+                        rankError
+                          ? 'Unable to load current course rank'
+                          : learnerRank
+                            ? `Current Course Leaderboard Rank #${learnerRank}`
+                            : 'Attempt any quiz or assessment to earn a rank'
+                      }
+                    >
+                      {rankLoading
+                        ? '...'
+                        : rankError
+                          ? 'Unavailable'
+                          : learnerRank
+                            ? `#${learnerRank}`
+                            : hasOfficial
+                              ? 'Unavailable'
+                              : '-'}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -732,28 +802,7 @@ export const AssessmentTakingPage = ({
                     <span>View Official Results</span>
                   </button>
                 )}
-
-                {hasOfficial && (
-                  <button
-                    type="button"
-                    className="btn-ass-outline"
-                    onClick={() => setShowRetakeLeaderboard(v => !v)}
-                  >
-                    <Trophy size={16} />
-                    <span>View Retake Leaderboard</span>
-                    {showRetakeLeaderboard ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-                  </button>
-                )}
               </div>
-
-              {showRetakeLeaderboard && (
-                <RetakeLeaderboardPanel
-                  courseId={courseId}
-                  assessmentId={assessmentId}
-                  assessmentTitle={detailsData.title}
-                  onClose={() => setShowRetakeLeaderboard(false)}
-                />
-              )}
             </section>
 
             {/* Previous Attempts Table if any */}
@@ -768,7 +817,6 @@ export const AssessmentTakingPage = ({
                         <th>Category</th>
                         <th>Marks</th>
                         <th>Percentage</th>
-                        <th>Result</th>
                         <th>Submitted On</th>
                         <th className="text-right">Action</th>
                       </tr>
@@ -784,11 +832,6 @@ export const AssessmentTakingPage = ({
                           </td>
                           <td className="font-mono">{att.obtainedMarks} / {att.totalMarks}</td>
                           <td className="font-mono">{att.percentage}%</td>
-                          <td>
-                            <span className={`att-res-pill ${att.resultStatus === 'PASS' ? 'pass' : 'fail'}`}>
-                              {att.resultStatus}
-                            </span>
-                          </td>
                           <td>{formatDate(att.submittedAt)}</td>
                           <td className="text-right">
                             <button
@@ -818,7 +861,6 @@ export const AssessmentTakingPage = ({
   // MODE 2: RESULTS & QUESTION-BY-QUESTION REVIEW
   // ══════════════════════════════════════════════════════════════════
   if (isReviewMode && resultData) {
-    const isPassed = resultData.resultStatus === 'PASS';
     const isOfficial = Boolean(resultData.isOfficial || resultData.attemptType === 'OFFICIAL');
 
     return (
@@ -872,10 +914,6 @@ export const AssessmentTakingPage = ({
                     <Award size={14} />
                     <span>{isOfficial ? 'Official Score' : 'Practice Retake'}</span>
                   </span>
-                  <span className={`att-res-pill large ${isPassed ? 'pass' : 'fail'}`}>
-                    {isPassed ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
-                    <span>{isPassed ? 'PASS' : 'FAIL'}</span>
-                  </span>
                 </div>
               </div>
 
@@ -886,7 +924,6 @@ export const AssessmentTakingPage = ({
                 </div>
                 <div className="ass-score-pct-wrap">
                   <span className="ass-score-pct">{resultData.percentage}%</span>
-                  <span className="ass-pass-req">Passing Required: {resultData.passThresholdPercent ?? 70}%</span>
                 </div>
               </div>
 
@@ -940,15 +977,6 @@ export const AssessmentTakingPage = ({
                   <Trophy size={16} />
                   <span>View Course Leaderboard</span>
                 </button>
-                <button
-                  type="button"
-                  className="btn-ass-outline"
-                  onClick={() => setShowRetakeLeaderboard(v => !v)}
-                >
-                  <RotateCcw size={16} />
-                  <span>View Retake Leaderboard</span>
-                  {showRetakeLeaderboard ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-                </button>
                 <button type="button" className="btn-ass-secondary" onClick={handleViewAssessmentOverview}>
                   <BookOpen size={16} />
                   <span>Assessment Overview</span>
@@ -958,15 +986,6 @@ export const AssessmentTakingPage = ({
                   <span>Back to Course Assessments</span>
                 </button>
               </div>
-
-              {showRetakeLeaderboard && (
-                <RetakeLeaderboardPanel
-                  courseId={courseId}
-                  assessmentId={assessmentId}
-                  assessmentTitle={assessmentMeta?.title}
-                  onClose={() => setShowRetakeLeaderboard(false)}
-                />
-              )}
             </section>
 
             {/* Question-by-Question Review */}

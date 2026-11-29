@@ -3,8 +3,6 @@ import {
   Award,
   RotateCcw,
   BookOpen,
-  CheckCircle2,
-  XCircle,
   HelpCircle,
   Clock,
   Eye,
@@ -56,7 +54,6 @@ export const PersonalQuizHistoryView = ({
   });
 
   const officialScore = firstAttempt || sortedAttempts[0] || null;
-  const isPassed = officialScore?.gradeResult === 'passed';
 
   return (
     <div className="personal-quiz-history-layout">
@@ -111,11 +108,6 @@ export const PersonalQuizHistoryView = ({
             <div className="official-badge-tag">
               <Award size={15} />
               Official Score • Attempt 1
-            </div>
-
-            <div className={`grade-pill ${isPassed ? 'passed' : 'failed'}`}>
-              {isPassed ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
-              {isPassed ? 'Passed' : 'Needs Practice'}
             </div>
           </div>
 
@@ -197,7 +189,6 @@ export const PersonalQuizHistoryView = ({
               <tbody>
                 {sortedAttempts.map((att) => {
                   const isFirst = att.attemptNumber === 1 || att.isOfficial || att.isFirstAttempt;
-                  const attPassed = att.gradeResult === 'passed';
 
                   return (
                     <tr
@@ -223,9 +214,6 @@ export const PersonalQuizHistoryView = ({
                         <div className="attempt-marks-cell">
                           <strong>{att.totalScore}</strong> / {att.maxScore}
                           <span className="attempt-percentage">({att.percentage}%)</span>
-                          <span className={`inline-grade-pill ${attPassed ? 'passed' : 'failed'}`}>
-                            {attPassed ? 'Pass' : 'Practice'}
-                          </span>
                         </div>
                       </td>
 

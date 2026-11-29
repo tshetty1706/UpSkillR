@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { ThemeProvider } from './context/ThemeContext';
-import { ToastProvider } from './context/ToastContext';
+import { ToastProvider, useToast } from './context/ToastContext';
 import { NavigationLoadingProvider } from './context/NavigationLoadingContext';
+import { showDailyLoginToastOnce } from './utils/loginToastHelper';
 import {
   useNavigationLoading,
   usePageLoading,
@@ -38,6 +39,11 @@ function AppContent() {
   const navLoading = useNavigationLoading();
   const beginNavigationRef = useRef(navLoading?.beginNavigation);
   beginNavigationRef.current = navLoading?.beginNavigation;
+  const { toast } = useToast();
+  const toastRef = useRef(toast);
+  useEffect(() => {
+    toastRef.current = toast;
+  }, [toast]);
   // Session-only: do NOT initialize from persistent localStorage
   const [currentUser, setCurrentUser] = useState(() => {
     const sessionStored = sessionStorage.getItem('upskillr_user');
@@ -84,6 +90,7 @@ function AppContent() {
           sessionStorage.setItem('upskillr_token', token);
           sessionStorage.setItem('upskillr_user', JSON.stringify(user));
           setCurrentUser(user);
+          showDailyLoginToastOnce(user, toastRef.current);
           const redirectPath = sessionStorage.getItem('upskillr_redirect_after_login');
           sessionStorage.removeItem('upskillr_redirect_after_login');
           const defaultTarget = user.role === 'instructor'
@@ -352,6 +359,25 @@ function AppContent() {
 
       return <InstructorDashboard user={currentUser} onLogout={handleLogout} />;
     }
+    // Protected Enrolled Course Module Breakdown: /learner/courses/:courseId or /my-learning/courses/:courseId
+    const learnerCourseMatch = currentPath.match(/^\/(?:learner|my-learning)\/courses\/([^/?#]+)/i);
+    if (learnerCourseMatch) {
+      const courseId = learnerCourseMatch[1];
+      if (!currentUser) {
+        sessionStorage.setItem('upskillr_redirect_after_login', currentPath);
+        return <Login />;
+      }
+      if (currentUser.role !== 'learner') {
+        return <NotFound />;
+      }
+      return (
+        <div className="app-main">
+          <Navbar user={currentUser} />
+          <CourseLearningPage courseId={courseId} user={currentUser} />
+        </div>
+      );
+    }
+
     if (path.startsWith('/learner/') || path === '/learner' || (currentUser?.role === 'learner' && (path === '/profile' || path === '/settings'))) {
       if (path === '/profile') window.history.replaceState({}, '', '/learner/profile');
       if (path === '/settings') window.history.replaceState({}, '', '/learner/settings');
@@ -514,7 +540,7 @@ function AppContent() {
       return (
         <div className="app-main">
           <Navbar user={currentUser} />
-          <CourseLearningPage courseId={courseId} user={currentUser} />
+          <CourseOverviewPage courseId={courseId} user={currentUser} />
           {currentUser?.role !== 'learner' && <Footer />}
         </div>
       );

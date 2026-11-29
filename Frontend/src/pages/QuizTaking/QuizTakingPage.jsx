@@ -298,10 +298,10 @@ export const QuizTakingPage = ({
   if (error) {
     return (
       <div className="quiz-taking-page" style={{ alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
-        <div style={{ maxWidth: '480px', textAlign: 'center', background: 'var(--surface, #111827)', padding: '32px', borderRadius: '12px', border: '1px solid var(--border-subtle, rgba(255, 255, 255, 0.1))' }}>
-          <AlertCircle size={40} color="#ef4444" style={{ margin: '0 auto 16px' }} />
-          <h2 style={{ color: '#fff', fontSize: '1.25rem', marginBottom: '8px' }}>Unable to Open Quiz</h2>
-          <p style={{ color: '#94a3b8', fontSize: '0.9rem', marginBottom: '24px' }}>{error}</p>
+        <div style={{ maxWidth: '480px', textAlign: 'center', background: 'var(--surface)', padding: '32px', borderRadius: '12px', border: '1px solid var(--border)' }}>
+          <AlertCircle size={40} color="var(--color-error)" style={{ margin: '0 auto 16px' }} />
+          <h2 style={{ color: 'var(--text-primary)', fontSize: '1.25rem', marginBottom: '8px' }}>Unable to Open Quiz</h2>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '24px' }}>{error}</p>
           <button
             type="button"
             className="btn-gfg-primary"
@@ -318,7 +318,6 @@ export const QuizTakingPage = ({
   // VIEW MODE: RESULTS & QUESTION-BY-QUESTION REVIEW
   // ══════════════════════════════════════════════════════════════════
   if (isReviewMode && resultData) {
-    const isPassed = resultData.gradeResult === 'passed';
     const isFirst = resultData.isOfficial || resultData.isFirstAttempt || resultData.attemptNumber === 1;
 
     return (
@@ -380,10 +379,6 @@ export const QuizTakingPage = ({
                   <span className={`summary-badge-attempt ${isFirst ? 'official' : 'practice'}`}>
                     <Award size={14} />
                     {isFirst ? 'Attempt 1 • Official Score' : `Attempt ${resultData.attemptNumber} • Practice`}
-                  </span>
-                  <span className={`summary-badge-grade ${isPassed ? 'passed' : 'failed'}`}>
-                    {isPassed ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
-                    {isPassed ? 'Passed' : 'Needs Practice'}
                   </span>
                 </div>
               </div>

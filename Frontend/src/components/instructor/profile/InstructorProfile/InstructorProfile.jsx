@@ -1639,12 +1639,12 @@ export const InstructorProfile = ({ user }) => {
                                     )}
                                     {cert.certificateFile?.url ? (
                                       <span className="cert-meta-item cert-badge-attached">
-                                        <FileCheck size={13} style={{ color: '#10b981' }} />
+                                        <FileCheck size={13} style={{ color: 'var(--color-success)' }} />
                                         <span>Document Attached</span>
                                       </span>
                                     ) : (
                                       <span className="cert-meta-item cert-badge-missing">
-                                        <AlertCircle size={13} style={{ color: '#f59e0b' }} />
+                                        <AlertCircle size={13} style={{ color: 'var(--color-warning)' }} />
                                         <span>No file attached</span>
                                       </span>
                                     )}
@@ -1985,7 +1985,7 @@ export const InstructorProfile = ({ user }) => {
                                       )}
                                       {cert.certificateFile?.originalName && (
                                         <span className="cert-meta-item cert-badge-attached">
-                                          <FileCheck size={12} style={{ color: '#10b981' }} />
+                                          <FileCheck size={12} style={{ color: 'var(--color-success)' }} />
                                           <span>{cert.certificateFile.originalName}</span>
                                         </span>
                                       )}
@@ -2420,7 +2420,7 @@ export const InstructorProfile = ({ user }) => {
               <div className="cert-modal-grid">
                 <div className="form-group span-2">
                   <label className="form-label">
-                    Certification Name <span style={{ color: '#ef4444' }}>*</span>
+                    Certification Name <span style={{ color: 'var(--color-error)' }}>*</span>
                   </label>
                   <input
                     type="text"
@@ -2434,7 +2434,7 @@ export const InstructorProfile = ({ user }) => {
 
                 <div className="form-group">
                   <label className="form-label">
-                    Issuing Organization <span style={{ color: '#ef4444' }}>*</span>
+                    Issuing Organization <span style={{ color: 'var(--color-error)' }}>*</span>
                   </label>
                   <input
                     type="text"

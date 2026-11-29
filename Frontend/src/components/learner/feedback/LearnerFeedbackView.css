@@ -176,8 +176,8 @@
 }
 
 .feedback-star.filled {
-  color: #10b981;
-  fill: #10b981;
+  color: var(--brand-primary);
+  fill: var(--brand-primary);
 }
 
 .feedback-star.empty {
@@ -376,7 +376,7 @@
 }
 
 .star-pick-btn.active {
-  color: #10b981;
+  color: var(--brand-primary);
 }
 
 .star-pick-btn:focus-visible {
@@ -494,7 +494,8 @@
 }
 
 .btn-danger-delete:hover {
-  background-color: #b91c1c;
+  background-color: var(--color-error);
+  opacity: 0.9;
 }
 
 .btn-danger-delete:focus-visible {

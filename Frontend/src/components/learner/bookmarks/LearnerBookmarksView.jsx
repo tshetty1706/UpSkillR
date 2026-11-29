@@ -29,6 +29,7 @@ import { CourseThumbnail } from '../../common/CourseThumbnail';
 import { useToast } from '../../../context/ToastContext';
 import { API_BASE } from '../../../config/api';
 import { recordCourseReturnUrl } from '../../../utils/navigationHelper';
+import { useFolders, validateFolderName } from '../../../hooks/useFolders';
 import './LearnerBookmarksView.css';
 
 // ─── Modal 1: Create or Edit Personal Note Modal ───
@@ -190,11 +191,12 @@ const NoteModal = ({ isOpen, onClose, onSave, editingNote, enrolledCourses, fold
 };
 
 // ─── Modal 2: Create or Rename Folder Modal ───
-const FolderModal = ({ isOpen, onClose, onSave, editingFolder }) => {
+const FolderModal = ({ isOpen, onClose, onSave, editingFolder, existingFolders = [] }) => {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [color, setColor] = useState('#10b981');
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   const colorPresets = ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4'];
 
@@ -208,20 +210,33 @@ const FolderModal = ({ isOpen, onClose, onSave, editingFolder }) => {
       setDescription('');
       setColor('#10b981');
     }
+    setError('');
   }, [editingFolder, isOpen]);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (saving) return;
+
+    const validation = validateFolderName(name, existingFolders, editingFolder?._id);
+    if (!validation.valid) {
+      setError(validation.error);
+      return;
+    }
+
+    setError('');
     setSaving(true);
     try {
-      await onSave({
-        name: name.trim(),
+      const result = await onSave({
+        name: validation.trimmed,
         description: description.trim(),
         color
       });
+      if (result && !result.success) {
+        setError(result.error || 'Failed to save folder.');
+        return;
+      }
       onClose();
     } finally {
       setSaving(false);
@@ -229,7 +244,15 @@ const FolderModal = ({ isOpen, onClose, onSave, editingFolder }) => {
   };
 
   return (
-    <div className="library-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="folder-modal-title">
+    <div
+      className="library-modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="folder-modal-title"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !saving) onClose();
+      }}
+    >
       <div className="library-modal-container folder-modal-size">
         <div className="library-modal-header">
           <div className="modal-title-row">
@@ -243,7 +266,7 @@ const FolderModal = ({ isOpen, onClose, onSave, editingFolder }) => {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="library-modal-body">
+        <form onSubmit={handleSubmit} className="library-modal-body" noValidate>
           <div className="library-form-group">
             <label htmlFor="folder-name-input" className="library-form-label">
               Folder Name <span className="required-star">*</span>
@@ -251,13 +274,22 @@ const FolderModal = ({ isOpen, onClose, onSave, editingFolder }) => {
             <input
               id="folder-name-input"
               type="text"
-              className="library-form-input"
+              className={`library-form-input ${error ? 'has-error' : ''}`}
               placeholder="e.g., React Revision, DSA Prep, Interview Questions..."
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (error) setError('');
+              }}
+              aria-invalid={Boolean(error)}
               required
               autoFocus
             />
+            {error && (
+              <div className="library-form-error" role="alert">
+                {error}
+              </div>
+            )}
           </div>
 
           <div className="library-form-group">
@@ -296,7 +328,7 @@ const FolderModal = ({ isOpen, onClose, onSave, editingFolder }) => {
             <button type="button" className="btn-modal-cancel" onClick={onClose} disabled={saving}>
               Cancel
             </button>
-            <button type="submit" className="btn-modal-save" disabled={saving || !name.trim()}>
+            <button type="submit" className="btn-modal-save" disabled={saving}>
               {saving ? 'Saving...' : editingFolder ? 'Save Changes' : 'Create Folder'}
             </button>
           </div>
@@ -405,8 +437,8 @@ const MoveToFolderModal = ({ isOpen, onClose, onMove, movingItem, folders, onOpe
                     alignItems: 'center',
                     gap: '6px',
                     padding: '8px 14px',
-                    backgroundColor: 'var(--brand-primary, #10b981)',
-                    color: '#ffffff',
+                    backgroundColor: 'var(--brand-primary)',
+                    color: 'var(--btn-primary-text)',
                     border: 'none',
                     borderRadius: '6px',
                     fontSize: '0.82rem',
@@ -504,7 +536,13 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
   // ─── Data States ───
   const [bookmarks, setBookmarks] = useState([]);
   const [notes, setNotes] = useState([]);
-  const [folders, setFolders] = useState([]);
+  const {
+    folders,
+    refreshFolders,
+    createFolder,
+    updateFolder,
+    deleteFolder
+  } = useFolders();
   const [enrolledCourses, setEnrolledCourses] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -536,17 +574,16 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
     try {
-      const [bmRes, notesRes, foldersRes, coursesRes] = await Promise.all([
+      const [bmRes, notesRes, coursesRes] = await Promise.all([
         fetch(`${API_BASE}/learners/me/bookmarks`, { headers, credentials: 'include' }),
         fetch(`${API_BASE}/learners/me/notes`, { headers, credentials: 'include' }),
-        fetch(`${API_BASE}/learners/me/folders`, { headers, credentials: 'include' }),
-        fetch(`${API_BASE}/learners/me/library/courses`, { headers, credentials: 'include' })
+        fetch(`${API_BASE}/learners/me/library/courses`, { headers, credentials: 'include' }),
+        refreshFolders()
       ]);
 
-      const [bmData, notesData, foldersData, coursesData] = await Promise.all([
+      const [bmData, notesData, coursesData] = await Promise.all([
         bmRes.json(),
         notesRes.json(),
-        foldersRes.json(),
         coursesRes.json()
       ]);
 
@@ -555,9 +592,6 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
       }
       if (notesData.success && Array.isArray(notesData.notes)) {
         setNotes(notesData.notes);
-      }
-      if (foldersData.success && Array.isArray(foldersData.folders)) {
-        setFolders(foldersData.folders);
       }
       if (coursesData.success && Array.isArray(coursesData.courses)) {
         setEnrolledCourses(coursesData.courses);
@@ -568,7 +602,7 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [toast, refreshFolders]);
 
   useEffect(() => {
     fetchLibraryData();
@@ -706,70 +740,24 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
 
   // ─── Handlers: Folders ───
   const handleSaveFolder = async (folderData) => {
-    const token = sessionStorage.getItem('upskillr_token');
-    const headers = { 'Content-Type': 'application/json' };
-    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const result = editingFolder
+      ? await updateFolder(editingFolder._id, folderData)
+      : await createFolder(folderData);
 
-    try {
-      if (editingFolder) {
-        const res = await fetch(`${API_BASE}/learners/me/folders/${editingFolder._id}`, {
-          method: 'PATCH',
-          headers,
-          credentials: 'include',
-          body: JSON.stringify(folderData)
-        });
-        const resData = await res.json();
-        if (resData.success) {
-          toast.success('Folder updated.');
-          setFolders((prev) =>
-            prev.map((f) => (f._id === editingFolder._id ? resData.folder : f))
-          );
-        } else {
-          toast.error(resData.message || 'Failed to update folder.');
-        }
-      } else {
-        const res = await fetch(`${API_BASE}/learners/me/folders`, {
-          method: 'POST',
-          headers,
-          credentials: 'include',
-          body: JSON.stringify(folderData)
-        });
-        const resData = await res.json();
-        if (resData.success) {
-          toast.success('New folder created.');
-          setFolders((prev) => [resData.folder, ...prev]);
-        } else {
-          toast.error(resData.message || 'Failed to create folder.');
-        }
-      }
+    if (result.success) {
+      toast.success(editingFolder ? 'Folder updated.' : 'New folder created.');
       fetchLibraryData();
-    } catch (err) {
-      console.error('Error saving folder:', err);
-      toast.error('Error saving folder.');
     }
+    return result;
   };
 
   const handleDeleteFolder = async (folder) => {
-    setFolders((prev) => prev.filter((f) => f._id !== folder._id));
     if (String(selectedFolderId) === String(folder._id)) {
       setSelectedFolderId(null);
     }
     toast.info(`Deleted folder "${folder.name}". Items moved to Unorganized.`);
-
-    const token = sessionStorage.getItem('upskillr_token');
-    const headers = {};
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-
-    try {
-      await fetch(`${API_BASE}/learners/me/folders/${folder._id}`, {
-        method: 'DELETE',
-        headers,
-        credentials: 'include'
-      });
-      fetchLibraryData();
-    } catch (err) {
-      console.error('Error deleting folder:', err);
-    }
+    await deleteFolder(folder._id);
+    fetchLibraryData();
   };
 
   // ─── Handlers: Bookmarks ───
@@ -963,7 +951,7 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
   // Active Folder Object (if any)
   const activeFolderObj = useMemo(() => {
     if (!selectedFolderId) return null;
-    if (selectedFolderId === 'unorganized') return { name: 'Unorganized', color: '#64748b' };
+    if (selectedFolderId === 'unorganized') return { name: 'Unorganized', color: 'var(--text-muted)' };
     return folders.find((f) => String(f._id) === String(selectedFolderId));
   }, [selectedFolderId, folders]);
 
@@ -1805,6 +1793,7 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
         }}
         onSave={handleSaveFolder}
         editingFolder={editingFolder}
+        existingFolders={folders}
       />
 
       <MoveToFolderModal

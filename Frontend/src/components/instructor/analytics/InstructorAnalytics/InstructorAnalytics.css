@@ -181,8 +181,8 @@
 }
 
 .summary-icon-wrap.purple {
-  background-color: rgba(139, 92, 246, 0.12);
-  color: #8B5CF6;
+  background-color: var(--brand-soft);
+  color: var(--brand-primary);
 }
 
 .summary-icon-wrap.warning {

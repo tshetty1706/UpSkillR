@@ -5,13 +5,14 @@ import {
   ChevronDown, ChevronUp, Star, Users, ExternalLink, Download,
   Clock, Check, Sparkles, AlertCircle, RefreshCw, MessageSquare,
   ShieldCheck, Lock, ChevronLeft, ChevronRight, X, FileDown,
-  Bookmark, Sun, Moon, Menu, Trophy, PenLine, Folder
+  Bookmark, Sun, Moon, Menu, Trophy, PenLine, Folder, Plus, Loader2
 } from 'lucide-react';
 import { Avatar } from '../../components/common/Avatar/Avatar';
 import { CourseRatingModal } from '../../components/learner/dashboard/LearnerDashboardOverview/CourseRatingModal';
 import { useToast } from '../../context/ToastContext';
 import { useTheme } from '../../context/ThemeContext';
 import { usePageLoading } from '../../context/useNavigationLoading';
+import { useFolders } from '../../hooks/useFolders';
 import { API_BASE } from '../../config/api';
 import {
   normalizeContentType,
@@ -127,13 +128,24 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
   // ─── Workspace Bookmarks & Personal Notes State ───
   const [isCurrentBookmarked, setIsCurrentBookmarked] = useState(false);
   const [currentBookmarkId, setCurrentBookmarkId] = useState(null);
-  const [workspaceFolders, setWorkspaceFolders] = useState([]);
+  const [currentBookmarkFolderId, setCurrentBookmarkFolderId] = useState(null);
+  const {
+    folders: workspaceFolders,
+    creatingFolder,
+    createFolder,
+    refreshFolders
+  } = useFolders();
   const [isWorkspaceNoteModalOpen, setIsWorkspaceNoteModalOpen] = useState(false);
   const [workspaceNoteTitle, setWorkspaceNoteTitle] = useState('');
   const [workspaceNoteContent, setWorkspaceNoteContent] = useState('');
   const [workspaceNoteFolderId, setWorkspaceNoteFolderId] = useState('');
   const [savingWorkspaceNote, setSavingWorkspaceNote] = useState(false);
   const [isFolderPickerOpen, setIsFolderPickerOpen] = useState(false);
+  const [isCreatingFolder, setIsCreatingFolder] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+  const [newFolderError, setNewFolderError] = useState('');
+  const folderGroupRef = useRef(null);
+  const newFolderInputRef = useRef(null);
 
   // ─── 1. Fetch Course Data, Progress & Announcements ───
   const fetchWorkspaceData = useCallback(async () => {
@@ -142,49 +154,63 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
     setError(null);
 
     const token = sessionStorage.getItem('upskillr_token');
-    const authHeaders = {};
-    if (token) authHeaders['Authorization'] = `Bearer ${token}`;
+    if (!token) {
+      sessionStorage.setItem('upskillr_redirect_after_login', window.location.pathname + window.location.search);
+      const overviewPath = `/courses/${courseId}`;
+      window.history.replaceState({}, '', overviewPath);
+      window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: overviewPath } }));
+      setLoading(false);
+      return;
+    }
+
+    const authHeaders = { Authorization: `Bearer ${token}` };
 
     try {
-      // 1. Fetch Course Structure from Backend
-      const courseRes = await fetch(`${API_BASE}/courses/public/${courseId}`, {
-        headers: authHeaders
+      // 1. Fetch Protected Enrolled Course Structure & Progress from Backend
+      const learningRes = await fetch(`${API_BASE}/courses/${courseId}/learning`, {
+        headers: authHeaders,
+        credentials: 'include'
       });
-      const courseData = await courseRes.json();
+      const learningData = await learningRes.json().catch(() => ({}));
 
-      if (!courseData.success || !courseData.course) {
-        setError(courseData.message || 'Course content could not be loaded.');
+      if (learningRes.status === 401) {
+        sessionStorage.setItem('upskillr_redirect_after_login', window.location.pathname + window.location.search);
+        window.history.replaceState({}, '', '/login');
+        window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: '/login' } }));
         setLoading(false);
         return;
       }
-      setCourse(courseData.course);
 
-      // 2. Fetch Learner Enrollment & Progress
-      if (token) {
-        try {
-          const progressRes = await fetch(`${API_BASE}/courses/${courseId}/progress`, {
-            headers: authHeaders
-          });
-          const progressData = await progressRes.json();
-          if (progressData.success && progressData.enrolment) {
-            setEnrolment(progressData.enrolment);
-          }
-        } catch (e) {
-          console.warn('Progress fetch warning:', e);
-        }
+      if (learningRes.status === 403 && learningData?.code === 'NOT_ENROLLED') {
+        toast.info('Please enroll in this course first to unlock the learning workspace.');
+        const overviewPath = `/courses/${courseId}`;
+        window.history.replaceState({}, '', overviewPath);
+        window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: overviewPath } }));
+        setLoading(false);
+        return;
+      }
 
-        // 3. Fetch Learner Announcements (NoticeBoard)
-        try {
-          const noticesRes = await fetch(`${API_BASE}/courses/${courseId}/learner-announcements`, {
-            headers: authHeaders
-          });
-          const noticesData = await noticesRes.json();
-          if (noticesData.success && Array.isArray(noticesData.announcements)) {
-            setAnnouncements(noticesData.announcements);
-          }
-        } catch (e) {
-          console.warn('Announcements fetch warning:', e);
+      if (!learningRes.ok || !learningData.success || !learningData.course) {
+        setError(learningData.message || 'Course content could not be loaded.');
+        setLoading(false);
+        return;
+      }
+      setCourse(learningData.course);
+      if (learningData.enrolment) {
+        setEnrolment(learningData.enrolment);
+      }
+
+      // 2. Fetch Learner Announcements (NoticeBoard)
+      try {
+        const noticesRes = await fetch(`${API_BASE}/courses/${courseId}/learner-announcements`, {
+          headers: authHeaders
+        });
+        const noticesData = await noticesRes.json();
+        if (noticesData.success && Array.isArray(noticesData.announcements)) {
+          setAnnouncements(noticesData.announcements);
         }
+      } catch (e) {
+        console.warn('Announcements fetch warning:', e);
       }
     } catch (err) {
       console.error('Failed to load course workspace:', err);
@@ -650,6 +676,7 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
       if (json.success) {
         setIsCurrentBookmarked(json.isBookmarked);
         setCurrentBookmarkId(json.bookmarkId);
+        setCurrentBookmarkFolderId(json.isBookmarked ? (json.folderId || null) : null);
       }
     } catch (e) {
       console.warn('Failed to verify bookmark status:', e);
@@ -660,39 +687,52 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
     checkCurrentBookmark();
   }, [checkCurrentBookmark]);
 
-  // Fetch available folders for bookmarking
-  const fetchWorkspaceFolders = useCallback(async () => {
-    const token = sessionStorage.getItem('upskillr_token');
-    if (!token) return;
-    try {
-      const res = await fetch(`${API_BASE}/learners/me/folders`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      const json = await res.json();
-      if (json.success && Array.isArray(json.folders)) {
-        setWorkspaceFolders(json.folders);
-      }
-    } catch (e) {}
+  const resetFolderPopoverCreate = useCallback(() => {
+    setIsCreatingFolder(false);
+    setNewFolderName('');
+    setNewFolderError('');
   }, []);
 
+  const closeFolderPopover = useCallback(() => {
+    setIsFolderPickerOpen(false);
+    resetFolderPopoverCreate();
+  }, [resetFolderPopoverCreate]);
+
   useEffect(() => {
-    fetchWorkspaceFolders();
-  }, [fetchWorkspaceFolders]);
+    if (!isFolderPickerOpen) return;
+    const handleOutsidePointerDown = (event) => {
+      if (folderGroupRef.current && !folderGroupRef.current.contains(event.target)) {
+        closeFolderPopover();
+      }
+    };
+    document.addEventListener('mousedown', handleOutsidePointerDown);
+    document.addEventListener('touchstart', handleOutsidePointerDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsidePointerDown);
+      document.removeEventListener('touchstart', handleOutsidePointerDown);
+    };
+  }, [isFolderPickerOpen, closeFolderPopover]);
+
+  useEffect(() => {
+    if (isFolderPickerOpen && isCreatingFolder && newFolderInputRef.current) {
+      newFolderInputRef.current.focus();
+    }
+  }, [isFolderPickerOpen, isCreatingFolder]);
 
   // Toggle bookmark or assign to folder
-  const handleToggleLessonBookmark = async (folderId = null) => {
+  const handleToggleLessonBookmark = async (folderId = null, { fromFolderPicker = false } = {}) => {
     const token = sessionStorage.getItem('upskillr_token');
     if (!token) {
       toast.warning('Please log in to save bookmarks.');
-      return;
+      return false;
     }
 
-    if (!currentResourceId) return;
+    if (!currentResourceId) return false;
 
     try {
-      if (isCurrentBookmarked && currentBookmarkId && !folderId) {
+      if (isCurrentBookmarked && currentBookmarkId && !fromFolderPicker && !folderId) {
         if (!window.confirm('Remove this lesson from your Learning Library?')) {
-          return;
+          return false;
         }
         setIsCurrentBookmarked(false);
         toast.info('Removed from My Learning Library.');
@@ -701,6 +741,9 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
           headers: { Authorization: `Bearer ${token}` }
         });
         setCurrentBookmarkId(null);
+        setCurrentBookmarkFolderId(null);
+        refreshFolders();
+        return true;
       } else {
         const payload = {
           courseId,
@@ -734,15 +777,39 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
         if (json.success) {
           setIsCurrentBookmarked(true);
           setCurrentBookmarkId(json.bookmark?._id || null);
+          setCurrentBookmarkFolderId(json.bookmark?.folderId || folderId || null);
+          refreshFolders();
           toast.success(folderId ? 'Saved to folder in Learning Library!' : 'Saved to My Learning Library!');
+          return true;
         } else {
           toast.error(json.message || 'Failed to save bookmark.');
+          return false;
         }
       }
     } catch (err) {
       console.error('Error toggling bookmark:', err);
       toast.error('Unable to update bookmark.');
+      return false;
     }
+  };
+
+  // Inline folder create inside Save to Folder popover -> auto-bookmarks into new folder
+  const handleInlineCreateFolder = async (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (creatingFolder) return;
+    setNewFolderError('');
+
+    const result = await createFolder({ name: newFolderName });
+    if (!result.success) {
+      setNewFolderError(result.error || 'Failed to create folder.');
+      return;
+    }
+
+    await handleToggleLessonBookmark(result.folder._id, { fromFolderPicker: true });
+    closeFolderPopover();
   };
 
   // Save personal note from workspace
@@ -1215,13 +1282,9 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
     });
     setQuizSubmitted(true);
 
-    if (passed) {
-      toast.success(`🎉 Quiz passed with ${percent}%!`);
-      if (!isLessonCompleted(selectedModuleIdx, selectedLessonIdx, activeLesson)) {
-        handleToggleComplete();
-      }
-    } else {
-      toast.error(`Quiz score: ${percent}%. Minimum required is ${passThreshold}%. Try again!`);
+    toast.success(`Quiz submitted! Score: ${percent}%.`);
+    if (passed && !isLessonCompleted(selectedModuleIdx, selectedLessonIdx, activeLesson)) {
+      handleToggleComplete();
     }
   };
 
@@ -1251,9 +1314,9 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
     }, 400);
   };
 
-  // ─── Back to Course Overview ───
+  // ─── Back to Course Module Breakdown (or Overview if unenrolled) ───
   const handleOpenCourseDetails = () => {
-    const path = `/courses/${courseId}`;
+    const path = enrolment ? `/learner/courses/${courseId}` : `/courses/${courseId}`;
     window.history.pushState({}, '', path);
     window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path } }));
   };
@@ -1703,7 +1766,7 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
 
               <div className="content-lesson-header-right">
                 {/* Workspace Bookmark Action Group */}
-                <div className="workspace-bookmark-action-group">
+                <div className="workspace-bookmark-action-group" ref={folderGroupRef}>
                   <button
                     type="button"
                     className={`btn-action-bookmark ${isCurrentBookmarked ? 'is-bookmarked' : ''}`}
@@ -1718,9 +1781,17 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
                   <button
                     type="button"
                     className="btn-bookmark-folder-trigger"
-                    onClick={() => setIsFolderPickerOpen((prev) => !prev)}
+                    onClick={() => {
+                      if (isFolderPickerOpen) {
+                        closeFolderPopover();
+                      } else {
+                        setIsFolderPickerOpen(true);
+                      }
+                    }}
                     title="Save to specific folder"
                     aria-label="Select folder for bookmark"
+                    aria-expanded={isFolderPickerOpen}
+                    aria-haspopup="dialog"
                   >
                     <Folder size={14} />
                     <ChevronDown size={11} />
@@ -1728,44 +1799,135 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
 
                   {/* Folder dropdown popover */}
                   {isFolderPickerOpen && (
-                    <div className="bookmark-folder-popover">
+                    <div
+                      className="bookmark-folder-popover"
+                      role="dialog"
+                      aria-label="Save to Folder"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          e.stopPropagation();
+                          if (isCreatingFolder) {
+                            resetFolderPopoverCreate();
+                          } else {
+                            closeFolderPopover();
+                          }
+                        }
+                      }}
+                    >
                       <div className="folder-popover-header">
                         <span>Save to Folder:</span>
                         <button
                           type="button"
                           className="btn-popover-close"
-                          onClick={() => setIsFolderPickerOpen(false)}
+                          onClick={closeFolderPopover}
+                          aria-label="Close save to folder menu"
                         >
                           <X size={13} />
                         </button>
                       </div>
-                      <div className="folder-popover-list">
-                        <button
-                          type="button"
-                          className="folder-popover-opt"
-                          onClick={() => {
-                            handleToggleLessonBookmark(null);
-                            setIsFolderPickerOpen(false);
-                          }}
-                        >
-                          <Layers size={13} />
-                          <span>Unorganized</span>
-                        </button>
-                        {workspaceFolders.map((f) => (
-                          <button
-                            key={f._id}
-                            type="button"
-                            className="folder-popover-opt"
-                            onClick={() => {
-                              handleToggleLessonBookmark(f._id);
-                              setIsFolderPickerOpen(false);
+
+                      {isCreatingFolder ? (
+                        <form className="folder-popover-create-form" onSubmit={handleInlineCreateFolder}>
+                          <input
+                            ref={newFolderInputRef}
+                            type="text"
+                            className={`folder-popover-input ${newFolderError ? 'has-error' : ''}`}
+                            placeholder="Folder name"
+                            aria-label="Folder name"
+                            aria-invalid={Boolean(newFolderError)}
+                            value={newFolderName}
+                            onChange={(e) => {
+                              setNewFolderName(e.target.value);
+                              if (newFolderError) setNewFolderError('');
                             }}
-                          >
-                            <Folder size={13} style={{ color: f.color || '#10b981' }} />
-                            <span>{f.name}</span>
-                          </button>
-                        ))}
-                      </div>
+                            disabled={creatingFolder}
+                          />
+                          {newFolderError && (
+                            <div className="folder-popover-error" role="alert">
+                              {newFolderError}
+                            </div>
+                          )}
+                          <div className="folder-popover-create-actions">
+                            <button
+                              type="button"
+                              className="folder-create-cancel-btn"
+                              onClick={resetFolderPopoverCreate}
+                              disabled={creatingFolder}
+                              aria-label="Cancel creating folder"
+                            >
+                              <X size={13} />
+                              <span>Cancel</span>
+                            </button>
+                            <button
+                              type="submit"
+                              className="folder-create-confirm-btn"
+                              disabled={creatingFolder}
+                              aria-label="Confirm create folder"
+                            >
+                              {creatingFolder ? (
+                                <Loader2 size={13} className="spin-icon" />
+                              ) : (
+                                <Check size={13} />
+                              )}
+                              <span>{creatingFolder ? 'Creating...' : 'Create'}</span>
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <>
+                          <div className="folder-popover-list">
+                            <button
+                              type="button"
+                              className={`folder-popover-opt ${isCurrentBookmarked && !currentBookmarkFolderId ? 'is-selected' : ''}`}
+                              onClick={() => {
+                                handleToggleLessonBookmark(null, { fromFolderPicker: true });
+                                closeFolderPopover();
+                              }}
+                            >
+                              <Layers size={13} />
+                              <span className="folder-opt-name">Unorganized</span>
+                              {isCurrentBookmarked && !currentBookmarkFolderId && (
+                                <Check size={13} className="folder-opt-check" />
+                              )}
+                            </button>
+                            {workspaceFolders.map((f) => {
+                              const isSelected =
+                                isCurrentBookmarked &&
+                                String(currentBookmarkFolderId || '') === String(f._id);
+                              return (
+                                <button
+                                  key={f._id}
+                                  type="button"
+                                  className={`folder-popover-opt ${isSelected ? 'is-selected' : ''}`}
+                                  onClick={() => {
+                                    handleToggleLessonBookmark(f._id, { fromFolderPicker: true });
+                                    closeFolderPopover();
+                                  }}
+                                >
+                                  <Folder size={13} style={{ color: f.color || 'var(--brand-primary)' }} />
+                                  <span className="folder-opt-name">{f.name}</span>
+                                  {isSelected && <Check size={13} className="folder-opt-check" />}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <div className="folder-popover-footer">
+                            <button
+                              type="button"
+                              className="folder-popover-opt folder-popover-new-btn"
+                              onClick={() => {
+                                setNewFolderError('');
+                                setIsCreatingFolder(true);
+                              }}
+                              aria-label="Create new folder"
+                            >
+                              <Plus size={14} className="folder-new-plus-icon" />
+                              <span>New folder</span>
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </div>
                   )}
                 </div>

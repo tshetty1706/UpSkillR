@@ -5,23 +5,40 @@ const QuizAttempt = require('../model/QuizAttempt');
 const AssessmentAttempt = require('../model/AssessmentAttempt');
 
 const OFFICIAL_METHODOLOGY_TEXT =
-  'Overall standings are calculated using the first officially submitted attempt for every quiz and assessment in this course. Subsequent attempts are recorded separately for practice and do not affect official rankings.';
+  'Rankings use normalized percentage performance across the official first submitted attempts of quizzes and assessments you have attempted. Unattempted quizzes or assessments are excluded from your denominator, and practice retakes never alter official standings.';
+
+const roundPercentage = (value) => {
+  if (typeof value !== 'number' || Number.isNaN(value)) return 0;
+  return Math.round(value * 10) / 10;
+};
 
 /**
- * Collects ONLY module/lesson quizzes inside a course (strictly excluding courseAssessments).
+ * Collects ONLY module/lesson quizzes inside a course (strictly excluding courseAssessments
+ * and explicitly drafted/archived items).
  */
 function findCourseQuizzesOnly(course) {
   const quizzes = [];
   const seenIds = new Set();
   if (!course) return quizzes;
 
+  const isDraftOrArchived = (obj) => {
+    const st = String(obj?.state || obj?.status || '').trim().toLowerCase();
+    return st === 'draft' || st === 'archived';
+  };
+
   for (let mIdx = 0; mIdx < (course.modules || []).length; mIdx++) {
     const mod = course.modules[mIdx];
+    if (isDraftOrArchived(mod)) continue;
+
     for (let lIdx = 0; lIdx < (mod.lessons || []).length; lIdx++) {
       const les = mod.lessons[lIdx];
+      if (isDraftOrArchived(les)) continue;
+
       const items = les.items || les.contentItems || [];
       for (let iIdx = 0; iIdx < items.length; iIdx++) {
         const it = items[iIdx];
+        if (isDraftOrArchived(it)) continue;
+
         const rawType = String(it.type || '').trim().toLowerCase();
         const hasQuizData = it.quiz || (Array.isArray(it.questions) && it.questions.length > 0);
         const isQuiz = rawType === 'quiz' || rawType.includes('quiz') || hasQuizData;
@@ -30,7 +47,7 @@ function findCourseQuizzesOnly(course) {
           const questions = it.quiz?.questions || it.questions || [];
           const qMarks = Number(it.quiz?.totalMarks) > 0
             ? Number(it.quiz.totalMarks)
-            : questions.reduce((s, q) => s + (Number(q.marks) || 1), 0) || questions.length;
+            : questions.reduce((s, q) => s + (Number(q.marks) || 1), 0) || questions.length || 10;
           quizzes.push({
             id: it._id,
             title: it.title || les.title || 'Lesson Quiz',
@@ -60,9 +77,16 @@ function findCourseQuizzesOnly(course) {
 
 /**
  * Single centralized service calculating the course leaderboard:
- * Total Course Score = Official Quiz Marks (1st attempt) + Official Assessment Marks (1st attempt)
- * Global rank is calculated across ALL enrolled learners using deterministic tie-breaking,
- * then sliced into server-side pages while preserving the requesting learner's global rank.
+ * - Eligible learners: ONLY learners who have submitted at least one official quiz or assessment attempt.
+ * - Normalized Performance % = (Earned marks across attempted components / Possible marks across attempted components) * 100.
+ * - Unattempted components are excluded from both numerator and denominator.
+ * - Tie-breakers:
+ *   1. Higher Overall Performance %
+ *   2. Higher Quizzes Attempted count (participation/completion)
+ *   3. Higher Assessment Performance % (when attempted)
+ *   4. Higher Total Earned Marks across attempted components
+ *   5. Earliest Official Completion Timestamp
+ *   6. Deterministic Display Name / Learner ID
  */
 async function calculateCourseLeaderboard({
   courseId,
@@ -78,46 +102,52 @@ async function calculateCourseLeaderboard({
   }
 
   const courseQuizzes = findCourseQuizzesOnly(course);
-  const quizIdsSet = new Set(courseQuizzes.map(q => String(q.id)));
+  const quizMetaMap = new Map(courseQuizzes.map(q => [String(q.id), q]));
+  const quizIdsSet = new Set(quizMetaMap.keys());
   const totalCourseQuizzes = courseQuizzes.length;
 
   const publishedAssessments = (course.courseAssessments || []).filter(a => a.state === 'published');
-  const assessmentIdsSet = new Set(publishedAssessments.map(a => String(a._id)));
+  const assessmentMetaMap = new Map(
+    publishedAssessments.map((a) => {
+      const qs = Array.isArray(a.questions) ? a.questions : [];
+      const aTotal = qs.length > 0
+        ? qs.reduce((sum, q) => sum + (Number(q.marks) > 0 ? Number(q.marks) : 1), 0)
+        : (Number(a.totalMarks) > 0 ? Number(a.totalMarks) : 0);
+      return [String(a._id), { ...a, totalMarks: aTotal }];
+    })
+  );
+  const assessmentIdsSet = new Set(assessmentMetaMap.keys());
   const totalCourseAssessments = publishedAssessments.length;
 
-  // Fetch all enrolled learners
+  // Fetch all enrolled learners + anyone with submitted attempts in this course
   const enrolments = await Enrolment.find({ courseId: course._id }).select('learnerId').lean();
   const enrolledLearnerIdsSet = new Set(enrolments.map(e => String(e.learnerId)));
 
   const currentUserIdStr = currentLearnerId ? String(currentLearnerId) : null;
-  if (currentUserIdStr) {
-    enrolledLearnerIdsSet.add(currentUserIdStr);
-  }
+  const isCurrentUserEnrolled = Boolean(currentUserIdStr && enrolledLearnerIdsSet.has(currentUserIdStr));
 
-  const enrolledLearnerIds = Array.from(enrolledLearnerIdsSet);
-
-  // Public display info only (exclude deleted accounts & non-learner previewers)
-  const learners = await Learner.find({ _id: { $in: enrolledLearnerIds } })
-    .select('_id fullName name avatar profilePicture')
-    .lean();
-  const learnerMap = new Map(learners.map(l => [String(l._id), l]));
-  const activeLearnerIds = enrolledLearnerIds.filter(lid => learnerMap.has(lid));
-
-  // 1. Official Quiz Marks: 1st submitted attempt per unique module/lesson quiz from quiz_attempts
+  // 1. Official Quiz Marks: 1st submitted official attempt per unique module/lesson quiz from quiz_attempts
   const quizSubmissions = await QuizAttempt.find({
     courseId: course._id,
     status: { $in: ['submitted', 'graded'] }
   })
-    .sort({ attemptNumber: 1, submittedAt: 1, createdAt: 1 })
+    .sort({ isOfficial: -1, attemptNumber: 1, submittedAt: 1, createdAt: 1 })
     .lean();
 
   const learnerFirstQuizMap = new Map();
+  const attemptParticipantIdsSet = new Set();
+
   for (const sub of quizSubmissions) {
     const lid = String(sub.learnerId);
     const qid = String(sub.quizId);
 
-    // Exclude milestone courseAssessments from quiz aggregation so they are never double-counted
+    // Exclude milestone courseAssessments and unmapped quizzes
     if (assessmentIdsSet.has(qid) || !quizIdsSet.has(qid)) {
+      continue;
+    }
+
+    // Explicitly skip retakes so they never substitute or inflate official participation
+    if (sub.attemptType === 'RETAKE' && !sub.isOfficial) {
       continue;
     }
 
@@ -128,8 +158,14 @@ async function calculateCourseLeaderboard({
 
     if (!qMap.has(qid)) {
       qMap.set(qid, sub);
-    } else if ((sub.isOfficial || sub.attemptType === 'OFFICIAL') && !(qMap.get(qid).isOfficial || qMap.get(qid).attemptType === 'OFFICIAL')) {
-      qMap.set(qid, sub);
+      attemptParticipantIdsSet.add(lid);
+    } else {
+      const existing = qMap.get(qid);
+      const existingIsOff = Boolean(existing.isOfficial || existing.attemptType === 'OFFICIAL');
+      const currIsOff = Boolean(sub.isOfficial || sub.attemptType === 'OFFICIAL');
+      if (currIsOff && !existingIsOff) {
+        qMap.set(qid, sub);
+      }
     }
   }
 
@@ -154,25 +190,48 @@ async function calculateCourseLeaderboard({
     const aMap = learnerOfficialAssessmentMap.get(lid);
     if (!aMap.has(aid)) {
       aMap.set(aid, off);
+      attemptParticipantIdsSet.add(lid);
     }
   }
 
-  // 3. Aggregate totals for every active enrolled learner
-  const leaderboardList = activeLearnerIds.map((lid) => {
-    const learner = learnerMap.get(lid) || {};
+  // Public display info only for learners with valid attempts (exclude deleted accounts & non-learners)
+  const candidateParticipantIds = Array.from(attemptParticipantIdsSet);
+  const learners = candidateParticipantIds.length > 0
+    ? await Learner.find({ _id: { $in: candidateParticipantIds } })
+        .select('_id fullName name avatar profilePicture')
+        .lean()
+    : [];
+  const learnerMap = new Map(learners.map(l => [String(l._id), l]));
+
+  // 3. Build eligible leaderboard entries (must have >= 1 official quiz or assessment submission)
+  const leaderboardList = [];
+
+  for (const lid of candidateParticipantIds) {
+    const learner = learnerMap.get(lid);
+    if (!learner) continue;
+
     const displayName = learner.fullName || learner.name || 'Learner';
     const avatar = learner.avatar || learner.profilePicture || '';
     const isCurrentUser = Boolean(currentUserIdStr && lid === currentUserIdStr);
 
     let quizMarks = 0;
+    let quizTotalPossibleMarks = 0;
     let quizzesAttempted = 0;
     let lastSubmittedAt = null;
 
     const qMap = learnerFirstQuizMap.get(lid);
     if (qMap && qMap.size > 0) {
-      for (const attempt of qMap.values()) {
-        quizMarks += Number(attempt.totalScore) || 0;
+      for (const [qid, attempt] of qMap.entries()) {
+        const meta = quizMetaMap.get(qid);
+        const earned = Math.max(0, Number(attempt.totalScore) || 0);
+        const maxPossible = Number(attempt.maxScore) > 0
+          ? Number(attempt.maxScore)
+          : (Number(meta?.totalMarks) || 0);
+
+        quizMarks += earned;
+        quizTotalPossibleMarks += maxPossible;
         quizzesAttempted += 1;
+
         if (attempt.submittedAt) {
           const dt = new Date(attempt.submittedAt);
           if (!lastSubmittedAt || dt > new Date(lastSubmittedAt)) {
@@ -182,14 +241,23 @@ async function calculateCourseLeaderboard({
       }
     }
 
-    let assessmentMarks = 0;
+    let assessmentEarnedMarks = 0;
+    let assessmentTotalPossibleMarks = 0;
     let assessmentsAttempted = 0;
 
     const aMap = learnerOfficialAssessmentMap.get(lid);
     if (aMap && aMap.size > 0) {
-      for (const off of aMap.values()) {
-        assessmentMarks += Number(off.obtainedMarks) || 0;
+      for (const [aid, off] of aMap.entries()) {
+        const meta = assessmentMetaMap.get(aid);
+        const earned = Math.max(0, Number(off.obtainedMarks) || 0);
+        const maxPossible = Number(off.totalMarks) > 0
+          ? Number(off.totalMarks)
+          : (Number(meta?.totalMarks) || 0);
+
+        assessmentEarnedMarks += earned;
+        assessmentTotalPossibleMarks += maxPossible;
         assessmentsAttempted += 1;
+
         if (off.submittedAt) {
           const dt = new Date(off.submittedAt);
           if (!lastSubmittedAt || dt > new Date(lastSubmittedAt)) {
@@ -199,33 +267,87 @@ async function calculateCourseLeaderboard({
       }
     }
 
-    const totalMarks = quizMarks + assessmentMarks;
+    // Double-check eligibility guard
+    if (quizzesAttempted === 0 && assessmentsAttempted === 0) {
+      continue;
+    }
 
-    return {
+    const hasAttemptedQuiz = quizzesAttempted > 0;
+    const hasAttemptedAssessment = assessmentsAttempted > 0;
+
+    const quizPercentageExact = hasAttemptedQuiz && quizTotalPossibleMarks > 0
+      ? (quizMarks / quizTotalPossibleMarks) * 100
+      : (hasAttemptedQuiz ? 0 : null);
+    const quizPercentage = quizPercentageExact !== null ? roundPercentage(quizPercentageExact) : null;
+
+    const assessmentPercentageExact = hasAttemptedAssessment && assessmentTotalPossibleMarks > 0
+      ? (assessmentEarnedMarks / assessmentTotalPossibleMarks) * 100
+      : (hasAttemptedAssessment ? 0 : null);
+    const assessmentPercentage = assessmentPercentageExact !== null
+      ? roundPercentage(assessmentPercentageExact)
+      : null;
+
+    // Normalized Overall Performance across ONLY attempted components
+    const overallEarnedMarks = quizMarks + (hasAttemptedAssessment ? assessmentEarnedMarks : 0);
+    const overallPossibleMarks = quizTotalPossibleMarks + (hasAttemptedAssessment ? assessmentTotalPossibleMarks : 0);
+    const overallPerformanceExact = overallPossibleMarks > 0
+      ? (overallEarnedMarks / overallPossibleMarks) * 100
+      : 0;
+    const overallPerformance = roundPercentage(overallPerformanceExact);
+
+    leaderboardList.push({
       learnerId: lid,
       displayName,
       avatar,
-      quizMarks,
-      assessmentMarks,
-      totalMarks,
+      hasAttemptedQuiz,
       quizzesAttempted,
       totalCourseQuizzes,
+      quizMarks,
+      quizTotalPossibleMarks,
+      quizPercentage,
+      hasAttemptedAssessment,
       assessmentsAttempted,
       totalCourseAssessments,
+      assessmentMarks: hasAttemptedAssessment ? assessmentEarnedMarks : null,
+      assessmentTotalPossibleMarks: hasAttemptedAssessment ? assessmentTotalPossibleMarks : 0,
+      assessmentPercentage,
+      totalMarks: overallEarnedMarks,
+      overallEarnedMarks,
+      overallPossibleMarks,
+      overallPerformance,
+      _overallExact: overallPerformanceExact,
+      _assessmentPctExact: hasAttemptedAssessment ? assessmentPercentageExact : -1,
       lastSubmittedAt,
       isCurrentUser
-    };
-  });
+    });
+  }
 
-  // 4. Deterministic Global Ranking & Tie-breaking:
-  //    Rule 1: Highest Total Marks (DESC)
-  //    Rule 2: Earliest Official Completion Timestamp (ASC)
-  //    Rule 3: Most Total Graded Items Completed (DESC)
-  //    Rule 4: Display Name (ASC) + Learner ID (ASC) for total stability
+  // 4. Fair & Deterministic Global Ranking:
+  //    Rule 1: Highest Normalized Overall Performance % (DESC)
+  //    Rule 2: Most Quizzes Attempted (DESC)
+  //    Rule 3: Highest Assessment Performance % where applicable (DESC)
+  //    Rule 4: Highest Total Earned Marks across attempted components (DESC)
+  //    Rule 5: Earliest Official Completion Timestamp (ASC)
+  //    Rule 6: Display Name (ASC) + Learner ID (ASC)
   leaderboardList.sort((a, b) => {
-    if (b.totalMarks !== a.totalMarks) {
-      return b.totalMarks - a.totalMarks;
+    const perfDiff = b._overallExact - a._overallExact;
+    if (Math.abs(perfDiff) > 1e-9) {
+      return perfDiff;
     }
+
+    if (b.quizzesAttempted !== a.quizzesAttempted) {
+      return b.quizzesAttempted - a.quizzesAttempted;
+    }
+
+    const assessDiff = b._assessmentPctExact - a._assessmentPctExact;
+    if (Math.abs(assessDiff) > 1e-9) {
+      return assessDiff;
+    }
+
+    if (b.overallEarnedMarks !== a.overallEarnedMarks) {
+      return b.overallEarnedMarks - a.overallEarnedMarks;
+    }
+
     if (a.lastSubmittedAt && b.lastSubmittedAt) {
       const timeDiff = new Date(a.lastSubmittedAt).getTime() - new Date(b.lastSubmittedAt).getTime();
       if (timeDiff !== 0) return timeDiff;
@@ -234,39 +356,37 @@ async function calculateCourseLeaderboard({
     } else if (!a.lastSubmittedAt && b.lastSubmittedAt) {
       return 1;
     }
-    const itemsA = a.quizzesAttempted + a.assessmentsAttempted;
-    const itemsB = b.quizzesAttempted + b.assessmentsAttempted;
-    if (itemsB !== itemsA) {
-      return itemsB - itemsA;
-    }
+
     const nameDiff = a.displayName.localeCompare(b.displayName);
     if (nameDiff !== 0) return nameDiff;
     return a.learnerId.localeCompare(b.learnerId);
   });
 
+  // Assign dense/sequential positions & clean internal sort keys
   leaderboardList.forEach((entry, idx) => {
     entry.rank = idx + 1;
+    delete entry._overallExact;
+    delete entry._assessmentPctExact;
   });
 
-  // 5. Server-side pagination
+  // 5. Server-side pagination over ELIGIBLE learners only
   const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 10, 1), 50);
-  const totalLearners = leaderboardList.length;
-  const totalPages = Math.max(1, Math.ceil(totalLearners / safeLimit));
+  const totalEligibleParticipants = leaderboardList.length;
+  const totalEnrolled = enrolledLearnerIdsSet.size;
+  const totalPages = Math.max(1, Math.ceil(totalEligibleParticipants / safeLimit));
   const safePage = Math.min(Math.max(parseInt(page, 10) || 1, 1), totalPages);
   const startIdx = (safePage - 1) * safeLimit;
   const paginatedRows = leaderboardList.slice(startIdx, startIdx + safeLimit);
 
   const currentUserEntry = leaderboardList.find(e => e.isCurrentUser) || null;
   const currentUserPage = currentUserEntry ? Math.ceil(currentUserEntry.rank / safeLimit) : 1;
-  const totalAttemptedParticipants = leaderboardList.filter(
-    e => e.quizzesAttempted > 0 || e.assessmentsAttempted > 0
-  ).length;
 
   return {
     courseTitle: course.title,
-    totalEnrolled: totalLearners,
-    totalLearners,
-    totalAttemptedParticipants,
+    totalEnrolled,
+    totalLearners: totalEligibleParticipants,
+    totalEligibleParticipants,
+    totalAttemptedParticipants: totalEligibleParticipants,
     totalCourseQuizzes,
     totalCourseAssessments,
     methodology: OFFICIAL_METHODOLOGY_TEXT,
@@ -274,98 +394,45 @@ async function calculateCourseLeaderboard({
     pagination: {
       currentPage: safePage,
       limit: safeLimit,
-      totalLearners,
+      totalLearners: totalEligibleParticipants,
       totalPages,
       hasPrevPage: safePage > 1,
       hasNextPage: safePage < totalPages
     },
     leaderboard: paginatedRows,
+    currentLearnerStatus: {
+      isEnrolled: isCurrentUserEnrolled,
+      isEligible: Boolean(currentUserEntry),
+      totalEligibleParticipants
+    },
     currentUserRank: currentUserEntry ? {
       rank: currentUserEntry.rank,
       page: currentUserPage,
-      totalLearners,
+      totalLearners: totalEligibleParticipants,
+      totalEligibleParticipants,
       displayName: currentUserEntry.displayName,
-      quizMarks: currentUserEntry.quizMarks,
-      assessmentMarks: currentUserEntry.assessmentMarks,
-      totalMarks: currentUserEntry.totalMarks,
+      hasAttemptedQuiz: currentUserEntry.hasAttemptedQuiz,
       quizzesAttempted: currentUserEntry.quizzesAttempted,
       totalCourseQuizzes,
+      quizMarks: currentUserEntry.quizMarks,
+      quizTotalPossibleMarks: currentUserEntry.quizTotalPossibleMarks,
+      quizPercentage: currentUserEntry.quizPercentage,
+      hasAttemptedAssessment: currentUserEntry.hasAttemptedAssessment,
       assessmentsAttempted: currentUserEntry.assessmentsAttempted,
-      totalCourseAssessments
+      totalCourseAssessments,
+      assessmentMarks: currentUserEntry.assessmentMarks,
+      assessmentTotalPossibleMarks: currentUserEntry.assessmentTotalPossibleMarks,
+      assessmentPercentage: currentUserEntry.assessmentPercentage,
+      totalMarks: currentUserEntry.totalMarks,
+      overallEarnedMarks: currentUserEntry.overallEarnedMarks,
+      overallPossibleMarks: currentUserEntry.overallPossibleMarks,
+      overallPerformance: currentUserEntry.overallPerformance
     } : null
-  };
-}
-
-/**
- * Paginated practice/retake-only leaderboard for a specific course assessment.
- * Strictly includes RETAKE attempts only and never modifies official leaderboard scores.
- */
-async function getAssessmentRetakeLeaderboard({
-  courseId,
-  assessmentId,
-  currentLearnerId = null,
-  page = 1,
-  limit = 10
-}) {
-  const query = {
-    courseId,
-    assessmentId,
-    attemptType: 'RETAKE',
-    submissionStatus: { $in: ['submitted', 'timed_out'] }
-  };
-
-  const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 10, 1), 50);
-  const totalRetakes = await AssessmentAttempt.countDocuments(query);
-  const totalPages = Math.max(1, Math.ceil(totalRetakes / safeLimit));
-  const safePage = Math.min(Math.max(parseInt(page, 10) || 1, 1), totalPages);
-  const skip = (safePage - 1) * safeLimit;
-
-  const rows = await AssessmentAttempt.find(query)
-    .sort({ obtainedMarks: -1, timeTakenSeconds: 1, submittedAt: 1, _id: 1 })
-    .skip(skip)
-    .limit(safeLimit)
-    .populate('learnerId', 'fullName name avatar profilePicture username')
-    .lean();
-
-  const currentUserIdStr = currentLearnerId ? String(currentLearnerId) : null;
-
-  const retakes = rows.map((row, idx) => {
-    const learner = row.learnerId && typeof row.learnerId === 'object' ? row.learnerId : {};
-    const learnerIdStr = learner._id ? String(learner._id) : String(row.learnerId);
-    const displayName = learner.fullName || learner.name || learner.username || row.learnerName || 'Learner';
-    return {
-      rank: skip + idx + 1,
-      attemptId: row._id,
-      learnerId: learnerIdStr,
-      learnerName: displayName,
-      avatar: learner.avatar || learner.profilePicture || '',
-      attemptNumber: row.attemptNumber || 2,
-      obtainedMarks: row.obtainedMarks || 0,
-      totalMarks: row.totalMarks || 0,
-      percentage: row.percentage || 0,
-      resultStatus: row.resultStatus || 'FAIL',
-      submittedAt: row.submittedAt,
-      timeTakenSeconds: row.timeTakenSeconds || 0,
-      isCurrentUser: Boolean(currentUserIdStr && learnerIdStr === currentUserIdStr)
-    };
-  });
-
-  return {
-    retakes,
-    pagination: {
-      currentPage: safePage,
-      limit: safeLimit,
-      totalRetakes,
-      totalPages,
-      hasPrevPage: safePage > 1,
-      hasNextPage: safePage < totalPages
-    }
   };
 }
 
 module.exports = {
   OFFICIAL_METHODOLOGY_TEXT,
   findCourseQuizzesOnly,
-  calculateCourseLeaderboard,
-  getAssessmentRetakeLeaderboard
+  calculateCourseLeaderboard
 };

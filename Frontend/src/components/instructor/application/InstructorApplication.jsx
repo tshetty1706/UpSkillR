@@ -1705,7 +1705,7 @@ export const InstructorApplication = ({ user, onLogout }) => {
                   </div>
                   {formData.personalInfo.phone &&
                     formData.personalInfo.phone.replace(/\D/g, '').length !== currentSelectedCountry.maxLength && (
-                      <span className="field-hint" style={{ color: '#ef4444', marginTop: '4px' }}>
+                      <span className="field-hint" style={{ color: 'var(--color-error)', marginTop: '4px' }}>
                         {currentSelectedCountry.name} phone numbers must contain {currentSelectedCountry.maxLength} digits.
                       </span>
                     )}
@@ -2960,7 +2960,7 @@ export const InstructorApplication = ({ user, onLogout }) => {
               className="cert-modal-header"
               style={{
                 padding: '0.85rem 1.25rem',
-                borderBottom: '1px solid var(--border-color)',
+                borderBottom: '1px solid var(--border)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
@@ -3058,14 +3058,14 @@ export const InstructorApplication = ({ user, onLogout }) => {
               {pdfLoading && (
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', margin: 'auto' }}>
                   <Loader2 size={32} className="spin-animation" style={{ color: 'var(--brand-primary)' }} />
-                  <span style={{ fontSize: '0.9rem', color: '#cbd5e1' }}>Rendering document preview...</span>
+                  <span style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>Rendering document preview...</span>
                 </div>
               )}
 
               {pdfError && (
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', margin: 'auto', textAlign: 'center', maxWidth: '400px' }}>
-                  <AlertCircle size={32} style={{ color: '#ef4444' }} />
-                  <span style={{ fontSize: '0.9rem', color: '#f87171' }}>{pdfError}</span>
+                  <AlertCircle size={32} style={{ color: 'var(--color-error)' }} />
+                  <span style={{ fontSize: '0.9rem', color: 'var(--color-error)' }}>{pdfError}</span>
                 </div>
               )}
 

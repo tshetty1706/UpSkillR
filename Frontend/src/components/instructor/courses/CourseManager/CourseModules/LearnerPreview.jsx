@@ -371,7 +371,7 @@ export const LearnerPreview = ({
                                                   target="_blank"
                                                   rel="noopener noreferrer"
                                                   className="btn-simulate-action"
-                                                  style={{ textDecoration: 'none', background: '#f1f5f9', color: '#334155' }}
+                                                  style={{ textDecoration: 'none', background: 'var(--surface-muted)', color: 'var(--text-primary)', border: '1px solid var(--border)' }}
                                                 >
                                                   <ExternalLink size={12} />
                                                   <span>View Doc</span>
@@ -489,8 +489,8 @@ export const LearnerPreview = ({
               <span style={{ color: 'var(--text-secondary)' }}>Overall Progress</span>
               <span style={{ fontWeight: 700, color: 'var(--brand-primary)' }}>{progressPercent}%</span>
             </div>
-            <div style={{ width: '100%', height: '6px', background: '#e2e8f0', borderRadius: '3px', overflow: 'hidden' }}>
-              <div style={{ width: `${progressPercent}%`, height: '100%', background: '#10b981', transition: 'width 0.3s ease' }} />
+            <div style={{ width: '100%', height: '6px', background: 'var(--border-subtle)', borderRadius: '3px', overflow: 'hidden' }}>
+              <div style={{ width: `${progressPercent}%`, height: '100%', background: 'var(--brand-primary)', transition: 'width 0.3s ease' }} />
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
               <span>{completedCount} of {allGatingItems.length} items completed</span>

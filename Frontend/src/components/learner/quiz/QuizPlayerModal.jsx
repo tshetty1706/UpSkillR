@@ -4,7 +4,6 @@ import {
   HelpCircle,
   Award,
   CheckCircle2,
-  XCircle,
   RotateCcw,
   Sparkles,
   Check,
@@ -169,9 +168,9 @@ export const QuizPlayerModal = ({
     setSubmitted(true);
     setSubmitting(false);
 
-    if (passed) {
-      toast.success(`🎉 Congratulations! You passed the quiz with ${percent}%!`);
+    toast.success(`Quiz submitted! Your score: ${percent}%.`);
 
+    if (passed) {
       // Record progress and points on server if enrolled
       if (isEnrolled && courseId) {
         try {
@@ -207,8 +206,6 @@ export const QuizPlayerModal = ({
       if (onQuizPassed) {
         onQuizPassed(quizItem, percent, moduleIndex, lessonIndex);
       }
-    } else {
-      toast.error(`You scored ${percent}%. Pass mark is ${passThreshold}%. Try again!`);
     }
   };
 
@@ -240,8 +237,8 @@ export const QuizPlayerModal = ({
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '4px',
-                      background: 'rgba(239, 68, 68, 0.1)',
-                      color: '#ef4444',
+                      background: 'var(--color-error-bg)',
+                      color: 'var(--color-error)',
                       padding: '4px 8px',
                       borderRadius: '6px',
                       fontSize: '0.8rem',
@@ -272,11 +269,11 @@ export const QuizPlayerModal = ({
 
         {/* Modal Body */}
         <div className="quiz-modal-body">
-          {/* Already Passed notification banner */}
+          {/* Already Completed notification banner */}
           {isAlreadyPassed && !submitted && (
-            <div className="quiz-instructions-banner" style={{ background: 'rgba(16, 185, 129, 0.08)', borderColor: 'rgba(16, 185, 129, 0.3)', color: '#10b981' }}>
+            <div className="quiz-instructions-banner" style={{ background: 'var(--brand-soft)', borderColor: 'var(--stats-border)', color: 'var(--brand-accent-text)' }}>
               <CheckCircle2 size={16} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '6px' }} />
-              <strong>Previously Mastered:</strong> You have already passed this quiz. You may review the questions below or retake to practice.
+              <strong>Previously Completed:</strong> You have already submitted this quiz. You may review the questions below or retake to practice.
             </div>
           )}
 
@@ -289,35 +286,29 @@ export const QuizPlayerModal = ({
 
           {/* Results Screen */}
           {submitted && scoreData && (
-            <div className={`quiz-result-summary ${scoreData.passed ? 'passed' : 'failed'}`}>
+            <div className="quiz-result-summary passed">
               <div className="result-icon-circle">
-                {scoreData.passed ? <Award size={36} /> : <XCircle size={36} />}
+                <Award size={36} />
               </div>
-              <h3 className="result-headline">
-                {scoreData.passed ? 'Quiz Passed Successfully! 🎉' : 'Needs Practice'}
-              </h3>
+              <h3 className="result-headline">Quiz Results</h3>
               <p className="result-score-text">
                 Your Score: <strong>{scoreData.percentage}%</strong> ({scoreData.earnedMarks ?? scoreData.correctCount} of {scoreData.totalMarks ?? scoreData.totalCount} marks)
               </p>
               <p className="result-desc">
-                {scoreData.passed
-                  ? isEnrolled
-                    ? 'Your quiz progress has been recorded and points have been credited to your learning stats!'
-                    : 'Great work! You scored high enough to master this quiz.'
-                  : `You scored ${scoreData.percentage}%. Review the explanations below and try again!`}
+                {isEnrolled
+                  ? 'Your quiz progress has been recorded and points have been credited to your learning stats.'
+                  : 'Review your score and the question breakdown below, or retake to practice.'}
               </p>
 
               <div className="result-actions-row">
-                {!scoreData.passed && (
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-retake"
-                    onClick={handleRetake}
-                  >
-                    <RotateCcw size={15} />
-                    <span>Retake Quiz</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="btn btn-outline btn-retake"
+                  onClick={handleRetake}
+                >
+                  <RotateCcw size={15} />
+                  <span>Retake Quiz</span>
+                </button>
                 <button
                   type="button"
                   className="btn btn-primary btn-finish"

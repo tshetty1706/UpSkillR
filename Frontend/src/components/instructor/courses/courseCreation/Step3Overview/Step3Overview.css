@@ -224,15 +224,15 @@
 }
 
 .cert-status-pill.status-enabled {
-  background: #dcfce7;
-  color: #15803d;
-  border: 1px solid #86efac;
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  border: 1px solid var(--stats-border);
 }
 
 .cert-status-pill.status-disabled {
-  background: #f1f5f9;
-  color: #64748b;
-  border: 1px solid #cbd5e1;
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
 }
 
 .cert-enabled-details-box {
@@ -240,8 +240,8 @@
   flex-direction: column;
   gap: 0.85rem;
   padding: 1rem 1.25rem;
-  background: rgba(16, 185, 129, 0.05);
-  border: 1px solid rgba(16, 185, 129, 0.2);
+  background: var(--brand-green-tint);
+  border: 1px solid var(--stats-border);
   border-radius: 8px;
   animation: certFadeIn 0.2s ease-out;
 }
@@ -257,15 +257,15 @@
   align-items: center;
   gap: 0.4rem;
   font-size: 0.85rem;
-  color: var(--text-primary, #0f1a13);
+  color: var(--text-primary);
 }
 
 .profile-chip-icon {
-  color: #10b981;
+  color: var(--brand-primary);
 }
 
 .chip-label {
-  color: var(--text-secondary, #64748b);
+  color: var(--text-secondary);
   font-weight: 500;
 }
 
@@ -275,8 +275,8 @@
 
 .cert-signature-notice {
   font-size: 0.8rem;
-  color: #047857;
-  background: #ecfdf5;
+  color: var(--brand-accent-text);
+  background: var(--brand-soft);
   padding: 0.5rem 0.75rem;
   border-radius: 6px;
   line-height: 1.4;
@@ -294,8 +294,8 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 1rem;
-  background: #10b981;
-  color: #ffffff;
+  background: var(--brand-primary);
+  color: var(--btn-primary-text);
   border: none;
   border-radius: 6px;
   font-size: 0.85rem;
@@ -305,34 +305,34 @@
 }
 
 .btn-cert-preview-trigger:hover {
-  background: #059669;
+  background: var(--brand-primary-hover);
 }
 
 .cert-preview-hint {
   font-size: 0.78rem;
-  color: var(--text-secondary, #64748b);
+  color: var(--text-secondary);
 }
 
 .dark .certificate-settings-section {
-  background: var(--surface-elevated, #162420);
-  border-color: var(--border, #243831);
+  background: var(--surface-elevated);
+  border-color: var(--border);
 }
 
 .dark .cert-status-pill.status-enabled {
-  background: rgba(16, 185, 129, 0.2);
-  color: #34d399;
-  border-color: rgba(52, 211, 153, 0.4);
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  border-color: var(--stats-border);
 }
 
 .dark .cert-status-pill.status-disabled {
-  background: rgba(100, 116, 139, 0.2);
-  color: #94a3b8;
-  border-color: rgba(148, 163, 184, 0.3);
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  border-color: var(--border);
 }
 
 .dark .cert-signature-notice {
-  background: rgba(16, 185, 129, 0.1);
-  color: #6ee7b7;
+  background: var(--brand-soft);
+  color: var(--brand-accent-text);
 }
 
 /* Syllabus Preview Banner */
@@ -410,8 +410,8 @@
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
-  background-color: var(--surface-muted, #f8faf9);
-  border: 1px solid var(--border-color, #c6d3cb);
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border);
   padding: 0.85rem;
   border-radius: var(--radius-md, 10px);
   margin-bottom: 0.75rem;
@@ -680,20 +680,20 @@
 }
 
 .dark .faq-edit-row {
-  background-color: var(--surface-muted, #1a2c26);
-  border-color: var(--border-color, rgba(255, 255, 255, 0.12));
+  background-color: var(--surface-muted);
+  border-color: var(--border);
 }
 
 .dark .delete-faq-btn {
-  background-color: rgba(239, 68, 68, 0.12);
-  border-color: rgba(239, 68, 68, 0.25);
-  color: #f87171;
+  background-color: var(--color-error-bg);
+  border-color: var(--color-error-border);
+  color: var(--color-error);
 }
 
 .dark .delete-faq-btn:hover {
-  background-color: #ef4444;
+  background-color: var(--color-error);
   color: #ffffff;
-  border-color: #ef4444;
+  border-color: var(--color-error);
 }
 
 /* Tablet responsiveness */

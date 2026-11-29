@@ -380,21 +380,8 @@ const executeTransactionalMongoCleanup = async (learnerId) => {
     const qaCourseIds = [...new Set(learnerQuestions.map((q) => String(q.courseId)))];
     const allCacheCourseIds = [...new Set([...reviewAffectedCourseIds, ...qaCourseIds])];
 
-    const unansweredQuestions = [];
-    const answeredQuestions = [];
-    for (const q of learnerQuestions) {
-      const hasReply = Boolean(q.instructorReply && String(q.instructorReply).trim());
-      if (q.status === 'answered' || hasReply) {
-        answeredQuestions.push(q);
-      } else {
-        unansweredQuestions.push(q);
-      }
-    }
-
-    const unansweredIds = unansweredQuestions.map((q) => q._id);
-    const unansweredIdStrs = unansweredIds.map(String);
-    const answeredIds = answeredQuestions.map((q) => q._id);
-    const answeredIdStrs = answeredIds.map(String);
+    const allQuestionIds = learnerQuestions.map((q) => q._id);
+    const allQuestionIdStrs = allQuestionIds.map(String);
     const deletedReviewIdStrs = reviews.map((r) => String(r._id));
 
     // Delete all strictly learner-owned records
@@ -411,19 +398,14 @@ const executeTransactionalMongoCleanup = async (learnerId) => {
     await Notification.deleteMany({ recipientId: learnerId }, sOpt);
     await CourseReview.deleteMany({ learnerId }, sOpt);
 
-    // Delete unanswered Q&A threads so no dangling unanswered learner questions remain
-    if (unansweredIds.length > 0) {
-      await CourseQuestion.deleteMany({ _id: { $in: unansweredIds } }, sOpt);
-    }
-
-    // Shared data protection: preserve answered Q&A threads & instructor replies, anonymizing learner PII & reference
-    if (answeredIds.length > 0) {
+    // Preserve ALL existing Course Q&A questions & replies while anonymizing learner PII -> "Learner"
+    if (allQuestionIds.length > 0) {
       await CourseQuestion.updateMany(
-        { _id: { $in: answeredIds } },
+        { _id: { $in: allQuestionIds } },
         {
           $set: {
             userId: null,
-            userName: 'Deleted Learner',
+            userName: 'Learner',
             userAvatar: ''
           }
         },
@@ -431,7 +413,7 @@ const executeTransactionalMongoCleanup = async (learnerId) => {
       );
     }
 
-    // Remove or anonymize instructor/peer notifications pointing to this learner's deleted reviews/questions
+    // Remove instructor/peer notifications pointing to this learner's deleted reviews
     let notificationsReferencedCleaned = 0;
     const orphanNotifFilters = [];
     if (deletedReviewIdStrs.length > 0) {
@@ -440,25 +422,18 @@ const executeTransactionalMongoCleanup = async (learnerId) => {
         type: { $in: ['NEW_REVIEW', 'COURSE_REVIEW'] }
       });
     }
-    if (unansweredIds.length > 0) {
-      orphanNotifFilters.push({ questionId: { $in: unansweredIds } });
-      orphanNotifFilters.push({
-        referenceId: { $in: unansweredIdStrs },
-        type: { $in: ['COURSE_QUESTION', 'NEW_QUESTION'] }
-      });
-    }
     if (orphanNotifFilters.length > 0) {
       const delRes = await Notification.deleteMany({ $or: orphanNotifFilters }, sOpt);
       notificationsReferencedCleaned += delRes.deletedCount || 0;
     }
 
-    // Anonymize learner name snippets on preserved answered-question notifications
-    if (answeredIds.length > 0) {
+    // Anonymize learner name snippets on preserved Q&A notifications -> "Learner asked: ..."
+    if (allQuestionIds.length > 0) {
       const preservedNotifs = await Notification.find(
         {
           $or: [
-            { questionId: { $in: answeredIds } },
-            { referenceId: { $in: answeredIdStrs }, type: { $in: ['COURSE_QUESTION', 'NEW_QUESTION'] } }
+            { questionId: { $in: allQuestionIds } },
+            { referenceId: { $in: allQuestionIdStrs }, type: { $in: ['COURSE_QUESTION', 'NEW_QUESTION'] } }
           ]
         },
         '_id message',
@@ -466,7 +441,7 @@ const executeTransactionalMongoCleanup = async (learnerId) => {
       );
       for (const notif of preservedNotifs) {
         if (notif.message && /^.+?\sasked:\s*/.test(notif.message)) {
-          const anonymizedMsg = notif.message.replace(/^.+?\sasked:\s*/, 'Deleted Learner asked: ');
+          const anonymizedMsg = notif.message.replace(/^.+?\sasked:\s*/, 'Learner asked: ');
           if (anonymizedMsg !== notif.message) {
             await Notification.updateOne(
               { _id: notif._id },
@@ -526,8 +501,8 @@ const executeTransactionalMongoCleanup = async (learnerId) => {
     return {
       reviewAffectedCourseIds,
       allCacheCourseIds,
-      courseQuestionsDeleted: unansweredIds.length,
-      courseQuestionsAnonymized: answeredIds.length,
+      courseQuestionsDeleted: 0,
+      courseQuestionsAnonymized: allQuestionIds.length,
       notificationsReferencedCleaned
     };
   });

@@ -280,8 +280,8 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background-color: #16A34A;
-  box-shadow: 0 0 6px rgba(22, 163, 74, 0.6);
+  background-color: var(--color-success);
+  box-shadow: 0 0 6px var(--brand-emerald-glow);
 }
 
 /* Icon box */
@@ -297,8 +297,8 @@
 }
 
 .notif-icon-box.module-box {
-  background: rgba(37, 99, 235, 0.12);
-  color: #2563EB;
+  background: var(--color-info-bg);
+  color: var(--color-info);
 }
 
 .notif-icon-box.lesson-box {
@@ -307,18 +307,18 @@
 }
 
 .notif-icon-box.badge-box {
-  background: rgba(245, 158, 11, 0.15);
-  color: #d97706;
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
 }
 
 .notif-icon-box.qa-box {
-  background: rgba(16, 185, 129, 0.15);
-  color: #10B981;
+  background: var(--brand-soft);
+  color: var(--brand-primary);
 }
 
 .notif-icon-box.question-box {
-  background: rgba(139, 92, 246, 0.15);
-  color: #8B5CF6;
+  background: var(--color-info-bg);
+  color: var(--color-info);
 }
 
 /* Content column */
@@ -345,28 +345,28 @@
 }
 
 .notif-type-tag.tag-module {
-  background: rgba(37, 99, 235, 0.1);
-  color: #2563EB;
+  background: var(--color-info-bg);
+  color: var(--color-info);
 }
 
 .notif-type-tag.tag-lesson {
-  background: rgba(22, 163, 74, 0.12);
-  color: #16A34A;
+  background: var(--color-success-bg);
+  color: var(--color-success);
 }
 
 .notif-type-tag.tag-badge {
-  background: rgba(245, 158, 11, 0.15);
-  color: #d97706;
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
 }
 
 .notif-type-tag.tag-qa {
-  background: rgba(16, 185, 129, 0.15);
-  color: #10B981;
+  background: var(--brand-soft);
+  color: var(--brand-primary);
 }
 
 .notif-type-tag.tag-question {
-  background: rgba(139, 92, 246, 0.15);
-  color: #8B5CF6;
+  background: var(--color-info-bg);
+  color: var(--color-info);
 }
 
 .notif-time-ago {

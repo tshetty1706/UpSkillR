@@ -3,8 +3,6 @@ import {
   Trophy,
   RotateCcw,
   BookOpen,
-  CheckCircle2,
-  XCircle,
   HelpCircle,
   Clock,
   Award,
@@ -34,8 +32,6 @@ export const QuizResultsLeaderboardView = ({
     if (m > 0) return `${m}m`;
     return `${s}s`;
   };
-
-  const isPassed = firstAttempt?.gradeResult === 'passed';
 
   return (
     <div className="quiz-results-layout">
@@ -89,11 +85,6 @@ export const QuizResultsLeaderboardView = ({
           <div className="official-badge-tag">
             <Award size={15} />
             Official Score • Attempt 1
-          </div>
-
-          <div className={`grade-pill ${isPassed ? 'passed' : 'failed'}`}>
-            {isPassed ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
-            {isPassed ? 'Passed' : 'Needs Practice'}
           </div>
         </div>
 
@@ -241,11 +232,11 @@ export const QuizResultsLeaderboardView = ({
                         <strong>{entry.score}</strong> / {entry.maxScore}
                       </td>
 
-                      <td style={{ color: 'var(--brand-primary, #10b981)', fontWeight: 600 }}>
+                      <td style={{ color: 'var(--brand-primary)', fontWeight: 600 }}>
                         {entry.correctCount ?? '-'}
                       </td>
 
-                      <td style={{ color: '#ef4444' }}>
+                      <td style={{ color: 'var(--color-error)' }}>
                         {entry.incorrectCount ?? '-'}
                       </td>
 

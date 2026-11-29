@@ -89,6 +89,7 @@ router.get('/public/:id/overview', courseController.getPublicCourseOverview);
 router.post('/enrol', protect, requireLearner, courseController.enrolInCourse);
 router.post('/:courseId/enroll', protect, requireLearner, courseController.enrolInCourse);
 router.get('/learner/my-enrolments', protect, requireLearner, courseController.getLearnerEnrolments);
+router.get('/:courseId/learning', protect, requireLearner, courseController.getEnrolledCourseLearning);
 router.get('/:courseId/progress', protect, requireLearner, courseController.getCourseProgress);
 router.post('/:courseId/progress', protect, requireLearner, courseController.updateLessonProgress);
 router.post('/progress', protect, requireLearner, courseController.updateLessonProgress);
@@ -137,7 +138,6 @@ router.post('/:courseId/assessments/:assessmentId/start', protect, requireLearne
 router.get('/:courseId/assessments/:assessmentId/attempt/:attemptId', protect, requireLearner, learnerAssessmentController.getAssessmentAttempt);
 router.patch('/:courseId/assessments/:assessmentId/attempt/:attemptId/answers', protect, requireLearner, learnerAssessmentController.saveAssessmentDraftAnswers);
 router.post('/:courseId/assessments/:assessmentId/attempt/:attemptId/submit', protect, requireLearner, learnerAssessmentController.submitAssessmentAttempt);
-router.get('/:courseId/assessments/:assessmentId/retake-leaderboard', protect, requireLearner, learnerAssessmentController.getRetakeLeaderboard);
 
 
 // ─── 3. Instructor Course Management (Collection Level) ───

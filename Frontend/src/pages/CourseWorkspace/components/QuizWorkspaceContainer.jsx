@@ -148,7 +148,7 @@ export const QuizWorkspaceContainer = ({
     return (
       <div className="quiz-workspace-container">
         <div style={{ padding: '24px', background: 'var(--surface)', border: '1px solid var(--border-subtle)', borderRadius: '12px', textAlign: 'center' }}>
-          <p style={{ color: '#ef4444', fontWeight: 600, marginBottom: '12px' }}>{error}</p>
+          <p style={{ color: 'var(--color-error)', fontWeight: 600, marginBottom: '12px' }}>{error}</p>
           <button type="button" className="btn-gfg-secondary" onClick={fetchQuizInfo}>
             Retry
           </button>

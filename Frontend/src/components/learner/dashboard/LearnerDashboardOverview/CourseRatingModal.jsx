@@ -228,9 +228,9 @@ export const CourseRatingModal = ({
                 gap: '8px',
                 padding: '10px 12px',
                 borderRadius: '8px',
-                background: 'rgba(245, 158, 11, 0.12)',
-                border: '1px solid rgba(245, 158, 11, 0.35)',
-                color: '#f59e0b',
+                background: 'var(--color-warning-bg)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--color-warning)',
                 fontSize: '0.84rem',
                 fontWeight: 600
               }}

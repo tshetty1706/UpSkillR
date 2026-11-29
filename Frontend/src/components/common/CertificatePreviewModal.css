@@ -14,15 +14,15 @@
 }
 
 .cert-preview-container {
-  background: var(--surface, #1e293b);
-  border: 1px solid var(--border-color, #334155);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 16px;
   width: 100%;
   max-width: 900px;
   max-height: 94vh;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-lg);
   overflow: hidden;
   animation: certFadeIn 0.2s ease-out;
 }
@@ -43,8 +43,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 1.25rem 1.5rem;
-  border-bottom: 1px solid var(--border-color, #334155);
-  background: var(--surface-subtle, #0f172a);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-muted);
 }
 
 .cert-preview-header-title {
@@ -54,7 +54,7 @@
 }
 
 .cert-header-icon {
-  color: #10b981;
+  color: var(--brand-primary);
   flex-shrink: 0;
 }
 
@@ -62,19 +62,19 @@
   margin: 0;
   font-size: 1.15rem;
   font-weight: 700;
-  color: var(--text-primary, #f8fafc);
+  color: var(--text-primary);
 }
 
 .cert-preview-header-title p {
   margin: 0.2rem 0 0;
   font-size: 0.82rem;
-  color: var(--text-secondary, #94a3b8);
+  color: var(--text-secondary);
 }
 
 .btn-cert-preview-close {
   background: transparent;
   border: none;
-  color: var(--text-secondary, #94a3b8);
+  color: var(--text-secondary);
   cursor: pointer;
   padding: 0.4rem;
   border-radius: 8px;
@@ -85,8 +85,8 @@
 }
 
 .btn-cert-preview-close:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--text-primary, #f8fafc);
+  background: var(--brand-green-tint);
+  color: var(--text-primary);
 }
 
 .cert-preview-notice {
@@ -94,9 +94,9 @@
   align-items: center;
   gap: 0.6rem;
   padding: 0.75rem 1.5rem;
-  background: rgba(16, 185, 129, 0.08);
-  border-bottom: 1px solid rgba(16, 185, 129, 0.2);
-  color: #10b981;
+  background: var(--brand-soft);
+  border-bottom: 1px solid var(--stats-border);
+  color: var(--brand-accent-text);
   font-size: 0.82rem;
   font-weight: 500;
 }
@@ -106,7 +106,7 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  background: #090d16;
+  background: var(--background);
   overflow: auto;
 }
 
@@ -285,8 +285,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 1rem 1.5rem;
-  border-top: 1px solid var(--border-color, #334155);
-  background: var(--surface-subtle, #0f172a);
+  border-top: 1px solid var(--border);
+  background: var(--surface-muted);
   gap: 1rem;
   flex-wrap: wrap;
 }
@@ -302,17 +302,17 @@
   align-items: center;
   gap: 0.35rem;
   font-size: 0.78rem;
-  color: var(--text-secondary, #94a3b8);
+  color: var(--text-secondary);
 }
 
 .info-tag svg {
-  color: #10b981;
+  color: var(--brand-primary);
 }
 
 .btn-cert-preview-done {
   padding: 0.55rem 1.25rem;
-  background: #10b981;
-  color: #ffffff;
+  background: var(--brand-primary);
+  color: var(--btn-primary-text);
   border: none;
   border-radius: 8px;
   font-size: 0.88rem;
@@ -322,7 +322,7 @@
 }
 
 .btn-cert-preview-done:hover {
-  background: #059669;
+  background: var(--brand-primary-hover);
 }
 
 @media (max-width: 640px) {

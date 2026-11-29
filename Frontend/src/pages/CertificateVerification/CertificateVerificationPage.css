@@ -1,14 +1,14 @@
 .verify-page-wrapper {
   min-height: calc(100vh - 70px);
-  background: var(--background, #0b1311);
-  color: var(--text-primary, #f0fdf4);
+  background: var(--background);
+  color: var(--text-primary);
   padding-bottom: 4rem;
 }
 
 /* Hero Header */
 .verify-hero-header {
-  background: linear-gradient(180deg, rgba(16, 185, 129, 0.12) 0%, rgba(11, 19, 17, 0) 100%);
-  border-bottom: 1px solid var(--border, #1e2e28);
+  background: linear-gradient(180deg, var(--brand-soft) 0%, transparent 100%);
+  border-bottom: 1px solid var(--border);
   padding: 3rem 1.5rem 2.5rem;
   text-align: center;
 }
@@ -25,14 +25,14 @@
   width: 60px;
   height: 60px;
   border-radius: 50%;
-  background: rgba(16, 185, 129, 0.15);
-  border: 1px solid rgba(16, 185, 129, 0.4);
+  background: var(--brand-soft);
+  border: 1px solid var(--stats-border);
   display: flex;
   align-items: center;
   justify-content: center;
   margin-bottom: 1.25rem;
-  color: #10b981;
-  box-shadow: 0 0 24px rgba(16, 185, 129, 0.2);
+  color: var(--brand-primary);
+  box-shadow: 0 0 24px var(--brand-emerald-glow);
 }
 
 .verify-hero-title {
@@ -40,13 +40,13 @@
   font-size: clamp(1.75rem, 4vw, 2.5rem);
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: var(--text-primary, #f0fdf4);
+  color: var(--text-primary);
 }
 
 .verify-hero-subtitle {
   margin: 0 0 1.75rem;
   font-size: clamp(0.95rem, 2vw, 1.1rem);
-  color: var(--text-secondary, #94a3b8);
+  color: var(--text-secondary);
   line-height: 1.5;
 }
 
@@ -69,7 +69,7 @@
   left: 1rem;
   top: 50%;
   transform: translateY(-50%);
-  color: #94a3b8;
+  color: var(--text-muted);
   pointer-events: none;
 }
 
@@ -77,12 +77,12 @@
   width: 100%;
   min-height: 48px;
   padding: 0.75rem 1rem 0.75rem 2.75rem;
-  background: var(--surface, #162420);
-  border: 1px solid var(--border, #243831);
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
   border-radius: 10px;
-  color: var(--text-primary, #f0fdf4);
+  color: var(--input-text);
   font-size: 0.95rem;
-  font-family: monospace, system-ui;
+  font-family: var(--font-family-mono);
   letter-spacing: 0.5px;
   transition: all 0.2s ease;
   box-sizing: border-box;
@@ -90,15 +90,15 @@
 
 .verify-search-input:focus {
   outline: none;
-  border-color: #10b981;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .btn-verify-search {
   min-height: 48px;
   padding: 0 1.5rem;
-  background: #10b981;
-  color: #ffffff;
+  background: var(--brand-primary);
+  color: var(--btn-primary-text);
   border: none;
   border-radius: 10px;
   font-size: 0.95rem;
@@ -109,7 +109,7 @@
 }
 
 .btn-verify-search:hover {
-  background: #059669;
+  background: var(--brand-primary-hover);
 }
 
 /* Main Container */
@@ -121,11 +121,11 @@
 
 /* Card Styling */
 .verify-card {
-  background: var(--surface, #14211d);
-  border: 1px solid var(--border, #243831);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 16px;
   padding: 2rem;
-  box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-lg);
 }
 
 /* Loading Card */
@@ -141,8 +141,8 @@
 .verify-spinner {
   width: 48px;
   height: 48px;
-  border: 3px solid rgba(16, 185, 129, 0.2);
-  border-top-color: #10b981;
+  border: 3px solid var(--brand-soft);
+  border-top-color: var(--brand-primary);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
   margin-bottom: 1.5rem;
@@ -156,13 +156,13 @@
   margin: 0 0 0.5rem;
   font-size: 1.25rem;
   font-weight: 700;
-  color: var(--text-primary, #f0fdf4);
+  color: var(--text-primary);
 }
 
 .loading-subtext {
   margin: 0;
   font-size: 0.9rem;
-  color: var(--text-secondary, #94a3b8);
+  color: var(--text-secondary);
 }
 
 /* Not Found & Revoked Card */
@@ -185,13 +185,13 @@
 }
 
 .error-circle {
-  background: rgba(239, 68, 68, 0.15);
-  color: #ef4444;
+  background: var(--color-error-bg);
+  color: var(--color-error);
 }
 
 .warn-circle {
-  background: rgba(245, 158, 11, 0.15);
-  color: #f59e0b;
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
 }
 
 .status-lead {
@@ -200,24 +200,24 @@
   font-weight: 800;
 }
 
-.error-lead { color: #f87171; }
-.warn-lead { color: #fbbf24; }
+.error-lead { color: var(--color-error); }
+.warn-lead { color: var(--color-warning); }
 
 .status-desc {
   margin: 0 0 1.5rem;
   font-size: 1rem;
-  color: var(--text-secondary, #94a3b8);
+  color: var(--text-secondary);
   max-width: 520px;
 }
 
 .id-highlight {
-  font-family: monospace;
-  color: #10b981;
+  font-family: var(--font-family-mono);
+  color: var(--brand-primary);
 }
 
 .not-found-guidance {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--border, #243831);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 1.25rem 1.5rem;
   text-align: left;
@@ -229,20 +229,20 @@
 .not-found-guidance h4 {
   margin: 0 0 0.5rem;
   font-size: 0.92rem;
-  color: var(--text-primary, #f0fdf4);
+  color: var(--text-primary);
 }
 
 .not-found-guidance ul {
   margin: 0;
   padding-left: 1.25rem;
   font-size: 0.85rem;
-  color: var(--text-secondary, #94a3b8);
+  color: var(--text-secondary);
   line-height: 1.6;
 }
 
 .not-found-guidance code {
-  color: #10b981;
-  background: rgba(16, 185, 129, 0.1);
+  color: var(--brand-accent-text);
+  background: var(--brand-soft);
   padding: 0.1rem 0.35rem;
   border-radius: 4px;
 }
@@ -257,8 +257,8 @@
 .btn-primary-action {
   min-height: 44px;
   padding: 0.65rem 1.5rem;
-  background: #10b981;
-  color: #ffffff;
+  background: var(--brand-primary);
+  color: var(--btn-primary-text);
   border: none;
   border-radius: 8px;
   font-weight: 600;
@@ -267,15 +267,15 @@
 }
 
 .btn-primary-action:hover {
-  background: #059669;
+  background: var(--brand-primary-hover);
 }
 
 .btn-secondary-action {
   min-height: 44px;
   padding: 0.65rem 1.5rem;
   background: transparent;
-  color: var(--text-primary, #f0fdf4);
-  border: 1px solid var(--border, #243831);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
   border-radius: 8px;
   font-weight: 600;
   cursor: pointer;
@@ -283,7 +283,7 @@
 }
 
 .btn-secondary-action:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--surface-muted);
 }
 
 /* Valid Card Styling */
@@ -296,8 +296,8 @@
   align-items: center;
   gap: 1rem;
   padding: 1rem 1.5rem;
-  background: rgba(16, 185, 129, 0.1);
-  border: 1px solid rgba(16, 185, 129, 0.3);
+  background: var(--brand-soft);
+  border: 1px solid var(--stats-border);
   border-radius: 12px;
   margin-bottom: 2rem;
 }
@@ -306,8 +306,8 @@
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: #10b981;
-  color: #ffffff;
+  background: var(--brand-primary);
+  color: var(--btn-primary-text);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -322,13 +322,13 @@
 .badge-tag {
   font-size: 0.85rem;
   font-weight: 800;
-  color: #10b981;
+  color: var(--brand-accent-text);
   letter-spacing: 0.05em;
 }
 
 .badge-sub {
   font-size: 0.95rem;
-  color: var(--text-primary, #f0fdf4);
+  color: var(--text-primary);
   font-weight: 600;
 }
 
@@ -341,8 +341,8 @@
 }
 
 .cert-field-card {
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid var(--border, #243831);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 1.25rem;
   display: flex;
@@ -353,8 +353,8 @@
   width: 40px;
   height: 40px;
   border-radius: 8px;
-  background: rgba(16, 185, 129, 0.12);
-  color: #10b981;
+  background: var(--brand-soft);
+  color: var(--brand-primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -373,7 +373,7 @@
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  color: var(--text-secondary, #94a3b8);
+  color: var(--text-secondary);
   font-weight: 600;
 }
 
@@ -381,7 +381,7 @@
   margin: 0;
   font-size: 1.25rem;
   font-weight: 700;
-  color: #34d399;
+  color: var(--brand-accent-text);
   word-break: break-word;
 }
 
@@ -389,19 +389,19 @@
   margin: 0;
   font-size: 1.1rem;
   font-weight: 700;
-  color: var(--text-primary, #f0fdf4);
+  color: var(--text-primary);
   word-break: break-word;
 }
 
 .field-val-bold {
   font-size: 1rem;
   font-weight: 600;
-  color: var(--text-primary, #f0fdf4);
+  color: var(--text-primary);
 }
 
 .field-val-sub {
   font-size: 0.82rem;
-  color: var(--text-secondary, #94a3b8);
+  color: var(--text-secondary);
 }
 
 .id-copy-row {
@@ -412,11 +412,11 @@
 }
 
 .cert-id-code {
-  font-family: monospace;
+  font-family: var(--font-family-mono);
   font-size: 0.95rem;
   font-weight: 700;
-  color: #10b981;
-  background: rgba(16, 185, 129, 0.1);
+  color: var(--brand-accent-text);
+  background: var(--brand-soft);
   padding: 0.25rem 0.5rem;
   border-radius: 4px;
 }
@@ -427,21 +427,21 @@
   gap: 0.35rem;
   padding: 0.3rem 0.6rem;
   background: transparent;
-  border: 1px solid var(--border, #243831);
+  border: 1px solid var(--border);
   border-radius: 6px;
-  color: var(--text-secondary, #94a3b8);
+  color: var(--text-secondary);
   font-size: 0.78rem;
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
 .btn-copy-id:hover {
-  color: #10b981;
-  border-color: #10b981;
+  color: var(--brand-primary);
+  border-color: var(--brand-primary);
 }
 
 .copied-icon {
-  color: #10b981;
+  color: var(--brand-primary);
 }
 
 .status-pill-row {
@@ -455,18 +455,18 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #10b981;
-  box-shadow: 0 0 8px #10b981;
+  background: var(--color-success);
+  box-shadow: 0 0 8px var(--brand-emerald-glow);
 }
 
 .status-live-text {
   font-size: 0.95rem;
-  color: #10b981;
+  color: var(--color-success);
 }
 
 /* Certificate Visual Section */
 .certificate-visual-section {
-  border-top: 1px solid var(--border, #243831);
+  border-top: 1px solid var(--border);
   padding-top: 2rem;
   margin-bottom: 2rem;
 }
@@ -484,7 +484,7 @@
   margin: 0;
   font-size: 1.1rem;
   font-weight: 700;
-  color: var(--text-primary, #f0fdf4);
+  color: var(--text-primary);
 }
 
 .visual-action-btns {
@@ -498,8 +498,8 @@
   gap: 0.45rem;
   min-height: 40px;
   padding: 0 1rem;
-  background: #10b981;
-  color: #ffffff;
+  background: var(--brand-primary);
+  color: var(--btn-primary-text);
   border: none;
   border-radius: 8px;
   font-size: 0.85rem;
@@ -509,7 +509,7 @@
 }
 
 .btn-visual-download:hover {
-  background: #059669;
+  background: var(--brand-primary-hover);
 }
 
 .btn-visual-print {
@@ -519,8 +519,8 @@
   min-height: 40px;
   padding: 0 1rem;
   background: transparent;
-  color: var(--text-primary, #f0fdf4);
-  border: 1px solid var(--border, #243831);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 0.85rem;
   font-weight: 600;
@@ -529,14 +529,14 @@
 }
 
 .btn-visual-print:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--surface-muted);
 }
 
 .cert-image-frame {
   width: 100%;
   border-radius: 12px;
   overflow: hidden;
-  box-shadow: 0 15px 30px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--shadow-lg);
   background: #ffffff;
 }
 
@@ -551,7 +551,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-top: 1px solid var(--border, #243831);
+  border-top: 1px solid var(--border);
   padding-top: 1.5rem;
   gap: 1.5rem;
   flex-wrap: wrap;
@@ -559,7 +559,7 @@
 
 .footer-registry-text {
   font-size: 0.82rem;
-  color: var(--text-secondary, #94a3b8);
+  color: var(--text-secondary);
   max-width: 500px;
   line-height: 1.5;
 }
@@ -570,9 +570,9 @@
   gap: 0.5rem;
   min-height: 44px;
   padding: 0 1.25rem;
-  background: rgba(16, 185, 129, 0.1);
-  color: #10b981;
-  border: 1px solid rgba(16, 185, 129, 0.3);
+  background: var(--brand-soft);
+  color: var(--brand-accent-text);
+  border: 1px solid var(--stats-border);
   border-radius: 8px;
   font-size: 0.9rem;
   font-weight: 600;
@@ -581,57 +581,11 @@
 }
 
 .btn-explore-upskillr:hover {
-  background: #10b981;
-  color: #ffffff;
+  background: var(--brand-primary);
+  color: var(--btn-primary-text);
 }
 
-/* Light Theme Overrides */
-:root:not(.dark) .verify-page-wrapper {
-  background: #f8fafc;
-  color: #0f172a;
-}
-
-:root:not(.dark) .verify-hero-header {
-  background: linear-gradient(180deg, #ecfdf5 0%, #f8fafc 100%);
-  border-bottom-color: #e2e8f0;
-}
-
-:root:not(.dark) .verify-hero-title {
-  color: #0f172a;
-}
-
-:root:not(.dark) .verify-search-input {
-  background: #ffffff;
-  border-color: #cbd5e1;
-  color: #0f172a;
-}
-
-:root:not(.dark) .verify-card {
-  background: #ffffff;
-  border-color: #e2e8f0;
-  box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.08);
-}
-
-:root:not(.dark) .cert-field-card {
-  background: #f8fafc;
-  border-color: #e2e8f0;
-}
-
-:root:not(.dark) .recipient-name-heading {
-  color: #047857;
-}
-
-:root:not(.dark) .course-title-heading {
-  color: #0f172a;
-}
-
-:root:not(.dark) .field-val-bold {
-  color: #0f172a;
-}
-
-:root:not(.dark) .badge-sub {
-  color: #0f172a;
-}
+/* Light Theme inherits variables from index.css */
 
 /* Responsive Media Queries per AGENTS.md */
 @media (max-width: 1023px) {

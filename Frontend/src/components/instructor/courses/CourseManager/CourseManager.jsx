@@ -1186,14 +1186,14 @@ export const CourseManager = ({
                       {overview?.certificate === true && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginTop: '0.85rem', flexWrap: 'wrap' }}>
                           <span style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                            Certificates Issued: <strong style={{ color: '#10b981' }}>{certStats.totalIssued}</strong>
+                            Certificates Issued: <strong style={{ color: 'var(--brand-primary)' }}>{certStats.totalIssued}</strong>
                           </span>
                           {certStats.totalIssued > 0 && (
                             <button
                               type="button"
                               className="btn-cert-recipients-trigger"
                               onClick={() => setShowRecipientsModal(true)}
-                              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.35rem 0.75rem', background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.3)', borderRadius: '6px', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.35rem 0.75rem', background: 'var(--brand-soft)', color: 'var(--brand-accent-text)', border: '1px solid var(--stats-border)', borderRadius: '6px', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}
                             >
                               <Users size={14} />
                               <span>View Recipients ({certStats.totalIssued})</span>
@@ -1203,7 +1203,7 @@ export const CourseManager = ({
                             type="button"
                             className="btn-cert-preview-trigger"
                             onClick={() => setShowCertPreview(true)}
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.35rem 0.75rem', background: '#10b981', color: '#ffffff', border: 'none', borderRadius: '6px', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.35rem 0.75rem', background: 'var(--brand-primary)', color: 'var(--btn-primary-text)', border: 'none', borderRadius: '6px', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}
                           >
                             <Eye size={14} />
                             <span>Preview Certificate</span>
@@ -1370,21 +1370,21 @@ export const CourseManager = ({
                   </div>
 
                   {overviewForm.certificate === true && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', padding: '0.85rem 1rem', background: 'rgba(16, 185, 129, 0.06)', border: '1px solid rgba(16, 185, 129, 0.2)', borderRadius: '8px' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', padding: '0.85rem 1rem', background: 'var(--color-success-bg)', border: '1px solid var(--border-subtle)', borderRadius: '8px' }}>
                       <div style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap', fontSize: '0.85rem' }}>
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                          <UserCheck size={15} style={{ color: '#10b981' }} />
+                          <UserCheck size={15} style={{ color: 'var(--brand-primary)' }} />
                           <span style={{ color: 'var(--text-secondary)' }}>Instructor:</span>
                           <strong>{instructorInfo.fullName}</strong>
                         </div>
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                          <ShieldCheck size={15} style={{ color: '#10b981' }} />
+                          <ShieldCheck size={15} style={{ color: 'var(--brand-primary)' }} />
                           <span style={{ color: 'var(--text-secondary)' }}>Designation:</span>
                           <strong>{instructorInfo.designation}</strong>
                         </div>
                       </div>
 
-                      <div style={{ fontSize: '0.8rem', color: '#047857', background: '#ecfdf5', padding: '0.45rem 0.65rem', borderRadius: '6px' }}>
+                      <div style={{ fontSize: '0.8rem', color: 'var(--brand-primary)', background: 'var(--brand-soft)', padding: '0.45rem 0.65rem', borderRadius: '6px' }}>
                         ✦ Handwritten cursive signature is automatically generated from your profile name. No signature image upload is required.
                       </div>
 
@@ -1393,7 +1393,7 @@ export const CourseManager = ({
                           type="button"
                           className="btn-cert-preview-trigger"
                           onClick={() => setShowCertPreview(true)}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.4rem 0.85rem', background: '#10b981', color: '#ffffff', border: 'none', borderRadius: '6px', fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.4rem 0.85rem', background: 'var(--brand-primary)', color: 'var(--btn-primary-text)', border: 'none', borderRadius: '6px', fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}
                         >
                           <Eye size={15} />
                           <span>Preview Learner Certificate</span>
@@ -1784,7 +1784,7 @@ export const CourseManager = ({
                       <div>
                         <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{rec.studentName}</div>
                         <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                          ID: <span style={{ fontFamily: 'monospace', color: '#10b981' }}>{rec.certificateId}</span> • Issued: {new Date(rec.issuedAt).toLocaleDateString()}
+                          ID: <span style={{ fontFamily: 'monospace', color: 'var(--brand-primary)' }}>{rec.certificateId}</span> • Issued: {new Date(rec.issuedAt).toLocaleDateString()}
                         </div>
                       </div>
                       <div style={{ display: 'flex', gap: '0.5rem' }}>
@@ -1797,8 +1797,8 @@ export const CourseManager = ({
                             alignItems: 'center',
                             gap: '0.35rem',
                             padding: '0.4rem 0.75rem',
-                            background: 'rgba(16, 185, 129, 0.1)',
-                            color: '#10b981',
+                            background: 'var(--brand-soft)',
+                            color: 'var(--brand-primary)',
                             borderRadius: '6px',
                             fontSize: '0.8rem',
                             fontWeight: 600,
@@ -1818,8 +1818,8 @@ export const CourseManager = ({
                               alignItems: 'center',
                               gap: '0.35rem',
                               padding: '0.4rem 0.75rem',
-                              background: '#10b981',
-                              color: '#ffffff',
+                              background: 'var(--brand-primary)',
+                              color: 'var(--btn-primary-text)',
                               borderRadius: '6px',
                               fontSize: '0.8rem',
                               fontWeight: 600,

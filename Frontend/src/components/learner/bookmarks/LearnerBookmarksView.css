@@ -416,27 +416,27 @@
 }
 
 .video-chip {
-  background-color: rgba(59, 130, 246, 0.15);
-  color: #3b82f6;
-  border: 1px solid rgba(59, 130, 246, 0.25);
+  background-color: var(--color-info-bg);
+  color: var(--color-info);
+  border: 1px solid var(--border);
 }
 
 .personal-note-chip {
-  background-color: rgba(16, 185, 129, 0.15);
-  color: #10b981;
-  border: 1px solid rgba(16, 185, 129, 0.3);
+  background-color: var(--brand-soft);
+  color: var(--brand-accent-text);
+  border: 1px solid var(--stats-border);
 }
 
 .article-chip {
-  background-color: rgba(139, 92, 246, 0.15);
-  color: #8b5cf6;
-  border: 1px solid rgba(139, 92, 246, 0.25);
+  background-color: var(--brand-light);
+  color: var(--brand-primary);
+  border: 1px solid var(--stats-border);
 }
 
 .quiz-chip {
-  background-color: rgba(245, 158, 11, 0.15);
-  color: #f59e0b;
-  border: 1px solid rgba(245, 158, 11, 0.3);
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning);
+  border: 1px solid var(--border);
 }
 
 .card-folder-badge {
@@ -455,7 +455,7 @@
   position: relative;
   width: 100%;
   height: 165px;
-  background-color: #03140e;
+  background-color: #090F13;
   overflow: hidden;
   cursor: pointer;
 }
@@ -895,7 +895,7 @@
   background-color: var(--surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg, 12px);
-  box-shadow: var(--shadow-xl, 0 16px 40px rgba(0, 0, 0, 0.25));
+  box-shadow: var(--shadow-lg);
   width: 100%;
   max-height: 90vh;
   overflow-y: auto;
@@ -1027,8 +1027,18 @@
 .library-form-select:focus,
 .library-form-textarea:focus {
   outline: none;
-  border-color: var(--brand-primary, #10b981);
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12);
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.library-form-input.has-error {
+  border-color: var(--color-error);
+}
+
+.library-form-error {
+  font-size: 0.78rem;
+  color: var(--color-error);
+  font-weight: 500;
 }
 
 .color-swatches-row {
@@ -1138,8 +1148,8 @@
 }
 
 .unorganized-icon {
-  background-color: rgba(100, 116, 139, 0.15);
-  color: #64748b;
+  background-color: var(--surface-muted);
+  color: var(--text-muted);
 }
 
 .folder-select-details {
@@ -1161,11 +1171,11 @@
 
 /* Delete Modal & Safe Notice */
 .delete-header {
-  border-bottom-color: rgba(239, 68, 68, 0.2);
+  border-bottom-color: var(--color-error-border);
 }
 
 .text-danger {
-  color: #ef4444 !important;
+  color: var(--color-error) !important;
 }
 
 .delete-confirm-text {
@@ -1181,22 +1191,22 @@
   gap: 10px;
   padding: 12px 14px;
   border-radius: var(--radius-md, 8px);
-  background-color: rgba(16, 185, 129, 0.1);
-  border: 1px solid rgba(16, 185, 129, 0.25);
+  background-color: var(--brand-soft);
+  border: 1px solid var(--stats-border);
   font-size: 0.84rem;
   line-height: 1.45;
   color: var(--text-primary);
 }
 
 .safe-notice-icon {
-  color: var(--brand-primary, #10b981);
+  color: var(--brand-primary);
   flex-shrink: 0;
   margin-top: 2px;
 }
 
 .btn-modal-delete-confirm {
   padding: 10px 20px;
-  background-color: #ef4444;
+  background-color: var(--color-error);
   border: none;
   border-radius: var(--radius-md, 8px);
   font-family: var(--font-family);
@@ -1208,7 +1218,8 @@
 }
 
 .btn-modal-delete-confirm:hover {
-  background-color: #dc2626;
+  background-color: var(--color-error);
+  opacity: 0.9;
 }
 
 /* ─── 8. Loading State ─── */

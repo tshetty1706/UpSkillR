@@ -137,9 +137,9 @@
   font-weight: 700;
   padding: 3px 8px;
   border-radius: var(--radius-pill, 9999px);
-  background-color: rgba(245, 158, 11, 0.15);
-  color: #f59e0b;
-  border: 1px solid rgba(245, 158, 11, 0.3);
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning);
+  border: 1px solid var(--border);
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
@@ -153,20 +153,26 @@
 
 /* ─── 3. Current User Standing Banner ─── */
 .current-user-standing-banner {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 18px 24px;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 16px;
+  width: fit-content;
+  min-width: 260px;
+  max-width: 100%;
+  padding: 14px 20px;
   background: linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(5, 150, 105, 0.05) 100%);
   border: 1px solid rgba(16, 185, 129, 0.35);
   border-radius: var(--radius-lg, 12px);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  box-sizing: border-box;
 }
 
 .user-standing-left {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 14px;
 }
 
@@ -238,6 +244,46 @@
   color: var(--text-muted);
 }
 
+/* Ineligible User Standing Callout */
+.current-user-ineligible-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  background-color: var(--surface-muted);
+  border: 1px dashed rgba(16, 185, 129, 0.45);
+  border-radius: var(--radius-lg, 12px);
+}
+
+.ineligible-banner-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md, 10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background-color: var(--brand-soft, rgba(16, 185, 129, 0.12));
+  color: var(--brand-primary, #10b981);
+}
+
+.ineligible-banner-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ineligible-banner-copy strong {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ineligible-banner-copy span {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
 /* ─── 4. Table Section ─── */
 .course-leaderboard-table-section {
   background-color: var(--surface);
@@ -274,6 +320,31 @@
 
 .course-leaderboard-table thead th.text-right {
   text-align: right;
+}
+
+.course-leaderboard-table thead th.text-center,
+.course-leaderboard-table tbody td.text-center {
+  text-align: center;
+}
+
+.course-leaderboard-table .col-rank {
+  width: 92px;
+}
+
+.course-leaderboard-table .col-student {
+  min-width: 210px;
+}
+
+.course-leaderboard-table .col-quizzes-attempted {
+  width: 175px;
+}
+
+.course-leaderboard-table .col-quiz-marks {
+  width: 185px;
+}
+
+.course-leaderboard-table .col-assessment-marks {
+  width: 195px;
 }
 
 .th-sub-label {
@@ -419,6 +490,48 @@
   color: var(--brand-primary, #10b981);
 }
 
+.participation-fraction-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill, 9999px);
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.status-not-attempted {
+  display: inline-block;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.overall-performance-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.overall-points-sublabel {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.btn-jump-my-rank:focus-visible,
+.btn-lb-page:focus-visible,
+.btn-retry-leaderboard:focus-visible {
+  outline: 2px solid var(--brand-primary, #10b981);
+  outline-offset: 2px;
+}
+
 /* ─── 5. Empty State ─── */
 .course-leaderboard-empty-state {
   display: flex;
@@ -495,7 +608,7 @@
 }
 
 .course-leaderboard-error-card .error-icon {
-  color: #ef4444;
+  color: var(--color-error);
 }
 
 .course-leaderboard-error-card h3 {
@@ -515,8 +628,8 @@
   align-items: center;
   gap: 8px;
   padding: 10px 18px;
-  background-color: var(--brand-primary, #10b981);
-  color: #ffffff;
+  background-color: var(--brand-primary);
+  color: var(--btn-primary-text);
   border: none;
   border-radius: var(--radius-md, 8px);
   font-weight: 600;
@@ -550,20 +663,7 @@
   }
 
   .current-user-standing-banner {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 16px;
-    padding: 16px 20px;
-  }
-
-  .user-standing-metrics-grid {
-    width: 100%;
-    justify-content: space-between;
-    gap: 16px;
-  }
-
-  .standing-metric-cell {
-    align-items: flex-start;
+    padding: 14px 18px;
   }
 }
 
@@ -587,10 +687,9 @@
     padding: 14px 16px;
   }
 
-  .user-standing-metrics-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 14px;
+  .current-user-standing-banner {
+    width: 100%;
+    padding: 14px 16px;
   }
 
   .course-leaderboard-table thead th,
@@ -690,5 +789,62 @@
 
   .lb-pagination-controls {
     justify-content: space-between;
+  }
+
+  /* Responsive mobile stacked card-rows for readability without clipped columns */
+  .leaderboard-table-responsive-wrapper {
+    overflow-x: visible;
+  }
+
+  .course-leaderboard-table thead {
+    display: none;
+  }
+
+  .course-leaderboard-table,
+  .course-leaderboard-table tbody,
+  .course-leaderboard-table tr,
+  .course-leaderboard-table td {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .course-leaderboard-table tbody tr {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .course-leaderboard-table tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 0;
+    border: none;
+    text-align: right;
+  }
+
+  .course-leaderboard-table tbody td::before {
+    content: attr(data-label);
+    font-family: inherit;
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--text-muted);
+    text-align: left;
+  }
+
+  .course-leaderboard-table tbody td.col-student {
+    justify-content: flex-start;
+  }
+
+  .course-leaderboard-table tbody td.col-student::before {
+    display: none;
+  }
+
+  .course-leaderboard-table tbody td.text-center,
+  .course-leaderboard-table tbody td.text-right {
+    text-align: right;
   }
 }

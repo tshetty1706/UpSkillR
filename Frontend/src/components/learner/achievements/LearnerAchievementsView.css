@@ -73,28 +73,28 @@
 }
 
 .streak-icon {
-  background-color: rgba(245, 158, 11, 0.15);
-  color: #f59e0b;
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning);
 }
 
 .best-streak-icon {
-  background-color: rgba(16, 185, 129, 0.15);
-  color: #10b981;
+  background-color: var(--color-success-bg);
+  color: var(--brand-primary);
 }
 
 .points-icon {
-  background-color: rgba(59, 130, 246, 0.15);
-  color: #3b82f6;
+  background-color: var(--color-info-bg);
+  color: var(--color-info);
 }
 
 .completed-icon {
-  background-color: rgba(168, 85, 247, 0.15);
-  color: #a855f7;
+  background-color: var(--brand-light);
+  color: var(--brand-accent-text);
 }
 
 .badges-stat-icon {
-  background-color: rgba(245, 158, 11, 0.15);
-  color: #f59e0b;
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning);
 }
 
 .achieve-stat-meta {
@@ -131,37 +131,37 @@
 }
 
 .streak-badge {
-  background: rgba(245, 158, 11, 0.15);
-  color: #f59e0b;
-  border: 1px solid rgba(245, 158, 11, 0.3);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  border: 1px solid var(--border);
 }
 
 .best-badge {
-  background: rgba(16, 185, 129, 0.15);
-  color: #10b981;
-  border: 1px solid rgba(16, 185, 129, 0.3);
+  background: var(--color-success-bg);
+  color: var(--brand-primary);
+  border: 1px solid var(--stats-border);
 }
 
 .points-badge {
-  background: rgba(59, 130, 246, 0.15);
-  color: #60a5fa;
-  border: 1px solid rgba(59, 130, 246, 0.3);
+  background: var(--color-info-bg);
+  color: var(--color-info);
+  border: 1px solid var(--border);
 }
 
 .completed-badge {
-  background: rgba(168, 85, 247, 0.15);
-  color: #c084fc;
-  border: 1px solid rgba(168, 85, 247, 0.3);
+  background: var(--brand-light);
+  color: var(--brand-accent-text);
+  border: 1px solid var(--stats-border);
 }
 
 .badges-badge {
-  background: rgba(245, 158, 11, 0.15);
-  color: #f59e0b;
-  border: 1px solid rgba(245, 158, 11, 0.3);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  border: 1px solid var(--border);
 }
 
 .accent-green {
-  color: #10b981;
+  color: var(--brand-primary);
 }
 
 /* ─── 3 & 4. Unified Earned Badges & Badges in Progress Sections ─── */
@@ -916,8 +916,8 @@
 .btn-explore-collection {
   min-height: 44px;
   padding: 0.65rem 1.6rem;
-  background: #10b981;
-  color: #ffffff;
+  background: var(--brand-primary);
+  color: var(--btn-primary-text);
   border: none;
   border-radius: 10px;
   font-size: 0.92rem;
@@ -927,11 +927,11 @@
   align-items: center;
   gap: 8px;
   transition: all 0.2s ease;
-  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3);
+  box-shadow: 0 4px 14px var(--brand-emerald-glow);
 }
 
 .btn-explore-collection:hover {
-  background: #059669;
+  background: var(--brand-primary-hover);
   transform: translateY(-1px);
 }
 
@@ -939,8 +939,8 @@
   min-height: 40px;
   padding: 0.5rem 1.25rem;
   background: transparent;
-  color: #10b981;
-  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: var(--brand-primary);
+  border: 1px solid var(--stats-border);
   border-radius: 8px;
   font-size: 0.85rem;
   font-weight: 600;
@@ -1110,8 +1110,8 @@
 }
 
 .btn-copy-tag:hover {
-  color: #10b981;
-  border-color: #10b981;
+  color: var(--brand-primary);
+  border-color: var(--brand-primary);
 }
 
 /* Card Actions */
@@ -1121,15 +1121,15 @@
   gap: 8px;
   margin-top: auto;
   padding-top: 12px;
-  border-top: 1px solid var(--border-subtle, #1e2e28);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .btn-action-view {
   flex: 1 1 auto;
   min-height: 38px;
   padding: 0 0.85rem;
-  background: #10b981;
-  color: #ffffff;
+  background: var(--brand-primary);
+  color: var(--btn-primary-text);
   border: none;
   border-radius: 8px;
   font-size: 0.82rem;
@@ -1143,15 +1143,15 @@
 }
 
 .btn-action-view:hover {
-  background: #059669;
+  background: var(--brand-primary-hover);
 }
 
 .btn-action-download {
   min-height: 38px;
   padding: 0 0.85rem;
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--text-primary, #f0fdf4);
-  border: 1px solid var(--border, #243831);
+  background: var(--surface-muted);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 0.82rem;
   font-weight: 600;
@@ -1164,16 +1164,16 @@
 }
 
 .btn-action-download:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: #64748b;
+  background: var(--surface-elevated);
+  border-color: var(--border-strong);
 }
 
 .btn-action-verify {
   min-height: 38px;
   padding: 0 0.85rem;
-  background: rgba(16, 185, 129, 0.08);
-  color: #10b981;
-  border: 1px solid rgba(16, 185, 129, 0.25);
+  background: var(--brand-soft);
+  color: var(--brand-accent-text);
+  border: 1px solid var(--stats-border);
   border-radius: 8px;
   font-size: 0.82rem;
   font-weight: 600;
@@ -1186,8 +1186,8 @@
 }
 
 .btn-action-verify:hover {
-  background: rgba(16, 185, 129, 0.18);
-  border-color: #10b981;
+  background: var(--brand-light);
+  border-color: var(--brand-primary);
 }
 
 /* Load More */
@@ -1201,8 +1201,8 @@
   min-height: 44px;
   padding: 0.6rem 1.6rem;
   background: transparent;
-  color: #10b981;
-  border: 1px solid rgba(16, 185, 129, 0.4);
+  color: var(--brand-primary);
+  border: 1px solid var(--stats-border);
   border-radius: 10px;
   font-size: 0.88rem;
   font-weight: 700;
@@ -1214,13 +1214,13 @@
 }
 
 .btn-load-more-certs:hover {
-  background: rgba(16, 185, 129, 0.1);
-  border-color: #10b981;
+  background: var(--brand-soft);
+  border-color: var(--brand-primary);
 }
 
 .load-count-chip {
   font-size: 0.75rem;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 /* ─── 4. Learning Milestones Section ─── */
@@ -1311,17 +1311,17 @@
 }
 
 .milestone-locked .milestone-icon-wrap {
-  background: rgba(100, 116, 139, 0.12);
-  color: #64748b;
-  border: 1px solid rgba(100, 116, 139, 0.25);
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
 }
 
 .milestone-check-badge {
   position: absolute;
   bottom: -4px;
   right: -4px;
-  background: #10b981;
-  color: #ffffff;
+  background: var(--brand-primary);
+  color: var(--btn-primary-text);
   border-radius: 50%;
   width: 18px;
   height: 18px;
@@ -1334,7 +1334,7 @@
   position: absolute;
   bottom: -4px;
   right: -4px;
-  background: #475569;
+  background: var(--text-muted);
   color: #ffffff;
   border-radius: 50%;
   width: 18px;
@@ -1379,19 +1379,19 @@
 }
 
 .chip-earned {
-  background: rgba(16, 185, 129, 0.2);
-  color: #10b981;
+  background: var(--color-success-bg);
+  color: var(--color-success);
 }
 
 .chip-locked {
-  background: rgba(100, 116, 139, 0.2);
-  color: #94a3b8;
+  background: var(--surface-muted);
+  color: var(--text-muted);
 }
 
 .milestone-description {
   margin: 0;
   font-size: 0.8rem;
-  color: var(--text-secondary, #94a3b8);
+  color: var(--text-secondary);
   line-height: 1.4;
 }
 
@@ -1401,7 +1401,7 @@
   gap: 5px;
   font-size: 0.75rem;
   font-weight: 600;
-  color: #10b981;
+  color: var(--brand-primary);
   margin-top: 4px;
 }
 
@@ -1415,21 +1415,21 @@
 .milestone-progress-bar {
   flex: 1;
   height: 6px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--border-subtle);
   border-radius: 9999px;
   overflow: hidden;
 }
 
 .milestone-progress-fill {
   height: 100%;
-  background: #10b981;
+  background: var(--brand-primary);
   border-radius: 9999px;
   transition: width 0.3s ease;
 }
 
 .milestone-progress-label {
   font-size: 0.72rem;
-  color: #94a3b8;
+  color: var(--text-muted);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -1786,7 +1786,7 @@
 }
 
 .btn-viewer-download:hover {
-  background: #059669;
+  background: var(--brand-primary-hover);
 }
 
 /* ─── Light Mode Overrides ─── */
@@ -1794,28 +1794,28 @@
 :root:not(.dark) .achievements-certificates-section,
 :root:not(.dark) .achievements-milestones-section,
 :root:not(.dark) .achievements-rewards-section {
-  background-color: #ffffff;
-  border-color: #e2e8f0;
-  box-shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.06);
+  background-color: var(--surface);
+  border-color: var(--border);
+  box-shadow: var(--shadow-sm);
 }
 
 :root:not(.dark) .certificate-card,
 :root:not(.dark) .milestone-card,
 :root:not(.dark) .reward-rule-card,
 :root:not(.dark) .ledger-item-row {
-  background-color: #f8fafc;
-  border-color: #e2e8f0;
+  background-color: var(--surface-muted);
+  border-color: var(--border);
 }
 
 :root:not(.dark) .achievements-badges-panel {
-  background-color: #ffffff;
-  border-color: #e2e8f0;
-  box-shadow: 0 4px 20px -4px rgba(0, 0, 0, 0.06);
+  background-color: var(--surface);
+  border-color: var(--border);
+  box-shadow: var(--shadow-sm);
 }
 
 :root:not(.dark) .badges-panel-header,
 :root:not(.dark) .achieve-progress-meter-box {
-  border-color: #e2e8f0;
+  border-color: var(--border);
 }
 
 :root:not(.dark) .badges-panel-title,
@@ -1823,7 +1823,7 @@
 :root:not(.dark) .achieve-progress-title,
 :root:not(.dark) .achieve-progress-metric-value,
 :root:not(.dark) .completed-celebration-text h3 {
-  color: #0f172a;
+  color: var(--text-primary);
 }
 
 :root:not(.dark) .badges-panel-subtitle,
@@ -1833,72 +1833,72 @@
 :root:not(.dark) .achieve-badge-category-tag,
 :root:not(.dark) .empty-state-message,
 :root:not(.dark) .completed-celebration-text p {
-  color: #475569;
+  color: var(--text-secondary);
 }
 
 :root:not(.dark) .badges-panel-loading,
 :root:not(.dark) .badges-earned-empty-state,
 :root:not(.dark) .achieve-earned-badge-card,
 :root:not(.dark) .achieve-progress-badge-card {
-  background-color: #f8fafc;
-  border-color: #e2e8f0;
+  background-color: var(--surface-muted);
+  border-color: var(--border);
 }
 
 :root:not(.dark) .achieve-earned-badge-card.category-course_completion.tier-normal {
-  background-color: #ffffff;
-  border-color: rgba(6, 182, 212, 0.48);
+  background-color: var(--surface);
+  border-color: var(--color-info);
 }
 
 :root:not(.dark) .achieve-earned-badge-card.category-quiz_excellence.tier-normal {
-  background-color: #ffffff;
-  border-color: rgba(168, 85, 247, 0.48);
+  background-color: var(--surface);
+  border-color: var(--brand-primary);
 }
 
 :root:not(.dark) .achieve-earned-badge-card.category-streak.tier-normal {
-  background-color: #ffffff;
-  border-color: rgba(16, 185, 129, 0.48);
+  background-color: var(--surface);
+  border-color: var(--brand-primary);
 }
 
 :root:not(.dark) .achieve-earned-badge-card.tier-bronze {
-  background-color: #ffffff;
+  background-color: var(--surface);
   border-color: rgba(205, 127, 50, 0.48);
 }
 
 :root:not(.dark) .achieve-earned-badge-card.tier-silver {
-  background-color: #ffffff;
+  background-color: var(--surface);
   border-color: rgba(100, 116, 139, 0.45);
 }
 
 :root:not(.dark) .achieve-earned-badge-card.tier-gold {
-  background-color: #ffffff;
+  background-color: var(--surface);
   border-color: rgba(202, 138, 4, 0.5);
 }
 
 :root:not(.dark) .achieve-earned-artwork-wrap,
 :root:not(.dark) .achieve-progress-artwork-wrap {
-  background-color: #eef2f7;
-  border-color: #cbd5e1;
+  background-color: var(--surface-muted);
+  border-color: var(--border);
 }
 
 :root:not(.dark) .achieve-earned-check-icon,
 :root:not(.dark) .achieve-progress-lock-dot {
-  border-color: #ffffff;
+  border-color: var(--surface);
 }
 
 :root:not(.dark) .category-course_completion .achieve-badge-tier-tag.tier-tag-normal {
-  color: #0284c7;
-  background: rgba(6, 182, 212, 0.12);
+  color: var(--color-info);
+  background: var(--color-info-bg);
 }
 
 :root:not(.dark) .category-quiz_excellence .achieve-badge-tier-tag.tier-tag-normal {
-  color: #7e22ce;
-  background: rgba(168, 85, 247, 0.12);
+  color: var(--brand-accent-text);
+  background: var(--brand-soft);
 }
 
 :root:not(.dark) .category-streak .achieve-badge-tier-tag.tier-tag-normal,
 :root:not(.dark) .achieve-earned-date-row,
 :root:not(.dark) .badges-earned-count-pill {
-  color: #047857;
+  color: var(--brand-accent-text);
 }
 
 :root:not(.dark) .achieve-badge-tier-tag.tier-tag-bronze,
@@ -1907,7 +1907,7 @@
 }
 
 :root:not(.dark) .achieve-badge-tier-tag.tier-tag-silver {
-  color: #475569;
+  color: var(--text-secondary);
 }
 
 :root:not(.dark) .achieve-badge-tier-tag.tier-tag-gold {
@@ -1916,32 +1916,32 @@
 
 :root:not(.dark) .cert-search-input,
 :root:not(.dark) .cert-sort-select {
-  background-color: #ffffff;
-  border-color: #cbd5e1;
-  color: #0f172a;
+  background-color: var(--input-bg);
+  border-color: var(--input-border);
+  color: var(--input-text);
 }
 
 :root:not(.dark) .cert-viewer-modal-content {
-  background-color: #ffffff;
-  border-color: #e2e8f0;
+  background-color: var(--surface);
+  border-color: var(--border);
 }
 
 :root:not(.dark) .cert-viewer-header,
 :root:not(.dark) .cert-viewer-footer {
-  background-color: #f8fafc;
-  border-color: #e2e8f0;
+  background-color: var(--surface-muted);
+  border-color: var(--border);
 }
 
 :root:not(.dark) .btn-viewer-copy,
 :root:not(.dark) .btn-viewer-print,
 :root:not(.dark) .btn-action-download {
-  color: #0f172a;
-  border-color: #cbd5e1;
+  color: var(--text-primary);
+  border-color: var(--border);
 }
 
 :root:not(.dark) .btn-viewer-copy:hover,
 :root:not(.dark) .btn-viewer-print:hover {
-  background: #f1f5f9;
+  background: var(--surface-elevated);
 }
 
 /* ─── Responsive Adjustments per AGENTS.md ─── */

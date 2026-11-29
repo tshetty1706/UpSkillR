@@ -3,20 +3,20 @@
 }
 
 .cta-banner {
-  background: linear-gradient(135deg, #116830 0%, #0A4F25 100%);
+  background: linear-gradient(135deg, var(--brand-primary) 0%, var(--brand-dark) 100%);
   border-radius: var(--radius-lg);
   padding: 48px 56px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 32px;
-  box-shadow: 0 12px 32px rgba(17, 104, 48, 0.2);
+  box-shadow: var(--shadow-lg);
 }
 
 .dark .cta-banner {
-  background: linear-gradient(135deg, #10261B 0%, #0B5827 100%);
-  border: 1px solid #1C5A32;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  background: var(--course-hero-bg);
+  border: 1px solid var(--stats-border);
+  box-shadow: var(--shadow-lg);
 }
 
 .cta-content {
@@ -28,41 +28,41 @@
 .cta-title {
   font-size: 32px;
   font-weight: 800;
-  color: #FFFFFF;
+  color: var(--course-hero-text);
   letter-spacing: -0.6px;
   line-height: 1.15;
 }
 
 .cta-subtext {
   font-size: 16px;
-  color: rgba(255, 255, 255, 0.88);
+  color: var(--course-hero-text-muted);
   font-weight: 400;
 }
 
 .cta-btn {
-  background-color: #FFFFFF;
-  color: #116830;
+  background-color: var(--surface);
+  color: var(--brand-primary);
   font-weight: 700;
   font-size: 15px;
   padding: 14px 28px;
   border-radius: var(--radius-pill);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--shadow-md);
   transition: all 0.25s ease;
 }
 
 .dark .cta-btn {
-  background-color: #39D95F;
-  color: #090F13;
+  background-color: var(--brand-primary);
+  color: var(--btn-primary-text);
 }
 
 .cta-btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
-  background-color: #F8FAF9;
+  box-shadow: var(--shadow-lg);
+  background-color: var(--brand-soft);
 }
 
 .dark .cta-btn:hover {
-  background-color: #50E76F;
+  background-color: var(--brand-primary-hover);
 }
 
 @media (max-width: 868px) {

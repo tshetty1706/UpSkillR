@@ -97,22 +97,16 @@ export const QuizLesson = ({
               </button>
             </div>
           ) : (
-            <div className={`quiz-score-banner ${quizScoreData?.passed ? 'passed' : 'failed'}`}>
+            <div className="quiz-score-banner passed">
               <div className="score-summary-text">
-                <strong>
-                  {quizScoreData?.passed
-                    ? '🎉 Congratulations! You Passed!'
-                    : '⚠️ Minimum Passing Score Not Met'}
-                </strong>
+                <strong>Quiz Completed</strong>
                 <span>
-                  Score: {quizScoreData?.percentage}% ({quizScoreData?.correctCount}/{quizScoreData?.totalCount} questions correct) • Minimum required: {passThreshold}%
+                  Score: {quizScoreData?.percentage}% ({quizScoreData?.correctCount}/{quizScoreData?.totalCount} questions correct)
                 </span>
               </div>
-              {!quizScoreData?.passed && (
-                <button type="button" className="btn-retry-quiz" onClick={onRetry}>
-                  Retry Quiz
-                </button>
-              )}
+              <button type="button" className="btn-retry-quiz" onClick={onRetry}>
+                Retry Quiz
+              </button>
             </div>
           )}
         </div>

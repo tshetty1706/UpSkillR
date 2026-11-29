@@ -525,18 +525,17 @@ async function run() {
       '12. Retake scores 10/10 while Official Assessment score stays permanently 8/10'
     );
 
-    // ─── CHECK 7: Retake Leaderboard shows Practice Retakes ONLY ───
-    const retakeLb = await callCtrl(learnerAssessmentController.getRetakeLeaderboard, {
+    // ─── CHECK 7: Your Attempt History preserves both Official Attempt #1 and Practice Retake Attempt #2 ───
+    const detailsWithRetake = await callCtrl(learnerAssessmentController.getSingleAssessmentDetails, {
       params: { courseId: String(courseId), assessmentId: String(ass1Id) },
-      query: { page: '1', limit: '10' },
       user: mainUser
     });
     assert(
-      retakeLb.status === 200 &&
-      retakeLb.body.retakes.length === 1 &&
-      retakeLb.body.retakes[0].attemptNumber === 2 &&
-      retakeLb.body.retakes[0].obtainedMarks === 10,
-      '13. Inline Retake Leaderboard shows only practice retakes sorted by marks DESC'
+      detailsWithRetake.status === 200 &&
+      detailsWithRetake.body.attempts.length === 2 &&
+      detailsWithRetake.body.attempts.some(a => a.attemptNumber === 1 && a.attemptType === 'OFFICIAL' && a.obtainedMarks === 8) &&
+      detailsWithRetake.body.attempts.some(a => a.attemptNumber === 2 && a.attemptType === 'RETAKE' && a.obtainedMarks === 10),
+      '13. Attempt history lists both Official Attempt #1 (8/10) and Practice Retake #2 (10/10) cleanly'
     );
 
     // ─── CHECK 8: Server-Controlled Expiration & Rejection of Late Submissions ───
@@ -701,11 +700,12 @@ async function run() {
     assert(
       lbPage1.status === 200 &&
       lbPage1.body.leaderboard.length === 10 &&
-      lbPage1.body.pagination.totalLearners === 15 &&
+      lbPage1.body.totalEnrolled === 15 &&
+      lbPage1.body.pagination.totalLearners === 14 &&
       lbPage1.body.pagination.totalPages === 2 &&
       lbPage1.body.assessmentStatus === 'active' &&
       !String(lbPage1.body.methodology).includes('Coming Soon'),
-      '14 & 15. Course Leaderboard uses Quiz+Assessment official marks, excludes Coming Soon, and paginates Page 1 (10/15)'
+      '14 & 15. Course Leaderboard uses Quiz+Assessment official normalized performance, excludes unattempted enrolled learners & Coming Soon, and paginates Page 1 (10/14)'
     );
 
     assert(
@@ -717,7 +717,7 @@ async function run() {
       userRankObj.totalMarks === 12 &&
       foundOnPage2 &&
       foundOnPage2.rank === 14,
-      '10, 15, 16. Global rank (#14 of 15 on Page 2) & official scores (4 quiz + 8 official assessment = 12) remain accurate across pages'
+      '10, 15, 16. Global rank (#14 of 14 on Page 2) & official scores (4 quiz + 8 official assessment = 12) remain accurate across pages'
     );
 
     console.log(`\n================================================================`);

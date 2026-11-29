@@ -967,7 +967,7 @@ export const LearnerProfileView = ({ user, onNavigateSettings }) => {
                   {cert.certificateId && (
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8rem', margin: '0.25rem 0' }}>
                       <span style={{ color: 'var(--text-secondary)' }}>ID:</span>
-                      <code style={{ fontFamily: 'monospace', color: '#10b981', background: 'rgba(16, 185, 129, 0.1)', padding: '0.1rem 0.4rem', borderRadius: '4px', fontWeight: 600 }}>
+                      <code style={{ fontFamily: 'var(--font-family-mono)', color: 'var(--brand-accent-text)', background: 'var(--brand-soft)', padding: '0.1rem 0.4rem', borderRadius: '4px', fontWeight: 600 }}>
                         {cert.certificateId}
                       </code>
                     </div>
@@ -1003,7 +1003,7 @@ export const LearnerProfileView = ({ user, onNavigateSettings }) => {
                         target="_blank"
                         rel="noreferrer"
                         className="btn-verify-chip"
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', padding: '0.4rem 0.75rem', background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.25)', borderRadius: '6px', fontSize: '0.8rem', fontWeight: 600, textDecoration: 'none' }}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', padding: '0.4rem 0.75rem', background: 'var(--brand-soft)', color: 'var(--brand-accent-text)', border: '1px solid var(--stats-border)', borderRadius: '6px', fontSize: '0.8rem', fontWeight: 600, textDecoration: 'none' }}
                       >
                         <span>Verify</span>
                         <ExternalLink size={13} />
@@ -1047,7 +1047,7 @@ export const LearnerProfileView = ({ user, onNavigateSettings }) => {
 
             {/* If Cloudinary Certificate Image is available, display authentic high-res certificate! */}
             {selectedCertificateModal.certificateImageUrl ? (
-              <div className="certificate-modal-image-wrapper" style={{ padding: '1rem', background: '#090d16', borderRadius: '8px', margin: '0.5rem 0' }}>
+              <div className="certificate-modal-image-wrapper" style={{ padding: '1rem', background: 'var(--background)', borderRadius: '8px', margin: '0.5rem 0' }}>
                 <img
                   src={selectedCertificateModal.certificateImageUrl}
                   alt={`Certificate for ${selectedCertificateModal.courseTitle}`}
@@ -1106,7 +1106,7 @@ export const LearnerProfileView = ({ user, onNavigateSettings }) => {
                   href={`/verify-certificate/${selectedCertificateModal.certificateId}`}
                   target="_blank"
                   rel="noreferrer"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 1rem', background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.3)', borderRadius: '8px', fontSize: '0.85rem', fontWeight: 600, textDecoration: 'none' }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 1rem', background: 'var(--brand-soft)', color: 'var(--brand-accent-text)', border: '1px solid var(--stats-border)', borderRadius: '8px', fontSize: '0.85rem', fontWeight: 600, textDecoration: 'none' }}
                 >
                   <ExternalLink size={15} />
                   <span>Verify Online</span>

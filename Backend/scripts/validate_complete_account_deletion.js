@@ -561,7 +561,7 @@ async function runSuite() {
       instructorReply: 'Here is the preserved instructor explanation!',
       replyTimestamp: new Date()
     });
-    createdIds.extraQuestions.push(answeredQ._id);
+    createdIds.extraQuestions.push(unansweredQ._id, answeredQ._id);
 
     // Instructor & peer notifications referencing both questions
     const instUnansweredNotif = await Notification.create({
@@ -685,22 +685,26 @@ async function runSuite() {
     assert.strictEqual(updatedCourseA.rating, 5, 'Course A rating must recalculate to 5.0 after richLearner 1-star review removal');
     assert.strictEqual(updatedCourseA.reviewCount, 1, 'Course A reviewCount must be 1');
 
-    const checkUnanswered = await CourseQuestion.findById(unansweredQ._id);
-    assert.strictEqual(checkUnanswered, null, 'Unanswered Q&A thread must be deleted');
-    const checkInstUnansNotif = await Notification.findById(instUnansweredNotif._id);
-    assert.strictEqual(checkInstUnansNotif, null, 'Notification for deleted unanswered Q&A must be deleted');
+    const checkUnanswered = await CourseQuestion.findById(unansweredQ._id).lean();
+    assert(checkUnanswered, 'Unanswered Q&A thread must remain visible after learner account deletion');
+    assert.strictEqual(checkUnanswered.userId, null, 'Preserved Q&A userId must be null/anonymized');
+    assert.strictEqual(checkUnanswered.userName, 'Learner', 'Preserved Q&A userName must display as Learner');
+    assert.strictEqual(checkUnanswered.userAvatar, '', 'Preserved Q&A userAvatar must be cleared');
+
+    const checkInstUnansNotif = await Notification.findById(instUnansweredNotif._id).lean();
+    assert(checkInstUnansNotif && checkInstUnansNotif.message.startsWith('Learner asked:'), 'Preserved Q&A notification must anonymize learner name as Learner');
     const checkPeerRevNotif = await Notification.findById(peerReviewNotif._id);
     assert.strictEqual(checkPeerRevNotif, null, 'Notification for deleted course review must be deleted');
 
     const checkAnswered = await CourseQuestion.findById(answeredQ._id).lean();
     assert(checkAnswered, 'Answered Q&A thread with instructor reply must be preserved');
     assert.strictEqual(checkAnswered.userId, null, 'Answered Q&A userId must be null/anonymized');
-    assert.strictEqual(checkAnswered.userName, 'Deleted Learner', 'Answered Q&A userName must be anonymized');
+    assert.strictEqual(checkAnswered.userName, 'Learner', 'Answered Q&A userName must display as Learner');
     assert.strictEqual(checkAnswered.userAvatar, '', 'Answered Q&A userAvatar must be cleared');
     assert.strictEqual(checkAnswered.instructorReply, 'Here is the preserved instructor explanation!', 'Instructor reply must remain intact');
 
     const checkInstAnsNotif = await Notification.findById(instAnsweredNotif._id).lean();
-    assert(checkInstAnsNotif && checkInstAnsNotif.message.startsWith('Deleted Learner asked:'), 'Answered Q&A notification must anonymize learner name');
+    assert(checkInstAnsNotif && checkInstAnsNotif.message.startsWith('Learner asked:'), 'Answered Q&A notification must anonymize learner name as Learner');
 
     // Ensure instructor and peer learner records untouched
     assert(await Instructor.findById(instructor._id), 'Instructor must remain untouched');

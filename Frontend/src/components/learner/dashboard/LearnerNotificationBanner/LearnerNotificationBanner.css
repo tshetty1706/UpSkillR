@@ -37,8 +37,8 @@
 }
 
 .banner-bell-badge.badge-award-bell {
-  background: rgba(245, 158, 11, 0.15);
-  color: #d97706;
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
 }
 
 .banner-badge-icon {
@@ -76,8 +76,8 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #EF4444;
-  box-shadow: 0 0 6px rgba(239, 68, 68, 0.8);
+  background: var(--color-error);
+  box-shadow: 0 0 6px var(--color-error-border);
 }
 
 /* Body */
@@ -107,9 +107,9 @@
 }
 
 .banner-tag.tag-badge {
-  background: rgba(245, 158, 11, 0.15);
-  color: #d97706;
-  border-color: rgba(245, 158, 11, 0.3);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  border-color: var(--border-subtle);
 }
 
 .banner-course-name {
@@ -187,10 +187,10 @@
 }
 
 .banner-action-btn.mark-read-btn {
-  background: var(--brand-primary, #116830);
-  color: #FFFFFF;
-  border: 1px solid var(--brand-primary, #116830);
-  box-shadow: 0 2px 6px rgba(17, 104, 48, 0.2);
+  background: var(--brand-primary);
+  color: var(--btn-primary-text);
+  border: 1px solid var(--brand-primary);
+  box-shadow: var(--shadow-sm);
 }
 
 .banner-action-btn.mark-read-btn:hover {
@@ -309,18 +309,18 @@
 }
 
 .expanded-item-icon.module {
-  background: rgba(37, 99, 235, 0.1);
-  color: #2563EB;
+  background: var(--color-info-bg);
+  color: var(--color-info);
 }
 
 .expanded-item-icon.lesson {
-  background: var(--brand-light, #E4EFE7);
-  color: var(--brand-primary, #116830);
+  background: var(--brand-light);
+  color: var(--brand-primary);
 }
 
 .expanded-item-icon.badge {
-  background: rgba(245, 158, 11, 0.15);
-  color: #d97706;
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
 }
 
 .expanded-item-info {

@@ -233,7 +233,7 @@ export const LearnerDashboardOverview = ({
   };
 
   const handleNavigateToCourse = (courseId) => {
-    const path = `/courses/${courseId}`;
+    const path = `/learner/courses/${courseId}`;
     window.history.pushState({}, '', path);
     window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path } }));
   };
@@ -485,12 +485,12 @@ export const LearnerDashboardOverview = ({
                         />
                         <div className="card-status-pill-container" style={{ position: 'absolute', top: '10px', right: '10px' }}>
                           {isCompleted ? (
-                            <span className="badge-pill badge-success" style={{ backgroundColor: 'rgba(16, 185, 129, 0.9)', color: '#fff', padding: '4px 8px', borderRadius: '4px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <span className="badge-pill badge-success" style={{ backgroundColor: 'var(--brand-primary)', color: 'var(--btn-primary-text)', padding: '4px 8px', borderRadius: '4px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                               <CheckCircle2 size={13} />
                               <span>✓ Course Completed</span>
                             </span>
                           ) : (
-                            <span className="badge-pill badge-warning" style={{ backgroundColor: 'rgba(245, 158, 11, 0.9)', color: '#fff', padding: '4px 8px', borderRadius: '4px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <span className="badge-pill badge-warning" style={{ backgroundColor: 'var(--color-warning)', color: '#fff', padding: '4px 8px', borderRadius: '4px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                               <Clock size={13} />
                               <span>In Progress</span>
                             </span>
@@ -540,7 +540,7 @@ export const LearnerDashboardOverview = ({
                                   <span style={{ color: isModDone ? 'var(--text-muted)' : 'var(--text-primary)' }}>
                                     {mod.title || `Module ${idx + 1}`} ({mod.completedItems}/{mod.totalItems})
                                   </span>
-                                  <span style={{ fontSize: '12px', fontWeight: 600, color: isModDone ? '#10b981' : '#f59e0b' }}>
+                                  <span style={{ fontSize: '12px', fontWeight: 600, color: isModDone ? 'var(--color-success)' : 'var(--color-warning)' }}>
                                     {mod.progressPercentage}%
                                   </span>
                                 </div>
@@ -566,7 +566,7 @@ export const LearnerDashboardOverview = ({
                               onClick={() => setRatingModalCourse(course)}
                               title={ratingsMap[course._id] || enrol.rating ? 'Edit your review for this course' : 'Rate this course'}
                             >
-                              <Star size={13} style={{ color: '#10b981', fill: ratingsMap[course._id] || enrol.rating ? '#10b981' : 'none' }} />
+                              <Star size={13} style={{ color: 'var(--brand-primary)', fill: ratingsMap[course._id] || enrol.rating ? 'var(--brand-primary)' : 'none' }} />
                               <span>{ratingsMap[course._id] || enrol.rating ? 'Edit Review' : 'Rate Course'}</span>
                             </button>
                           )}
@@ -582,7 +582,7 @@ export const LearnerDashboardOverview = ({
             <div className="point-history-wrapper">
               <div className="point-history-header">
                 <h3 className="point-history-title">
-                  <Flame size={18} style={{ color: '#f59e0b' }} />
+                  <Flame size={18} style={{ color: 'var(--color-warning)' }} />
                   <span>Recent Point Activity & History</span>
                 </h3>
                 <span className="point-history-badge">Immutable Audit Log</span>

@@ -1,15 +1,6 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import {
-  Compass,
-  Sparkles,
-  BookOpen,
-  Award,
-  Layers,
-  Clock,
-  CheckCircle2,
-  Filter
-} from 'lucide-react';
-import { CourseThumbnail } from '../../common/CourseThumbnail';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { CheckCircle2, ChevronRight } from 'lucide-react';
+import { CourseCard } from '../../common/CourseCard/CourseCard';
 import { useToast } from '../../../context/ToastContext';
 import { API_BASE } from '../../../config/api';
 import './LearnerExploreView.css';
@@ -25,6 +16,8 @@ export const LearnerExploreView = ({
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedLevel, setSelectedLevel] = useState('All');
   const [enrollingId, setEnrollingId] = useState(null);
+  const [bookmarksMap, setBookmarksMap] = useState({});
+  const categoryScrollRef = useRef(null);
 
   // Set of enrolled course IDs to strictly exclude
   const enrolledIds = useMemo(() => {
@@ -101,24 +94,8 @@ export const LearnerExploreView = ({
           </p>
         </div>
 
-        {/* Filter Selectors (Category & Skill Level) */}
+        {/* Skill Level Dropdown Filter */}
         <div className="explore-filters-row">
-          <div className="filter-select-wrap">
-            <label htmlFor="explore-category-select" className="filter-label">Category</label>
-            <select
-              id="explore-category-select"
-              className="filter-select"
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
-            >
-              {categories.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
-          </div>
-
           <div className="filter-select-wrap">
             <label htmlFor="explore-level-select" className="filter-label">Skill Level</label>
             <select
@@ -134,6 +111,30 @@ export const LearnerExploreView = ({
             </select>
           </div>
         </div>
+      </div>
+
+      {/* Category Filter Pills (matches Public Explore bar) */}
+      <div className="learner-explore-toolbar-bottom" role="region" aria-label="Course categories">
+        <div className="learner-category-chips-scroll" ref={categoryScrollRef}>
+          {categories.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              className={`learner-chip ${selectedCategory === cat ? 'active' : ''}`}
+              onClick={() => setSelectedCategory(cat)}
+            >
+              {cat === 'All' ? 'All Courses' : cat}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="learner-scroll-next-btn"
+          aria-label="Scroll categories to the right"
+          onClick={() => categoryScrollRef.current?.scrollBy({ left: 200, behavior: 'smooth' })}
+        >
+          <ChevronRight size={18} />
+        </button>
       </div>
 
       {loading ? (
@@ -168,86 +169,54 @@ export const LearnerExploreView = ({
           ) : null}
         </div>
       ) : (
-        <div className="explore-courses-grid">
+        <div className="learner-explore-courses-grid">
           {availableCourses.map((course) => {
             const isEnrolling = enrollingId === course._id;
-            const priceText = course.price > 0 ? `₹${course.price}` : 'Free';
-            const moduleCount = course.modules?.length || course.moduleCount || 0;
 
             return (
-              <div key={course._id} className="explore-card">
-                {/* Thumbnail */}
-                <div
-                  className="explore-card-thumb-wrap"
-                  onClick={() => onNavigateToCourse && onNavigateToCourse(course._id)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      onNavigateToCourse && onNavigateToCourse(course._id);
-                    }
-                  }}
-                  aria-label={`View ${course.title}`}
-                >
-                  <CourseThumbnail
-                    src={course.thumbnail}
-                    alt={course.title}
-                    className="explore-card-thumb"
-                  />
-                  <div className="explore-badge-strip">
-                    {course.category && (
-                      <span className="explore-cat-badge">{course.category}</span>
-                    )}
-                    {course.skillLevel && (
-                      <span className="explore-level-badge">{course.skillLevel}</span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Body */}
-                <div className="explore-card-body">
-                  <h3
-                    className="explore-course-title"
-                    title={course.title}
-                    onClick={() => onNavigateToCourse && onNavigateToCourse(course._id)}
-                  >
-                    {course.title}
-                  </h3>
-
-                  <p className="explore-course-desc">
-                    {course.shortDescription || course.description || 'Explore this in-depth course on UpSkillr.'}
-                  </p>
-
-                  <div className="explore-card-meta-row">
-                    <span className="explore-instructor-name">
-                      By {course.instructorName || 'UpSkillr Educator'}
-                    </span>
-                    <span className="explore-price-chip">{priceText}</span>
-                  </div>
-
-                  {/* Actions */}
-                  <div className="explore-card-actions">
+              <CourseCard
+                key={course._id}
+                course={course}
+                showCertificateBadge={false}
+                statsVariant="learner"
+                isBookmarked={!!bookmarksMap[course._id]}
+                onBookmarkToggle={(courseId, courseTitle) => {
+                  setBookmarksMap((prev) => {
+                    const nextState = !prev[courseId];
+                    toast.info(nextState ? `Bookmarked "${courseTitle}"` : `Removed bookmark for "${courseTitle}"`);
+                    return { ...prev, [courseId]: nextState };
+                  });
+                }}
+                onNavigate={(courseId) => onNavigateToCourse && onNavigateToCourse(courseId)}
+                renderActions={(targetCourse) => (
+                  <>
                     <button
                       type="button"
-                      className="btn-view-course"
-                      onClick={() => onNavigateToCourse && onNavigateToCourse(course._id)}
-                      aria-label={`View course overview for ${course.title}`}
+                      className="btn course-view-btn course-view-btn--secondary"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onNavigateToCourse && onNavigateToCourse(targetCourse._id);
+                      }}
+                      aria-label={`View course overview for ${targetCourse.title}`}
                     >
-                      View Details
+                      <span>View Details</span>
                     </button>
 
                     <button
                       type="button"
-                      className="btn-enroll-action"
-                      onClick={() => handleEnrollClick(course)}
+                      className="btn btn-primary course-view-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleEnrollClick(targetCourse);
+                      }}
                       disabled={isEnrolling}
-                      aria-label={`Enroll in ${course.title}`}
+                      aria-label={`Enroll in ${targetCourse.title}`}
                     >
-                      {isEnrolling ? 'Enrolling...' : 'Enroll Now'}
+                      <span>{isEnrolling ? 'Enrolling...' : 'Enroll Now'}</span>
                     </button>
-                  </div>
-                </div>
-              </div>
+                  </>
+                )}
+              />
             );
           })}
         </div>

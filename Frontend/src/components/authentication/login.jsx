@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Login_Page from '../../assets/illustrations/Login_Page.svg';
 import { useTheme } from '../../context/ThemeContext';
 import { useToast } from '../../context/ToastContext';
+import { showDailyLoginToastOnce } from '../../utils/loginToastHelper';
 import {
   Mail,
   Lock,
@@ -149,6 +150,7 @@ export default function Login() {
         sessionStorage.setItem('upskillr_user', JSON.stringify(user));
         localStorage.removeItem('upskillr_token');
         localStorage.removeItem('upskillr_user');
+        showDailyLoginToastOnce(user, toast);
 
         const redirectPath = sessionStorage.getItem('upskillr_redirect_after_login');
         if (redirectPath) {
@@ -341,9 +343,9 @@ export default function Login() {
       localStorage.removeItem('upskillr_user');
 
       if (data.dailyReward?.awarded) {
-        toast.success(data.dailyReward.message || '+1 Point — Daily Login Reward!');
         window.dispatchEvent(new CustomEvent('upskillr_points_updated', { detail: { points: 1 } }));
       }
+      showDailyLoginToastOnce(data.user, toast);
 
       const isInstructor = data.user?.role === 'instructor';
       const redirectPath = sessionStorage.getItem('upskillr_redirect_after_login');
@@ -405,9 +407,9 @@ export default function Login() {
       localStorage.removeItem('upskillr_user');
 
       if (data.dailyReward?.awarded) {
-        toast.success(data.dailyReward.message || '+1 Point — Daily Login Reward!');
         window.dispatchEvent(new CustomEvent('upskillr_points_updated', { detail: { points: 1 } }));
       }
+      showDailyLoginToastOnce(data.user, toast);
 
       const isInstructor = data.user?.role === 'instructor';
       const redirectPath = sessionStorage.getItem('upskillr_redirect_after_login');
@@ -612,9 +614,9 @@ export default function Login() {
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '6px',
-                  backgroundColor: authAlert.type === 'error' ? 'rgba(239, 68, 68, 0.12)' : (authAlert.type === 'warning' ? 'rgba(245, 158, 11, 0.12)' : 'rgba(59, 130, 246, 0.12)'),
-                  border: `1px solid ${authAlert.type === 'error' ? 'rgba(239, 68, 68, 0.35)' : (authAlert.type === 'warning' ? 'rgba(245, 158, 11, 0.35)' : 'rgba(59, 130, 246, 0.35)')}`,
-                  color: authAlert.type === 'error' ? '#ef4444' : (authAlert.type === 'warning' ? '#f59e0b' : '#3b82f6')
+                  backgroundColor: authAlert.type === 'error' ? 'var(--color-error-bg)' : (authAlert.type === 'warning' ? 'var(--color-warning-bg)' : 'var(--color-info-bg)'),
+                  border: `1px solid ${authAlert.type === 'error' ? 'var(--color-error-border)' : (authAlert.type === 'warning' ? 'var(--color-warning)' : 'var(--color-info)')}`,
+                  color: authAlert.type === 'error' ? 'var(--color-error)' : (authAlert.type === 'warning' ? 'var(--color-warning)' : 'var(--color-info)')
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px' }}>
@@ -693,7 +695,7 @@ export default function Login() {
                   </div>
 
                   {/* 30-Second Countdown Timer Display */}
-                  <div style={{ marginTop: '0.4rem', fontSize: '0.85rem', color: countdown > 0 ? 'var(--text-secondary)' : '#ef4444', fontWeight: 500 }}>
+                  <div style={{ marginTop: '0.4rem', fontSize: '0.85rem', color: countdown > 0 ? 'var(--text-secondary)' : 'var(--color-error)', fontWeight: 500 }}>
                     {countdown > 0 ? (
                       <span>Code expires in <strong style={{ color: 'var(--brand-primary)' }}>00:{countdown < 10 ? `0${countdown}` : countdown}</strong></span>
                     ) : (

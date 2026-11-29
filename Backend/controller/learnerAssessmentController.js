@@ -18,7 +18,6 @@ const {
   evaluateAndFinalizeAttempt,
   finalizeExpiredAttemptIfNeeded
 } = require('../services/assessmentService');
-const { getAssessmentRetakeLeaderboard } = require('../services/leaderboardService');
 
 const MANUAL_SUBMIT_GRACE_MS = 3 * 1000;
 
@@ -893,58 +892,5 @@ exports.submitAssessmentAttempt = async (req, res) => {
   } catch (err) {
     console.error('submitAssessmentAttempt error:', err);
     return res.status(500).json({ success: false, message: 'Failed to submit assessment attempt.' });
-  }
-};
-
-/**
- * GET /api/courses/:courseId/assessments/:assessmentId/retake-leaderboard
- * Paginated practice/retake leaderboard for a specific assessment (RETAKE attempts only).
- */
-exports.getRetakeLeaderboard = async (req, res) => {
-  try {
-    const { courseId, assessmentId } = req.params;
-    if (!mongoose.Types.ObjectId.isValid(courseId) || !mongoose.Types.ObjectId.isValid(assessmentId)) {
-      return res.status(400).json({ success: false, message: 'Invalid course or assessment ID.' });
-    }
-
-    const course = await Course.findById(courseId).select('_id title courseAssessments').lean();
-    if (!course) {
-      return res.status(404).json({ success: false, message: 'Course not found.' });
-    }
-
-    const assessment = (course.courseAssessments || []).find(a => String(a._id) === String(assessmentId));
-    if (!assessment) {
-      return res.status(404).json({ success: false, message: 'Assessment not found.' });
-    }
-
-    const enrolment = await Enrolment.findOne({ courseId: course._id, learnerId: req.user.id }).lean();
-    if (!enrolment) {
-      return res.status(403).json({
-        success: false,
-        code: 'NOT_ENROLLED',
-        message: 'You must be enrolled in this course to view retake standings.'
-      });
-    }
-
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit = parseInt(req.query.limit, 10) || 10;
-
-    const data = await getAssessmentRetakeLeaderboard({
-      courseId: course._id,
-      assessmentId: assessment._id,
-      currentLearnerId: req.user.id,
-      page,
-      limit
-    });
-
-    return res.json({
-      success: true,
-      assessmentTitle: assessment.title,
-      totalMarks: computeAssessmentTotalMarks(assessment),
-      ...data
-    });
-  } catch (err) {
-    console.error('getRetakeLeaderboard error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to load retake leaderboard.' });
   }
 };

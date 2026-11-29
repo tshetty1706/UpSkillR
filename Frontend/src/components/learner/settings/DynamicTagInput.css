@@ -45,7 +45,7 @@
   align-items: center;
   gap: 6px;
   background-color: var(--brand-primary);
-  color: #ffffff;
+  color: var(--btn-primary-text);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   font-family: var(--font-family);
@@ -57,7 +57,7 @@
 }
 
 .tag-add-btn:hover:not(:disabled) {
-  background-color: var(--brand-hover);
+  background-color: var(--brand-primary-hover);
 }
 
 .tag-add-btn:disabled {
@@ -69,7 +69,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #dc2626;
+  color: var(--color-error);
   font-size: 0.8rem;
   font-weight: 500;
 }
@@ -153,14 +153,14 @@
 }
 
 .tag-remove-btn:hover {
-  background-color: rgba(17, 104, 48, 0.18);
-  color: #b91c1c;
+  background-color: var(--brand-light);
+  color: var(--color-error);
 }
 
 [data-theme="dark"] .tag-remove-btn:hover,
 .dark .tag-remove-btn:hover {
-  background-color: rgba(57, 217, 95, 0.25);
-  color: #f87171;
+  background-color: var(--brand-light);
+  color: var(--color-error);
 }
 
 .tag-remove-btn:focus-visible {

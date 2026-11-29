@@ -147,15 +147,15 @@
 
 .btn-upload-photo:hover {
   background: var(--background);
-  border-color: var(--border-hover, var(--text-secondary));
+  border-color: var(--border-strong);
 }
 
 .btn-remove-photo {
   padding: 6px 14px;
   min-height: 36px;
   font-size: 0.82rem;
-  color: #dc2626;
-  border-color: rgba(220, 38, 38, 0.3);
+  color: var(--color-error);
+  border-color: var(--color-error-border);
   background: transparent;
   border-radius: var(--radius-sm);
   font-weight: 600;
@@ -164,8 +164,8 @@
 }
 
 .btn-remove-photo:hover {
-  background-color: rgba(220, 38, 38, 0.08);
-  border-color: #dc2626;
+  background-color: var(--color-error-bg);
+  border-color: var(--color-error);
 }
 
 /* Cohesive Sub-Tab Bar */
@@ -306,7 +306,7 @@
 
 .char-count {
   font-size: 0.78rem;
-  color: var(--text-tertiary);
+  color: var(--text-muted);
   white-space: nowrap;
 }
 
@@ -350,12 +350,12 @@
 }
 
 .skill-chip-remove:hover {
-  color: #dc2626;
+  color: var(--color-error);
 }
 
 .skills-empty-text {
   font-size: 0.84rem;
-  color: var(--text-tertiary);
+  color: var(--text-muted);
   font-style: italic;
   align-self: center;
 }
@@ -404,21 +404,21 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background-color: #166534; /* Rich green matching screenshot */
-  color: #ffffff;
-  border: 1px solid #14532d;
+  background-color: var(--brand-primary);
+  color: var(--btn-primary-text);
+  border: 1px solid var(--brand-primary);
   border-radius: var(--radius-md);
   padding: 0.75rem 1.5rem;
   font-size: 0.95rem;
   font-weight: 700;
   cursor: pointer;
   min-height: 44px;
-  box-shadow: 0 2px 4px rgba(22, 101, 52, 0.2);
+  box-shadow: var(--shadow-sm);
   transition: background-color 0.15s ease, transform 0.1s ease;
 }
 
 .btn-save-profile:hover:not(:disabled) {
-  background-color: #14532d;
+  background-color: var(--brand-primary-hover);
   transform: translateY(-1px);
 }
 
@@ -440,14 +440,14 @@
   justify-content: space-between;
   gap: 1rem;
   padding: 1rem 1.25rem;
-  background-color: rgba(16, 185, 129, 0.08);
-  border: 1px solid rgba(16, 185, 129, 0.25);
+  background-color: var(--brand-soft);
+  border: 1px solid var(--stats-border);
   border-radius: var(--radius-md);
   flex-wrap: wrap;
 }
 
 .snapshot-banner-icon {
-  color: #059669;
+  color: var(--brand-primary);
   flex-shrink: 0;
   margin-top: 2px;
 }
@@ -460,12 +460,8 @@
 .snapshot-banner-text h4 {
   font-size: 0.96rem;
   font-weight: 700;
-  color: #065f46;
+  color: var(--brand-accent-text);
   margin: 0 0 0.25rem 0;
-}
-
-.dark .snapshot-banner-text h4 {
-  color: #34d399;
 }
 
 .snapshot-banner-text p {
@@ -490,17 +486,17 @@
   font-size: 0.85rem;
   font-weight: 600;
   border-radius: var(--radius-md);
-  background-color: #166534;
-  color: #ffffff;
-  border: 1px solid #14532d;
+  background-color: var(--brand-primary);
+  color: var(--btn-primary-text);
+  border: 1px solid var(--brand-primary);
   cursor: pointer;
   min-height: 38px;
-  box-shadow: 0 2px 4px rgba(22, 101, 52, 0.2);
+  box-shadow: var(--shadow-sm);
   transition: all 0.15s ease;
 }
 
 .btn-edit-qualifications:hover {
-  background-color: #14532d;
+  background-color: var(--brand-primary-hover);
   transform: translateY(-1px);
 }
 
@@ -645,7 +641,7 @@
 
 .data-empty {
   font-size: 0.85rem;
-  color: var(--text-tertiary);
+  color: var(--text-muted);
   font-style: italic;
   margin: 0;
 }
@@ -692,7 +688,7 @@
   display: flex;
   gap: 1rem;
   font-size: 0.78rem;
-  color: var(--text-tertiary);
+  color: var(--text-muted);
   margin-top: 0.2rem;
   flex-wrap: wrap;
 }
@@ -905,12 +901,12 @@
 }
 
 .cert-btn-remove {
-  color: #ef4444 !important;
+  color: var(--color-error) !important;
 }
 
 .cert-btn-remove:hover {
-  border-color: #ef4444 !important;
-  background-color: rgba(239, 68, 68, 0.08) !important;
+  border-color: var(--color-error) !important;
+  background-color: var(--color-error-bg) !important;
 }
 
 .cert-empty-box {
@@ -927,7 +923,7 @@
 }
 
 .cert-empty-box .empty-box-icon {
-  color: var(--text-tertiary);
+  color: var(--text-muted);
 }
 
 .btn-add-cert {
@@ -1190,7 +1186,7 @@
 }
 
 .qualifications-empty-card .empty-icon {
-  color: var(--text-tertiary);
+  color: var(--text-muted);
 }
 
 .qualifications-empty-card h3 {

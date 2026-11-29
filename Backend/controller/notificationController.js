@@ -3,6 +3,7 @@ const Enrolment = require('../model/Enrolment');
 const Learner = require('../model/Learner');
 const Course = require('../model/Course');
 const mongoose = require('mongoose');
+const { formatQaNotificationMessage } = require('../utils/qaAuthorDisplay');
 
 // Mapping from course navigation tabs to Notification sections and types
 const SECTION_TYPE_MAP = {
@@ -214,12 +215,20 @@ exports.getLearnerNotifications = async (req, res) => {
   try {
     const learnerId = req.user.id;
 
-    const [unreadCount, notifications] = await Promise.all([
+    const [unreadCount, rawNotifications] = await Promise.all([
       Notification.countDocuments({ recipientId: learnerId, isRead: false }),
       Notification.find({ recipientId: learnerId })
         .sort({ isRead: 1, createdAt: -1 })
         .limit(30)
+        .lean()
     ]);
+
+    const notifications = rawNotifications.map((n) => {
+      if (n && (n.section === 'qa' || ['COURSE_QUESTION', 'NEW_QUESTION', 'QUESTION_REPLY'].includes(n.type))) {
+        return { ...n, message: formatQaNotificationMessage(n.message) };
+      }
+      return n;
+    });
 
     return res.status(200).json({
       success: true,

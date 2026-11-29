@@ -14,6 +14,7 @@ import {
   HelpCircle
 } from 'lucide-react';
 import { API_BASE } from '../../../config/api';
+import { formatQaNotificationMessage } from '../../../utils/qaAuthorDisplay';
 import './NotificationBell.css';
 
 /**
@@ -184,7 +185,7 @@ export const NotificationBell = ({ onNavigateToCourse, userRole }) => {
       return;
     }
     if (notif.type === 'QUESTION_REPLY' || notif.type === 'NEW_QUESTION') {
-      const targetUrl = notif.link || `/courses/${notif.courseId}?tab=qa&questionId=${notif.questionId || ''}`;
+      const targetUrl = notif.link || `/learner/courses/${notif.courseId}?tab=qa&questionId=${notif.questionId || ''}`;
       window.history.pushState({}, '', targetUrl);
       window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: targetUrl } }));
       return;
@@ -197,7 +198,7 @@ export const NotificationBell = ({ onNavigateToCourse, userRole }) => {
     }
     if (['NEW_REVIEW', 'COURSE_REVIEW', 'NEW_ASSESSMENT', 'ASSESSMENT_ADDED', 'ASSESSMENT_GRADED', 'NEW_ANNOUNCEMENT', 'COURSE_NOTICE', 'COURSE_ANNOUNCEMENT'].includes(notif.type) && notif.courseId) {
       const fallbackTab = notif.section || (notif.type.includes('REVIEW') ? 'reviews' : notif.type.includes('ASSESSMENT') ? 'assessments' : 'notices');
-      const targetUrl = notif.link || `/courses/${notif.courseId}?tab=${fallbackTab}`;
+      const targetUrl = notif.link || `/learner/courses/${notif.courseId}?tab=${fallbackTab}`;
       window.history.pushState({}, '', targetUrl);
       window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: targetUrl } }));
       return;
@@ -363,7 +364,9 @@ export const NotificationBell = ({ onNavigateToCourse, userRole }) => {
                               {notif.lessonTitle && !isModule && !isQuestionReply && !isCourseQuestion && (
                                 <strong>{notif.lessonTitle}</strong>
                               )}
-                              {notif.message}
+                              {(isQuestionReply || isCourseQuestion)
+                                ? formatQaNotificationMessage(notif.message)
+                                : notif.message}
                             </>
                           )}
                         </p>

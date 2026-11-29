@@ -19,9 +19,9 @@
   position: sticky;
   top: 0;
   z-index: 1000;
-  background-color: var(--surface, #ffffff);
-  border-bottom: 1px solid var(--border-color, #c6d3cb);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+  background-color: var(--surface);
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
 }
 
 .preview-sticky-container {
@@ -58,15 +58,15 @@
 }
 
 .btn-exit-preview-nav:hover {
-  background-color: var(--brand-primary, #116830);
-  color: #ffffff;
+  background-color: var(--brand-primary);
+  color: var(--btn-primary-text);
   transform: translateX(-2px);
 }
 
 .preview-divider {
   width: 1px;
   height: 24px;
-  background-color: var(--border-color, #c6d3cb);
+  background-color: var(--border);
   flex-shrink: 0;
 }
 
@@ -121,9 +121,9 @@
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  border: 1px solid var(--border-color, #c6d3cb);
+  border: 1px solid var(--border);
   background-color: transparent;
-  color: var(--text-muted, #56675d);
+  color: var(--text-muted);
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -147,47 +147,47 @@
 
 /* Dark Mode */
 .dark .overview-fullpage-preview {
-  background-color: var(--background, #090f13);
-  color: var(--text-primary, #f0fdf4);
+  background-color: var(--background);
+  color: var(--text-primary);
 }
 
 .dark .overview-preview-sticky-bar {
-  background-color: var(--surface, #101b18);
-  border-color: var(--border-color, #243831);
+  background-color: var(--surface);
+  border-color: var(--border);
 }
 
 .dark .btn-exit-preview-nav {
-  background-color: rgba(57, 217, 95, 0.12);
-  color: var(--brand-primary, #39d95f);
-  border-color: var(--brand-primary, #39d95f);
+  background-color: var(--brand-soft);
+  color: var(--brand-primary);
+  border-color: var(--brand-primary);
 }
 
 .dark .btn-exit-preview-nav:hover {
-  background-color: var(--brand-primary, #39d95f);
-  color: #090f13;
+  background-color: var(--brand-primary);
+  color: var(--btn-primary-text);
 }
 
 .dark .preview-divider {
-  background-color: var(--border-color, #243831);
+  background-color: var(--border);
 }
 
 .dark .preview-mode-pill {
-  background-color: rgba(57, 217, 95, 0.15);
-  color: var(--brand-primary, #39d95f);
+  background-color: var(--brand-soft);
+  color: var(--brand-primary);
 }
 
 .dark .preview-course-title {
-  color: var(--text-primary, #f0fdf4);
+  color: var(--text-primary);
 }
 
 .dark .btn-close-preview-circle {
-  border-color: var(--border-color, #243831);
-  color: var(--text-muted, #94a3b8);
+  border-color: var(--border);
+  color: var(--text-muted);
 }
 
 .dark .btn-close-preview-circle:hover {
-  background-color: var(--surface-muted, #1a2c26);
-  color: #ffffff;
+  background-color: var(--surface-muted);
+  color: var(--text-primary);
 }
 
 /* Responsive Breakpoints matching AGENTS.md */

@@ -153,9 +153,9 @@
 }
 
 .dvu-btn-cancel-header:hover:not(:disabled) {
-  border-color: #ef4444;
-  color: #ef4444;
-  background: rgba(239, 68, 68, 0.05);
+  border-color: var(--color-error);
+  color: var(--color-error);
+  background: var(--color-error-bg);
 }
 
 /* ── Main Container ── */
@@ -227,9 +227,9 @@
   gap: 16px;
   padding: 14px 18px;
   border-radius: var(--radius-md, 8px);
-  background: rgba(239, 68, 68, 0.08);
-  border: 1px solid rgba(239, 68, 68, 0.3);
-  color: #ef4444;
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-border);
+  color: var(--color-error);
 }
 
 .dvu-error-icon {
@@ -256,7 +256,7 @@
 .dvu-btn-try-again {
   padding: 6px 14px;
   border-radius: var(--radius-sm, 6px);
-  background: #ef4444;
+  background: var(--color-error);
   color: #ffffff;
   border: none;
   font-size: 0.8rem;
@@ -443,12 +443,12 @@
 .dvu-progress-bar {
   height: 100%;
   border-radius: var(--radius-pill, 9999px);
-  background: linear-gradient(90deg, var(--brand-primary, #116830) 0%, #10b981 100%);
+  background: linear-gradient(90deg, var(--brand-primary) 0%, var(--color-success) 100%);
   transition: width 0.3s ease;
 }
 
 .dvu-progress-bar.complete {
-  background: #10b981;
+  background: var(--color-success);
 }
 
 /* Status Message Box */
@@ -458,24 +458,24 @@
   gap: 10px;
   padding: 10px 14px;
   border-radius: var(--radius-md, 8px);
-  background: var(--surface, #ffffff);
-  border: 1px solid var(--border, #c6d3cb);
+  background: var(--surface);
+  border: 1px solid var(--border);
 }
 
 .dvu-status-spinner {
-  color: var(--brand-primary, #116830);
+  color: var(--brand-primary);
   flex-shrink: 0;
 }
 
 .dvu-status-check {
-  color: #10b981;
+  color: var(--color-success);
   flex-shrink: 0;
 }
 
 .dvu-status-text {
   font-size: 0.85rem;
   font-weight: 600;
-  color: var(--text-primary, #121c16);
+  color: var(--text-primary);
 }
 
 /* Pipeline Step Indicator */
@@ -493,15 +493,15 @@
   gap: 8px;
   font-size: 0.775rem;
   font-weight: 600;
-  color: var(--text-muted, #798a82);
+  color: var(--text-muted);
 }
 
 .dvu-step-item.active {
-  color: var(--brand-primary, #116830);
+  color: var(--brand-primary);
 }
 
 .dvu-step-item.done {
-  color: #10b981;
+  color: var(--color-success);
 }
 
 .dvu-step-item .step-circle {
@@ -511,21 +511,21 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--surface-muted, #e5e7eb);
-  color: var(--text-muted, #798a82);
+  background: var(--surface-muted);
+  color: var(--text-muted);
   font-size: 0.725rem;
   font-weight: 700;
 }
 
 .dvu-step-item.active .step-circle {
-  background: rgba(17, 104, 48, 0.15);
-  color: var(--brand-primary, #116830);
-  border: 1px solid var(--brand-primary, #116830);
+  background: var(--brand-soft);
+  color: var(--brand-primary);
+  border: 1px solid var(--brand-primary);
 }
 
 .dvu-step-item.done .step-circle {
-  background: #10b981;
-  color: #ffffff;
+  background: var(--brand-primary);
+  color: var(--btn-primary-text);
 }
 
 .step-connector {

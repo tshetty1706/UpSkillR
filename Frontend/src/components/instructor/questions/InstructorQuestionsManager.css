@@ -192,8 +192,8 @@
 }
 
 .status-pending {
-  background-color: #fef3c7;
-  color: #92400e;
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning);
 }
 
 .status-answered {
@@ -226,7 +226,7 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #10b981, #059669);
+  background: linear-gradient(135deg, var(--brand-primary), var(--brand-dark));
   color: #ffffff;
   font-size: 0.75rem;
   font-weight: 700;
@@ -282,8 +282,8 @@
 .instructor-tag {
   font-size: 0.7rem;
   padding: 0.1rem 0.4rem;
-  background: rgba(16, 185, 129, 0.12);
-  color: #059669;
+  background: var(--brand-soft);
+  color: var(--brand-accent-text);
   border-radius: 4px;
   font-weight: 600;
 }

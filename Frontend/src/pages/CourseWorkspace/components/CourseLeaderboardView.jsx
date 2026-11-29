@@ -1,8 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   Trophy,
   Medal,
-  Award,
   Users,
   Info,
   Sparkles,
@@ -10,22 +9,28 @@ import {
   AlertCircle,
   ChevronLeft,
   ChevronRight,
-  Compass
+  Compass,
+  Award
 } from 'lucide-react';
 import { Avatar } from '../../../components/common/Avatar/Avatar';
 import { API_BASE } from '../../../config/api';
 import './CourseLeaderboardView.css';
 
-export const CourseLeaderboardView = ({ courseId, courseTitle, user }) => {
+const formatScoreWithPercent = (earned, possible, percentage) => {
+  const safeEarned = Number.isFinite(Number(earned)) ? Number(earned) : 0;
+  const safePossible = Number.isFinite(Number(possible)) ? Number(possible) : 0;
+  const safePct = percentage !== null && percentage !== undefined ? Number(percentage) : 0;
+  return `${safeEarned}/${safePossible} (${safePct}%)`;
+};
+
+export const CourseLeaderboardView = ({ courseId, courseTitle }) => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [page, setPage] = useState(1);
 
-  const fetchLeaderboard = useCallback(async (targetPage = page) => {
+  const loadLeaderboardRequest = useCallback(async (targetPage, isCancelled = () => false) => {
     if (!courseId) return;
-    setLoading(true);
-    setError(null);
 
     const token = sessionStorage.getItem('upskillr_token');
     const authHeaders = {};
@@ -33,30 +38,65 @@ export const CourseLeaderboardView = ({ courseId, courseTitle, user }) => {
 
     try {
       const res = await fetch(`${API_BASE}/courses/${courseId}/course-leaderboard?page=${targetPage}&limit=10`, {
-        headers: authHeaders
+        headers: authHeaders,
+        credentials: 'include'
       });
       const result = await res.json();
+      if (isCancelled()) return;
 
-      if (result.success) {
+      if (res.ok && result.success) {
         setData(result);
+        setError(null);
       } else {
         setError(result.message || 'Failed to load course leaderboard.');
       }
     } catch (err) {
+      if (isCancelled()) return;
       console.error('Error fetching course leaderboard:', err);
       setError('Unable to connect to leaderboard service. Please check your network.');
     } finally {
-      setLoading(false);
+      if (!isCancelled()) setLoading(false);
     }
-  }, [courseId, page]);
-
-  useEffect(() => {
-    setPage(1);
   }, [courseId]);
 
+  const handleManualRetry = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    loadLeaderboardRequest(page);
+  }, [loadLeaderboardRequest, page]);
+
   useEffect(() => {
-    fetchLeaderboard(page);
-  }, [fetchLeaderboard, page]);
+    let cancelled = false;
+    const timerId = setTimeout(() => {
+      if (!cancelled) {
+        setLoading(true);
+        setError(null);
+        loadLeaderboardRequest(page, () => cancelled);
+      }
+    }, 0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timerId);
+    };
+  }, [loadLeaderboardRequest, page]);
+
+  // Refresh leaderboard dynamically whenever a learner completes a quiz or assessment
+  useEffect(() => {
+    let cancelled = false;
+    const handleRefresh = () => {
+      if (!cancelled) {
+        loadLeaderboardRequest(page, () => cancelled);
+      }
+    };
+    window.addEventListener('upskillr_points_updated', handleRefresh);
+    window.addEventListener('upskillr_leaderboard_updated', handleRefresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('upskillr_points_updated', handleRefresh);
+      window.removeEventListener('upskillr_leaderboard_updated', handleRefresh);
+    };
+  }, [loadLeaderboardRequest, page]);
 
   const renderRankBadge = (rank) => {
     if (rank === 1) {
@@ -111,7 +151,7 @@ export const CourseLeaderboardView = ({ courseId, courseTitle, user }) => {
           <button
             type="button"
             className="btn-retry-leaderboard"
-            onClick={fetchLeaderboard}
+            onClick={handleManualRetry}
           >
             <RefreshCw size={15} />
             <span>Try Again</span>
@@ -123,15 +163,15 @@ export const CourseLeaderboardView = ({ courseId, courseTitle, user }) => {
 
   const {
     courseTitle: titleFromApi,
-    totalEnrolled = 0,
-    totalLearners = totalEnrolled,
+    totalLearners = 0,
+    totalEligibleParticipants = totalLearners,
     totalCourseQuizzes = 0,
     totalCourseAssessments = 0,
     methodology,
     pagination = {
       currentPage: page,
       limit: 10,
-      totalLearners: totalEnrolled,
+      totalLearners: totalEligibleParticipants,
       totalPages: 1,
       hasPrevPage: false,
       hasNextPage: false
@@ -141,6 +181,7 @@ export const CourseLeaderboardView = ({ courseId, courseTitle, user }) => {
   } = data || {};
 
   const displayTitle = titleFromApi || courseTitle || 'Course';
+  const eligibleCount = totalEligibleParticipants ?? pagination.totalLearners ?? leaderboard.length;
   const startRow = pagination.totalLearners > 0
     ? (pagination.currentPage - 1) * pagination.limit + 1
     : 0;
@@ -162,9 +203,11 @@ export const CourseLeaderboardView = ({ courseId, courseTitle, user }) => {
           </div>
 
           <div className="leaderboard-header-meta-chips">
-            <span className="leaderboard-meta-chip enrolled-chip" title="Total Enrolled Learners">
+            <span className="leaderboard-meta-chip enrolled-chip" title="Ranked Eligible Participants">
               <Users size={14} />
-              <span>{totalLearners} {totalLearners === 1 ? 'Learner' : 'Learners'}</span>
+              <span>
+                {eligibleCount} {eligibleCount === 1 ? 'Participant' : 'Participants'}
+              </span>
             </span>
 
             <span className="leaderboard-meta-chip quizzes-chip" title="Quizzes & Assessments Evaluated">
@@ -176,23 +219,8 @@ export const CourseLeaderboardView = ({ courseId, courseTitle, user }) => {
           </div>
         </div>
 
-        {/* ─── 2. RANKING METHODOLOGY CALLOUT BANNER ─── */}
-        <div className="ranking-methodology-card">
-          <div className="methodology-icon-col">
-            <Info size={18} className="methodology-info-icon" />
-          </div>
-          <div className="methodology-content-col">
-            <div className="methodology-title-row">
-              <span className="methodology-heading">Ranking Methodology: Quiz + Assessment Performance</span>
-            </div>
-            <p className="methodology-description">
-              {methodology || 'Overall standings are calculated using the first officially submitted attempt for every quiz and assessment in this course. Subsequent attempts are recorded separately for practice and do not affect official rankings.'}
-            </p>
-          </div>
-        </div>
-
-        {/* ─── 3. CURRENT USER STANDING SUMMARY CARD (ALWAYS VISIBLE ACROSS PAGES) ─── */}
-        {currentUserRank && (
+        {/* ─── 3. CURRENT LEARNER STANDING SECTION ─── */}
+        {currentUserRank ? (
           <div className="current-user-standing-banner">
             <div className="user-standing-left">
               <div className="standing-rank-display">
@@ -200,7 +228,7 @@ export const CourseLeaderboardView = ({ courseId, courseTitle, user }) => {
                 <div className="standing-rank-value">
                   {renderRankBadge(currentUserRank.rank)}
                   <span className="rank-number-text">
-                    #{currentUserRank.rank} of {currentUserRank.totalLearners || totalLearners}
+                    Rank #{currentUserRank.rank} of {currentUserRank.totalEligibleParticipants || eligibleCount}
                   </span>
                 </div>
               </div>
@@ -216,22 +244,15 @@ export const CourseLeaderboardView = ({ courseId, courseTitle, user }) => {
                 </button>
               )}
             </div>
-
-            <div className="user-standing-metrics-grid">
-              <div className="standing-metric-cell">
-                <span className="metric-cell-label">Quiz Marks</span>
-                <span className="metric-cell-val font-mono">{currentUserRank.quizMarks}</span>
-              </div>
-
-              <div className="standing-metric-cell">
-                <span className="metric-cell-label">Assessment Marks</span>
-                <span className="metric-cell-val font-mono">{currentUserRank.assessmentMarks ?? 0}</span>
-              </div>
-
-              <div className="standing-metric-cell total-score-cell">
-                <span className="metric-cell-label">Total Score</span>
-                <span className="metric-cell-val font-mono text-brand">{currentUserRank.totalMarks} pts</span>
-              </div>
+          </div>
+        ) : (
+          <div className="current-user-ineligible-banner" role="status">
+            <div className="ineligible-banner-icon">
+              <Award size={20} />
+            </div>
+            <div className="ineligible-banner-copy">
+              <strong>Give a quiz or assessment to appear on the leaderboard!</strong>
+              <span>Submit your first official quiz or course assessment attempt to earn an official rank.</span>
             </div>
           </div>
         )}
@@ -244,9 +265,9 @@ export const CourseLeaderboardView = ({ courseId, courseTitle, user }) => {
             <div className="empty-trophy-wrapper">
               <Trophy size={48} className="empty-trophy-icon" />
             </div>
-            <h3>No Standings Recorded Yet</h3>
+            <h3>Be the first to earn a rank on this leaderboard!</h3>
             <p>
-              Leaderboard standings will update automatically as learners complete quizzes and course assessments.
+              Complete any quiz or assessment in this course to claim the #1 spot and set the pace for your peers.
             </p>
           </div>
         ) : (
@@ -255,29 +276,44 @@ export const CourseLeaderboardView = ({ courseId, courseTitle, user }) => {
               <thead>
                 <tr>
                   <th className="col-rank">Rank</th>
-                  <th className="col-student">Student</th>
-                  <th className="col-quiz-marks text-right">Quiz Marks</th>
-                  <th className="col-assessment-marks text-right">Assessment Marks</th>
-                  <th className="col-total-marks text-right">Total Marks</th>
+                  <th className="col-student">Learner</th>
+                  <th className="col-quizzes-attempted text-center">Quizzes Attempted</th>
+                  <th className="col-quiz-marks text-right">Quiz Score</th>
+                  <th className="col-assessment-marks text-right">Assessment Score</th>
                 </tr>
               </thead>
               <tbody>
                 {leaderboard.map((student) => {
                   const isCurrent = student.isCurrentUser;
+                  const quizDisplay = student.hasAttemptedQuiz
+                    ? formatScoreWithPercent(
+                        student.quizMarks,
+                        student.quizTotalPossibleMarks,
+                        student.quizPercentage
+                      )
+                    : null;
+                  const assessmentDisplay = student.hasAttemptedAssessment
+                    ? formatScoreWithPercent(
+                        student.assessmentMarks,
+                        student.assessmentTotalPossibleMarks,
+                        student.assessmentPercentage
+                      )
+                    : null;
+
                   return (
                     <tr
                       key={student.learnerId}
                       className={`leaderboard-student-row ${isCurrent ? 'current-student-row' : ''}`}
                     >
                       {/* Rank */}
-                      <td className="col-rank">
+                      <td className="col-rank" data-label="Rank">
                         <div className="rank-cell-content">
                           {renderRankBadge(student.rank)}
                         </div>
                       </td>
 
-                      {/* Student Info */}
-                      <td className="col-student">
+                      {/* Learner */}
+                      <td className="col-student" data-label="Learner">
                         <div className="student-profile-cell">
                           <Avatar
                             image={student.avatar}
@@ -296,25 +332,29 @@ export const CourseLeaderboardView = ({ courseId, courseTitle, user }) => {
                         </div>
                       </td>
 
-                      {/* Quiz Marks */}
-                      <td className="col-quiz-marks text-right font-mono">
-                        <span className="score-pill-plain">
-                          {student.quizMarks}
+                      {/* Quizzes Attempted */}
+                      <td className="col-quizzes-attempted text-center font-mono" data-label="Quizzes Attempted">
+                        <span className="participation-fraction-pill">
+                          {student.quizzesAttempted}/{student.totalCourseQuizzes ?? totalCourseQuizzes}
                         </span>
                       </td>
 
-                      {/* Official Assessment Marks */}
-                      <td className="col-assessment-marks text-right font-mono">
-                        <span className="score-pill-plain">
-                          {student.assessmentMarks ?? 0}
-                        </span>
+                      {/* Quiz Score */}
+                      <td className="col-quiz-marks text-right font-mono" data-label="Quiz Score">
+                        {quizDisplay ? (
+                          <span className="score-pill-plain">{quizDisplay}</span>
+                        ) : (
+                          <span className="status-not-attempted">Not attempted</span>
+                        )}
                       </td>
 
-                      {/* Total Marks */}
-                      <td className="col-total-marks text-right font-mono">
-                        <span className="total-score-badge">
-                          {student.totalMarks}
-                        </span>
+                      {/* Assessment Score */}
+                      <td className="col-assessment-marks text-right font-mono" data-label="Assessment Score">
+                        {assessmentDisplay ? (
+                          <span className="score-pill-plain">{assessmentDisplay}</span>
+                        ) : (
+                          <span className="status-not-attempted">Not attempted</span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -329,7 +369,7 @@ export const CourseLeaderboardView = ({ courseId, courseTitle, user }) => {
       {pagination.totalLearners > 0 && (
         <div className="leaderboard-pagination-bar">
           <div className="lb-pagination-summary">
-            Showing <strong>{startRow}–{endRow}</strong> of <strong>{pagination.totalLearners}</strong> {pagination.totalLearners === 1 ? 'learner' : 'learners'}
+            Showing <strong>{startRow}–{endRow}</strong> of <strong>{pagination.totalLearners}</strong> ranked {pagination.totalLearners === 1 ? 'learner' : 'learners'}
           </div>
 
           <div className="lb-pagination-controls">
@@ -360,10 +400,9 @@ export const CourseLeaderboardView = ({ courseId, courseTitle, user }) => {
         </div>
       )}
 
-      {/* ─── 6. FOOTER NOTES ─── */}
       <footer className="course-leaderboard-footer">
         <p className="footer-rules-note">
-          * Total Course Score = Official Quiz Marks + Official Assessment Marks. Only the first officially submitted attempt for each quiz and assessment contributes to standings. Ties break by earliest official completion time.
+          Rankings compare normalized percentage performance across attempted components only. Practice retakes never overwrite official first-attempt scores or add duplicate quiz attempts.
         </p>
       </footer>
     </div>

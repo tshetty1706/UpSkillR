@@ -60,9 +60,9 @@
 }
 
 .appbar-exit-btn:hover {
-  background-color: #fee2e2;
-  border-color: #fca5a5;
-  color: #dc2626;
+  background-color: var(--color-error-bg);
+  border-color: var(--color-error-border);
+  color: var(--color-error);
 }
 
 /* Sticky Stepper Wrapper */
@@ -116,8 +116,8 @@
   width: 60px;
   height: 60px;
   border-radius: 50%;
-  background-color: #fef3c7;
-  color: #d97706;
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -161,7 +161,7 @@
   flex: 1;
   min-height: 44px;
   padding: 0.75rem;
-  background-color: #dc2626;
+  background-color: var(--color-error);
   color: #ffffff;
   border: none;
   border-radius: var(--radius-md, 12px);
@@ -192,11 +192,11 @@
 }
 
 .dark .appbar-exit-btn {
-  border-color: var(--border, #243831);
-  color: #d1d5db;
+  border-color: var(--border);
+  color: var(--text-secondary);
 }
 
 .dark .exit-modal-icon {
-  background-color: rgba(217, 119, 6, 0.2);
-  color: #fbbf24;
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning);
 }

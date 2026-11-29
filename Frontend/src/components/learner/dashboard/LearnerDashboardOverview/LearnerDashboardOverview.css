@@ -32,20 +32,20 @@
   font-size: 0.88rem;
   font-weight: 600;
   color: var(--brand-primary);
-  background: rgba(16, 185, 129, 0.12);
+  background: var(--brand-soft);
   padding: 4px 12px;
   border-radius: var(--radius-pill);
-  border: 1px solid rgba(16, 185, 129, 0.3);
+  border: 1px solid var(--stats-border);
   display: inline-flex;
   align-items: center;
   gap: 4px;
   vertical-align: middle;
-  transition: all var(--transition-fast);
+  transition: all var(--theme-transition);
 }
 
 .learner-welcome-header .username-sub-badge:hover {
-  background: rgba(16, 185, 129, 0.2);
-  border-color: rgba(16, 185, 129, 0.5);
+  background: var(--brand-light);
+  border-color: var(--brand-primary);
 }
 
 .learner-welcome-header .dashboard-developer-links {
@@ -65,7 +65,7 @@
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text-secondary);
-  transition: all var(--transition-fast);
+  transition: all var(--theme-transition);
   text-decoration: none;
 }
 
@@ -176,9 +176,9 @@
 }
 
 .gamification-status-pill {
-  background: rgba(16, 185, 129, 0.12);
-  color: #10b981 !important;
-  border: 1px solid rgba(16, 185, 129, 0.35);
+  background: var(--brand-soft);
+  color: var(--brand-primary) !important;
+  border: 1px solid var(--stats-border);
   font-weight: 700;
   font-size: 0.88rem;
   min-height: 44px;
@@ -189,7 +189,7 @@
   gap: 8px;
   cursor: default;
   user-select: none;
-  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.12);
+  box-shadow: var(--shadow-sm);
   transition: all 0.2s ease;
 }
 
@@ -270,8 +270,8 @@
 }
 
 .point-pts-badge.checkin {
-  background-color: rgba(245, 158, 11, 0.15);
-  color: #f59e0b;
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning);
 }
 
 .point-item-meta {
@@ -375,7 +375,7 @@
 }
 
 .progress-fill.completed {
-  background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+  background: linear-gradient(90deg, var(--brand-primary) 0%, var(--color-success) 100%);
 }
 
 .learner-lessons-list {
@@ -418,9 +418,9 @@
 }
 
 .btn-lesson-check.done {
-  background-color: rgba(16, 185, 129, 0.12);
-  color: #10b981;
-  border-color: rgba(16, 185, 129, 0.3);
+  background-color: var(--brand-soft);
+  color: var(--brand-primary);
+  border-color: var(--stats-border);
   font-weight: 600;
 }
 

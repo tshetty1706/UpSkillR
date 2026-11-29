@@ -146,11 +146,11 @@
 }
 
 .verified-icon {
-  color: #16a34a;
+  color: var(--brand-primary);
 }
 
 .dark .verified-icon {
-  color: #39d95f;
+  color: var(--brand-primary);
 }
 
 .instructor-headline {

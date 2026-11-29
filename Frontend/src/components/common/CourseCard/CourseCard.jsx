@@ -18,27 +18,30 @@ export const formatCount = (num) => {
 };
 
 /**
- * Canonical CourseCard Component matching UpSkillr Reference Image 3.
- * Preserves thumbnail, adds certificate badge, clamps description,
- * displays compact stats row (Modules | Assessments | Duration),
- * and bottom author & rating section with aligned action button.
+ * Shared CourseCard Component used across Public Explore and Learner Explore.
+ * Supports optional certificate indicator, public vs learner stats row,
+ * and custom action footer via renderActions while preserving card parity.
  */
 export const CourseCard = ({
   course,
   instructor,
   isBookmarked = false,
   onBookmarkToggle,
-  onNavigate
+  onNavigate,
+  showCertificateBadge = true,
+  statsVariant = 'public',
+  renderActions = null
 }) => {
   const publishedModCount = course.moduleCount ?? course.modulesCount ?? (course.modules ? course.modules.filter(m => m.state === 'published' || m.status === 'published').length : 0);
   const assessmentCount = course.assessmentCount ?? (course.courseAssessments ? course.courseAssessments.length : 0);
   const durationText = course.formattedDuration || 'Duration unavailable';
   const hasCertificate = isCourseCertificateEnabled(course);
   const descriptionText = course.description || course.shortDescription || '';
+  const learnersCount = course.learnersCount ?? 0;
+  const hasValidRating = course.rating !== null && course.rating !== undefined && (Number(course.rating) > 0 || Number(course.reviewCount) > 0);
   const instructorObj = instructor || course.instructor || (typeof course.instructorId === 'object' ? course.instructorId : null);
   const instructorName = instructorObj?.fullName || instructorObj?.name || course.instructorName || 'Instructor';
   const instructorAvatar = instructorObj?.avatar || course.instructorAvatar;
-  const instructorDesignation = instructorObj?.designation || course.instructorDesignation || 'Software Engineer';
 
   const handleClick = () => {
     if (onNavigate) {
@@ -97,17 +100,18 @@ export const CourseCard = ({
 
       {/* 2. Card Body */}
       <div className="course-card-body">
-        {/* Certificate Availability Indicator - Top Right */}
-        <div className="course-card-top-meta">
-          {hasCertificate ? (
-            <span className="course-certificate-badge" title="Completion Certificate Included">
-              <Award size={12} className="certificate-icon" />
-              <span>Certificate</span>
-            </span>
-          ) : (
-            <span className="course-certificate-placeholder" aria-hidden="true" />
-          )}
-        </div>
+        {showCertificateBadge && (
+          <div className="course-card-top-meta">
+            {hasCertificate ? (
+              <span className="course-certificate-badge" title="Completion Certificate Included">
+                <Award size={12} className="certificate-icon" />
+                <span>Certificate</span>
+              </span>
+            ) : (
+              <span className="course-certificate-placeholder" aria-hidden="true" />
+            )}
+          </div>
+        )}
 
         {/* Course Title */}
         <h3 className="course-card-title" title={course.title}>
@@ -121,28 +125,55 @@ export const CourseCard = ({
 
         {/* Single Category Badge below description */}
         <div className="course-category-row">
-          <span className="course-category-badge">{course.category}</span>
+          {course.category && (
+            <span className="course-category-badge">{course.category}</span>
+          )}
         </div>
 
-        {/* Statistics Row: Module count | Assessment count | Total completion time */}
-        <div className="course-stats-row">
-          <div className="course-stat-item" title={`${publishedModCount} published modules`}>
-            <Layers size={13} className="stat-icon" />
-            <span>{publishedModCount} {publishedModCount === 1 ? 'Module' : 'Modules'}</span>
+        {/* Statistics Row */}
+        {statsVariant === 'learner' ? (
+          <div className="course-stats-row">
+            <div className="course-stat-item" title={`${publishedModCount} published ${publishedModCount === 1 ? 'module' : 'modules'}`}>
+              <Layers size={13} className="stat-icon" />
+              <span>{publishedModCount} {publishedModCount === 1 ? 'Module' : 'Modules'}</span>
+            </div>
+            <span className="course-stat-divider">|</span>
+            <div className="course-stat-item" title={`${learnersCount} enrolled ${learnersCount === 1 ? 'learner' : 'learners'}`}>
+              <Users size={13} className="stat-icon" />
+              <span>{formatCount(learnersCount)} {learnersCount === 1 ? 'Learner' : 'Learners'}</span>
+            </div>
+            <span className="course-stat-divider">|</span>
+            <div className="course-stat-item course-rating-item">
+              {hasValidRating ? (
+                <>
+                  <Star size={13} className="course-rating-star" fill="currentColor" />
+                  <span>{Number(course.rating).toFixed(1)}</span>
+                </>
+              ) : (
+                <span className="course-no-rating">No ratings yet</span>
+              )}
+            </div>
           </div>
-          <span className="course-stat-divider">|</span>
-          <div className="course-stat-item" title={`${assessmentCount} course assessments`}>
-            <FileText size={13} className="stat-icon" />
-            <span>{assessmentCount} {assessmentCount === 1 ? 'Assessment' : 'Assessments'}</span>
+        ) : (
+          <div className="course-stats-row">
+            <div className="course-stat-item" title={`${publishedModCount} published modules`}>
+              <Layers size={13} className="stat-icon" />
+              <span>{publishedModCount} {publishedModCount === 1 ? 'Module' : 'Modules'}</span>
+            </div>
+            <span className="course-stat-divider">|</span>
+            <div className="course-stat-item" title={`${assessmentCount} course assessments`}>
+              <FileText size={13} className="stat-icon" />
+              <span>{assessmentCount} {assessmentCount === 1 ? 'Assessment' : 'Assessments'}</span>
+            </div>
+            <span className="course-stat-divider">|</span>
+            <div className="course-stat-item" title={`Estimated completion time: ${durationText}`}>
+              <Clock size={13} className="stat-icon" />
+              <span>{durationText}</span>
+            </div>
           </div>
-          <span className="course-stat-divider">|</span>
-          <div className="course-stat-item" title={`Estimated completion time: ${durationText}`}>
-            <Clock size={13} className="stat-icon" />
-            <span>{durationText}</span>
-          </div>
-        </div>
+        )}
 
-        {/* Bottom Section: Author, Social Proof, and Action Button */}
+        {/* Bottom Section: Author, Optional Social Proof, and Action Button(s) */}
         <div className="course-card-bottom-section">
           <div className="course-instructor-social-row">
             {/* Instructor Avatar & Name */}
@@ -157,39 +188,47 @@ export const CourseCard = ({
               </span>
             </div>
 
-            {/* Social Proof: Viewers / Learners & Rating */}
-            <div className="course-social-info">
-              <div className="course-social-item" title={`${course.learnersCount ?? 0} enrolled ${course.learnersCount === 1 ? 'learner' : 'learners'}`}>
-                <Users size={12} className="stat-icon" />
-                <span>{formatCount(course.learnersCount ?? 0)}</span>
+            {/* Social Proof: Viewers / Learners & Rating (Public card layout) */}
+            {statsVariant !== 'learner' && (
+              <div className="course-social-info">
+                <div className="course-social-item" title={`${learnersCount} enrolled ${learnersCount === 1 ? 'learner' : 'learners'}`}>
+                  <Users size={12} className="stat-icon" />
+                  <span>{formatCount(learnersCount)}</span>
+                </div>
+                <span className="course-stat-divider">|</span>
+                <div className="course-social-item course-rating-item">
+                  {hasValidRating ? (
+                    <>
+                      <Star size={13} className="course-rating-star" fill="currentColor" />
+                      <span>{Number(course.rating).toFixed(1)}</span>
+                    </>
+                  ) : (
+                    <span className="course-no-rating">No ratings yet</span>
+                  )}
+                </div>
               </div>
-              <span className="course-stat-divider">|</span>
-              <div className="course-social-item course-rating-item">
-                {course.rating !== null && course.rating !== undefined ? (
-                  <>
-                    <Star size={13} className="course-rating-star" fill="currentColor" />
-                    <span>{course.rating.toFixed(1)}</span>
-                  </>
-                ) : (
-                  <span className="course-no-rating">No ratings yet</span>
-                )}
-              </div>
-            </div>
+            )}
           </div>
 
-          {/* Action Row: View Course Button */}
-          <div className="course-card-action-row">
-            <button
-              type="button"
-              className="btn btn-primary course-view-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleClick();
-              }}
-            >
-              <span>View Course</span>
-            </button>
-          </div>
+          {/* Action Row */}
+          {renderActions ? (
+            <div className="course-card-action-row course-card-action-row--split">
+              {renderActions(course)}
+            </div>
+          ) : (
+            <div className="course-card-action-row">
+              <button
+                type="button"
+                className="btn btn-primary course-view-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleClick();
+                }}
+              >
+                <span>View Course</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -16,6 +16,7 @@ const path = require('path');
 const { uploadBufferToCloudinary, deleteCloudinaryAsset, deleteMuxAsset } = require('./mediaController');
 const { notifyStudentsOnNewContent } = require('./notificationController');
 const { fetchAndFormatCourseReviews } = require('../utils/reviewIdentity');
+const { sanitizeCourseQuestionsForDisplay } = require('../utils/qaAuthorDisplay');
 const { isCourseCertificateEnabled, syncCourseCertificateFields } = require('../utils/courseCertificate');
 const JWT_SECRET = process.env.JWT_SECRET || 'upskillr_jwt_secret_key_2026_super_secure';
 
@@ -327,25 +328,46 @@ const sanitizeCourseForPublicOverview = (course) => {
   const courseObj = course.toObject ? course.toObject() : { ...course };
 
   const rawModules = Array.isArray(courseObj.modules) ? courseObj.modules : [];
+  let totalLessons = 0;
+  let totalDurationMins = 0;
   const publishedModules = rawModules
     .filter((m) => m.state === 'published' || m.status === 'published')
     .map((mod) => {
       const rawLessons = Array.isArray(mod.lessons) ? mod.lessons : [];
       const publishedLessons = rawLessons
         .filter((l) => l.state === 'published' || l.status === 'published')
-        .map((les) => ({
-          _id: les._id,
-          title: les.title,
-          description: les.description || '',
-          duration: les.duration || '',
-          order: les.order || 1
-        }));
+        .map((les) => {
+          totalLessons += 1;
+          const rawItems = Array.isArray(les.items) ? les.items : [];
+          let lessonDurationMins = 0;
+          rawItems.forEach((item) => {
+            if (item && (item.state === 'published' || item.status === 'published' || !item.state)) {
+              const d = Number(item.duration);
+              if (!Number.isNaN(d) && d > 0) lessonDurationMins += d;
+            }
+          });
+          if (lessonDurationMins === 0 && les.duration) {
+            const parsed = parseFloat(String(les.duration));
+            if (!Number.isNaN(parsed) && parsed > 0) lessonDurationMins = parsed;
+          }
+          totalDurationMins += lessonDurationMins;
+
+          return {
+            _id: les._id,
+            title: les.title,
+            description: les.description || '',
+            duration: les.duration || (lessonDurationMins > 0 ? `${Math.round(lessonDurationMins)} min` : ''),
+            itemsCount: rawItems.filter((it) => !it.state || it.state === 'published' || it.status === 'published').length,
+            order: les.order || 1
+          };
+        });
 
       return {
         _id: mod._id,
         title: mod.title,
         description: mod.description || '',
         order: mod.order || 1,
+        lessonsCount: publishedLessons.length,
         lessons: publishedLessons
       };
     });
@@ -353,6 +375,20 @@ const sanitizeCourseForPublicOverview = (course) => {
   courseObj.modules = publishedModules;
   courseObj.moduleCount = publishedModules.length;
   courseObj.modulesCount = publishedModules.length;
+  courseObj.lessonsCount = totalLessons;
+  if (!courseObj.formattedDuration && totalDurationMins > 0) {
+    const rounded = Math.round(totalDurationMins);
+    if (rounded >= 60) {
+      const hrs = Math.floor(rounded / 60);
+      const mins = rounded % 60;
+      courseObj.formattedDuration = mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;
+    } else {
+      courseObj.formattedDuration = `${rounded}m`;
+    }
+  }
+
+  const rawAssessments = Array.isArray(courseObj.courseAssessments) ? courseObj.courseAssessments : [];
+  courseObj.assessmentCount = rawAssessments.filter((a) => a && a.state === 'published').length;
 
   // Strict security: ensure no raw notes, items, or assessments leak in public overview
   delete courseObj.notes;
@@ -486,7 +522,7 @@ exports.getPublicCourseById = async (req, res) => {
     }
 
     const enrolCount = await Enrolment.countDocuments({ courseId: course._id });
-    const courseObj = sanitizeCourseForLearner(course);
+    const courseObj = sanitizeCourseForPublicOverview(course);
     courseObj.learnersCount = enrolCount;
 
     return res.status(200).json({ success: true, course: courseObj });
@@ -1945,6 +1981,16 @@ exports.enrolInCourse = async (req, res) => {
       enrolment
     });
   } catch (error) {
+    if (error && error.code === 11000) {
+      const existingEnrolment = await Enrolment.findOne({ learnerId: req.user.id, courseId: req.params.courseId || req.body.courseId });
+      if (existingEnrolment) {
+        return res.status(200).json({
+          success: true,
+          message: 'Already enrolled in this course!',
+          enrolment: existingEnrolment
+        });
+      }
+    }
     console.error('Enrol Error:', error);
     return res.status(500).json({ success: false, message: 'Server error enrolling in course.' });
   }
@@ -2550,6 +2596,71 @@ exports.getCourseProgress = async (req, res) => {
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Server error fetching progress.' });
+  }
+};
+
+// ─── Get Protected Course Learning Payload (Strictly Enrolled Learners Only) ───
+exports.getEnrolledCourseLearning = async (req, res) => {
+  try {
+    const courseId = req.params.courseId || req.params.id;
+    if (!mongoose.Types.ObjectId.isValid(courseId)) {
+      return res.status(400).json({ success: false, message: 'Invalid course ID format.' });
+    }
+
+    const enrolment = await Enrolment.findOne({ learnerId: req.user.id, courseId });
+    if (!enrolment) {
+      return res.status(403).json({
+        success: false,
+        code: 'NOT_ENROLLED',
+        message: 'You must enrol in this course to access module breakdown and lessons.'
+      });
+    }
+
+    const course = await Course.findById(courseId)
+      .populate('instructorId', 'fullName avatar designation bio');
+    if (!course) {
+      return res.status(404).json({ success: false, message: 'Course not found.' });
+    }
+
+    const { progressPercentage, status, isCompleted, completedContentsCount, totalContentsCount, modulesProgress } = calculateEnrolmentProgress(course, enrolment);
+
+    const shouldHealCompletedAt = (status !== 'completed' && enrolment.completedAt);
+    if (enrolment.progressPercentage !== progressPercentage || enrolment.status !== status || shouldHealCompletedAt) {
+      enrolment.progressPercentage = progressPercentage;
+      enrolment.status = status;
+      if (status !== 'completed') enrolment.completedAt = null;
+      await Enrolment.updateOne(
+        { _id: enrolment._id },
+        { $set: { progressPercentage, status, completedAt: enrolment.completedAt } }
+      );
+    }
+
+    const enrolCount = await Enrolment.countDocuments({ courseId: course._id });
+    const courseObj = sanitizeCourseForLearner(course);
+    courseObj.learnersCount = enrolCount;
+
+    const certEnabled = isCourseCertificateEnabled(course);
+
+    return res.status(200).json({
+      success: true,
+      course: courseObj,
+      enrolment,
+      totalModules: totalContentsCount,
+      completedModules: completedContentsCount,
+      totalContentsCount,
+      completedContentsCount,
+      progressPercentage,
+      status,
+      isCompleted,
+      completedAt: enrolment.completedAt,
+      modulesProgress,
+      certificate: certEnabled,
+      certificateEnabled: certEnabled,
+      certificateSettings: { enabled: certEnabled }
+    });
+  } catch (error) {
+    console.error('Get Enrolled Course Learning Error:', error);
+    return res.status(500).json({ success: false, message: 'Server error fetching enrolled course content.' });
   }
 };
 
@@ -3465,9 +3576,11 @@ exports.getPublicCourseOverview = async (req, res) => {
       Enrolment.find({ courseId: id }, { rating: 1, feedback: 1, feedbackTags: 1, ratedAt: 1, learnerId: 1, courseId: 1 }).lean(),
       CourseQuestion.find({ courseId: id })
         .sort({ createdAt: -1 })
-        .select('userName userAvatar question status instructorId instructorName instructorAvatar instructorDesignation instructorReply replyTimestamp createdAt')
+        .select('userId userName userAvatar question status instructorId instructorName instructorAvatar instructorDesignation instructorReply replyTimestamp createdAt')
         .lean()
     ]);
+
+    const formattedQuestions = await sanitizeCourseQuestionsForDisplay(questions, Learner);
 
     const certEnabled = isCourseCertificateEnabled(course);
     let overview = overviewDoc;
@@ -3556,7 +3669,7 @@ exports.getPublicCourseOverview = async (req, res) => {
         reviewCount
       },
       reviews,
-      questions
+      questions: formattedQuestions
     };
 
     courseCache.overviews.set(String(id), { data: responsePayload, expiry: Date.now() + 15000 });
@@ -3874,9 +3987,10 @@ exports.getCourseQuestions = async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ success: false, message: 'Invalid course ID format.' });
     }
-    const questions = await CourseQuestion.find({ courseId: id })
+    const rawQuestions = await CourseQuestion.find({ courseId: id })
       .sort({ createdAt: -1 })
       .lean();
+    const questions = await sanitizeCourseQuestionsForDisplay(rawQuestions, Learner);
 
     return res.status(200).json({ success: true, questions });
   } catch (error) {
@@ -3896,11 +4010,12 @@ exports.getInstructorQuestions = async (req, res) => {
       return c._id;
     });
 
-    const questions = await CourseQuestion.find({ courseId: { $in: courseIds } })
+    const rawQuestions = await CourseQuestion.find({ courseId: { $in: courseIds } })
       .sort({ createdAt: -1 })
       .lean();
+    const sanitizedQuestions = await sanitizeCourseQuestionsForDisplay(rawQuestions, Learner);
 
-    const questionsWithCourse = questions.map((q) => ({
+    const questionsWithCourse = sanitizedQuestions.map((q) => ({
       ...q,
       courseTitle: courseMap[q.courseId.toString()]?.title || 'Unknown Course',
       courseThumbnail: courseMap[q.courseId.toString()]?.thumbnail || ''
@@ -3986,10 +4101,12 @@ exports.replyCourseQuestion = async (req, res) => {
       }
     }
 
+    const [formattedQuestion] = await sanitizeCourseQuestionsForDisplay([question], Learner);
+
     return res.status(200).json({
       success: true,
       message: 'Reply published successfully!',
-      question
+      question: formattedQuestion || question
     });
   } catch (error) {
     console.error('replyCourseQuestion error:', error);

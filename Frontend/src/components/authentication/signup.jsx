@@ -441,21 +441,21 @@ export default function SignUp() {
                       : 'rgba(59, 130, 246, 0.12)',
                   border: `1px solid ${
                     authAlert.type === 'error'
-                      ? 'rgba(239, 68, 68, 0.35)'
+                      ? 'var(--color-error-border)'
                       : authAlert.type === 'warning'
-                      ? 'rgba(245, 158, 11, 0.35)'
+                      ? 'var(--color-warning)'
                       : authAlert.type === 'success'
-                      ? 'rgba(16, 185, 129, 0.35)'
-                      : 'rgba(59, 130, 246, 0.35)'
+                      ? 'var(--stats-border)'
+                      : 'var(--color-info)'
                   }`,
                   color:
                     authAlert.type === 'error'
-                      ? '#ef4444'
+                      ? 'var(--color-error)'
                       : authAlert.type === 'warning'
-                      ? '#f59e0b'
+                      ? 'var(--color-warning)'
                       : authAlert.type === 'success'
-                      ? '#10b981'
-                      : '#3b82f6'
+                      ? 'var(--brand-primary)'
+                      : 'var(--color-info)'
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px' }}>
@@ -526,7 +526,7 @@ export default function SignUp() {
                   />
 
                   {/* 30-Second Countdown Timer Display */}
-                  <div style={{ marginTop: '0.4rem', fontSize: '0.85rem', color: countdown > 0 ? 'var(--text-secondary)' : '#ef4444', fontWeight: 500 }}>
+                  <div style={{ marginTop: '0.4rem', fontSize: '0.85rem', color: countdown > 0 ? 'var(--text-secondary)' : 'var(--color-error)', fontWeight: 500 }}>
                     {countdown > 0 ? (
                       <span>Code expires in <strong style={{ color: 'var(--brand-primary)' }}>00:{countdown < 10 ? `0${countdown}` : countdown}</strong></span>
                     ) : (

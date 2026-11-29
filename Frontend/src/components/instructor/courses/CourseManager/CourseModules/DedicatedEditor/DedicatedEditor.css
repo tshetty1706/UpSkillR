@@ -151,16 +151,16 @@
 
 .dark .btn-theme-toggle-appbar,
 [data-theme="dark"] .btn-theme-toggle-appbar {
-  background: #14231e;
-  border-color: #1d3329;
-  color: #a7b3ad;
+  background: var(--surface-elevated);
+  border-color: var(--border);
+  color: var(--text-secondary);
 }
 
 .dark .btn-theme-toggle-appbar:hover,
 [data-theme="dark"] .btn-theme-toggle-appbar:hover {
-  background: #1d3329;
-  border-color: var(--brand-primary, #39d95f);
-  color: var(--brand-primary, #39d95f);
+  background: var(--surface-muted);
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
 }
 
 .status-pill {
@@ -182,23 +182,23 @@
 }
 
 .status-published .status-dot {
-  background-color: #10b981;
+  background-color: var(--color-success);
 }
 
 .status-published {
-  color: #10b981;
-  background-color: rgba(16, 185, 129, 0.08);
-  border-color: rgba(16, 185, 129, 0.25);
+  color: var(--color-success);
+  background-color: var(--color-success-bg);
+  border-color: var(--stats-border);
 }
 
 .status-draft .status-dot {
-  background-color: #f59e0b;
+  background-color: var(--color-warning);
 }
 
 .status-draft {
-  color: #f59e0b;
-  background-color: rgba(245, 158, 11, 0.08);
-  border-color: rgba(245, 158, 11, 0.25);
+  color: var(--color-warning);
+  background-color: var(--color-warning-bg);
+  border-color: var(--border);
 }
 
 .btn-preview-learner-appbar {
@@ -224,9 +224,9 @@
 }
 
 .btn-preview-learner-appbar.active {
-  background-color: var(--brand-primary, #116830);
-  color: #ffffff;
-  border-color: var(--brand-primary, #116830);
+  background-color: var(--brand-primary);
+  color: var(--btn-primary-text);
+  border-color: var(--brand-primary);
 }
 
 /* ── Main Container (Fluid, Full Content Width per Reference Design) ── */

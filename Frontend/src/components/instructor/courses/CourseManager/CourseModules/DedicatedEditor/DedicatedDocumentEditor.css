@@ -61,7 +61,7 @@
 
 .dark .dde-btn-back-circle,
 [data-theme="dark"] .dde-btn-back-circle {
-  background: var(--surface-card, #121c16);
+  background: var(--surface);
   border-color: var(--border, #22372b);
   color: var(--text-primary, #f5f7f6);
 }
@@ -189,23 +189,23 @@
 }
 
 .dde-status-pill.published {
-  background: rgba(22, 163, 74, 0.12);
-  color: #16a34a;
-  border-color: rgba(22, 163, 74, 0.25);
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  border-color: var(--stats-border);
 }
 
 .dde-status-pill.published .dde-status-dot {
-  background: #16a34a;
+  background: var(--color-success);
 }
 
 .dde-status-pill.draft {
-  background: rgba(217, 119, 6, 0.12);
-  color: #d97706;
-  border-color: rgba(217, 119, 6, 0.25);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  border-color: var(--border);
 }
 
 .dde-status-pill.draft .dde-status-dot {
-  background: #d97706;
+  background: var(--color-warning);
 }
 
 /* Save Document Button */
@@ -215,8 +215,8 @@
   gap: 5px;
   padding: 6px 14px;
   border-radius: var(--radius-md, 7px);
-  background: var(--brand-primary, #116830);
-  color: #ffffff;
+  background: var(--brand-primary);
+  color: var(--btn-primary-text);
   font-size: 0.82rem;
   font-weight: 600;
   border: none;
@@ -254,7 +254,7 @@
 
 .dark .dde-card,
 [data-theme="dark"] .dde-card {
-  background: var(--surface-card, #121c16);
+  background: var(--surface);
   border-color: var(--border, #22372b);
 }
 
@@ -295,13 +295,13 @@
   height: 26px;
   border-radius: 5px;
   background: rgba(16, 185, 129, 0.12);
-  color: #10b981;
+  color: var(--brand-primary);
 }
 
 .dark .dde-icon-badge,
 [data-theme="dark"] .dde-icon-badge {
   background: rgba(57, 217, 95, 0.15);
-  color: #39d95f;
+  color: var(--brand-primary);
 }
 
 .dde-card-title {
@@ -358,7 +358,7 @@
 }
 
 .dde-req {
-  color: #ef4444;
+  color: var(--color-error);
 }
 
 .dde-form-input {
@@ -500,7 +500,7 @@
 
 .dark .dde-dropzone-formats-badge,
 [data-theme="dark"] .dde-dropzone-formats-badge {
-  background: var(--surface-card, #121c16);
+  background: var(--surface);
   border-color: var(--border, #22372b);
 }
 
@@ -581,7 +581,7 @@
   border-radius: var(--radius-sm, 6px);
   background: rgba(239, 68, 68, 0.08);
   border: 1px solid rgba(239, 68, 68, 0.25);
-  color: #ef4444;
+  color: var(--color-error);
   font-size: 0.76rem;
 }
 
@@ -675,13 +675,13 @@
 }
 
 .dde-badge-ready {
-  color: #10b981;
+  color: var(--brand-primary);
   font-weight: 600;
 }
 
 .dark .dde-badge-ready,
 [data-theme="dark"] .dde-badge-ready {
-  color: #39d95f;
+  color: var(--brand-primary);
 }
 
 .dde-attached-actions {
@@ -714,7 +714,7 @@
 
 .dark .dde-btn-action-open,
 [data-theme="dark"] .dde-btn-action-open {
-  background: var(--surface-card, #121c16);
+  background: var(--surface);
   border-color: var(--border, #22372b);
   color: var(--text-primary, #f5f7f6);
 }
@@ -738,7 +738,7 @@
 
 .dark .dde-btn-action-replace,
 [data-theme="dark"] .dde-btn-action-replace {
-  background: var(--surface-card, #121c16);
+  background: var(--surface);
   border-color: var(--border, #22372b);
   color: var(--text-primary, #f5f7f6);
 }
@@ -757,12 +757,12 @@
 .dde-btn-action-remove {
   border: 1px solid rgba(239, 68, 68, 0.25);
   background: rgba(239, 68, 68, 0.04);
-  color: #ef4444;
+  color: var(--color-error);
 }
 
 .dde-btn-action-remove:hover {
   background: rgba(239, 68, 68, 0.12);
-  border-color: #ef4444;
+  border-color: var(--color-error);
 }
 
 /* ── Card 3: Document Preview Card ── */
@@ -917,7 +917,7 @@
 
 .dark .dde-modal-box,
 [data-theme="dark"] .dde-modal-box {
-  background: var(--surface-card, #121c16);
+  background: var(--surface);
   border-color: var(--border, #22372b);
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6);
 }
@@ -927,7 +927,7 @@
   height: 48px;
   border-radius: 50%;
   background: rgba(239, 68, 68, 0.1);
-  color: #ef4444;
+  color: var(--color-error);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -995,7 +995,7 @@
   border-radius: var(--radius-md, 7px);
   border: 1px solid rgba(239, 68, 68, 0.2);
   background: rgba(239, 68, 68, 0.08);
-  color: #ef4444;
+  color: var(--color-error);
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
@@ -1004,7 +1004,7 @@
 }
 
 .dde-btn-modal-discard:hover {
-  background: #ef4444;
+  background: var(--color-error);
   color: #ffffff;
 }
 

@@ -9,6 +9,8 @@ export const isCourseInternalUrl = (url = '') => {
   return (
     lower.startsWith('/courses/') ||
     lower.startsWith('/course/') ||
+    lower.startsWith('/learner/courses/') ||
+    lower.startsWith('/my-learning/courses/') ||
     lower.startsWith('/learn/') ||
     lower.startsWith('/quiz/') ||
     lower.startsWith('/assessment/')

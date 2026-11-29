@@ -55,8 +55,8 @@
   min-height: 44px;
   padding: 0 1.25rem;
   border-radius: var(--radius-md, 10px);
-  background-color: var(--brand-primary, #10b981);
-  color: #ffffff;
+  background-color: var(--brand-primary);
+  color: var(--btn-primary-text);
   font-size: 0.88rem;
   font-weight: 600;
   border: none;
@@ -66,7 +66,7 @@
 }
 
 .btn-create-announcement:hover {
-  background-color: var(--brand-secondary, #059669);
+  background-color: var(--brand-primary-hover);
   transform: translateY(-1px);
 }
 
@@ -284,25 +284,15 @@
 }
 
 .status-pill.published {
-  background-color: rgba(16, 185, 129, 0.15);
-  color: #059669;
-  border: 1px solid rgba(16, 185, 129, 0.3);
-}
-
-.dark .status-pill.published {
-  background-color: rgba(16, 185, 129, 0.2);
-  color: #34d399;
+  background-color: var(--color-success-bg);
+  color: var(--color-success);
+  border: 1px solid var(--stats-border);
 }
 
 .status-pill.draft {
-  background-color: rgba(245, 158, 11, 0.15);
-  color: #d97706;
-  border: 1px solid rgba(245, 158, 11, 0.3);
-}
-
-.dark .status-pill.draft {
-  background-color: rgba(245, 158, 11, 0.2);
-  color: #fbbf24;
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning);
+  border: 1px solid var(--border);
 }
 
 /* Audience Badges */
@@ -317,36 +307,21 @@
 }
 
 .audience-pill.all {
-  background-color: rgba(16, 185, 129, 0.1);
-  color: var(--brand-accent-text, #059669);
-  border: 1px solid rgba(16, 185, 129, 0.25);
-}
-
-.dark .audience-pill.all {
-  background-color: rgba(16, 185, 129, 0.2);
-  color: #34d399;
+  background-color: var(--brand-soft);
+  color: var(--brand-accent-text);
+  border: 1px solid var(--stats-border);
 }
 
 .audience-pill.current {
-  background-color: rgba(59, 130, 246, 0.1);
-  color: #2563eb;
-  border: 1px solid rgba(59, 130, 246, 0.25);
-}
-
-.dark .audience-pill.current {
-  background-color: rgba(59, 130, 246, 0.2);
-  color: #60a5fa;
+  background-color: var(--color-info-bg);
+  color: var(--color-info);
+  border: 1px solid var(--border);
 }
 
 .audience-pill.completed {
-  background-color: rgba(168, 85, 247, 0.1);
-  color: #9333ea;
-  border: 1px solid rgba(168, 85, 247, 0.25);
-}
-
-.dark .audience-pill.completed {
-  background-color: rgba(168, 85, 247, 0.2);
-  color: #c084fc;
+  background-color: var(--brand-light);
+  color: var(--brand-primary);
+  border: 1px solid var(--stats-border);
 }
 
 .timestamps-wrap {
@@ -705,8 +680,8 @@
   min-height: 44px;
   padding: 0 1.5rem;
   border-radius: var(--radius-md, 10px);
-  background-color: var(--brand-primary, #10b981);
-  color: #ffffff;
+  background-color: var(--brand-primary);
+  color: var(--btn-primary-text);
   font-size: 0.9rem;
   font-weight: 600;
   border: none;
@@ -715,7 +690,7 @@
 }
 
 .btn-publish-action:hover:not(:disabled) {
-  background-color: var(--brand-secondary, #059669);
+  background-color: var(--brand-primary-hover);
   transform: translateY(-1px);
 }
 
@@ -861,8 +836,8 @@
   min-height: 40px;
   padding: 0 1.25rem;
   border-radius: var(--radius-sm, 8px);
-  background-color: var(--brand-primary, #10b981);
-  color: #ffffff;
+  background-color: var(--brand-primary);
+  color: var(--btn-primary-text);
   font-weight: 600;
   font-size: 0.88rem;
   border: none;
@@ -871,7 +846,7 @@
 }
 
 .btn-primary-close:hover {
-  background-color: var(--brand-secondary, #059669);
+  background-color: var(--brand-primary-hover);
 }
 
 /* ── Delete Confirmation Dialog ── */
@@ -886,15 +861,15 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  box-shadow: var(--shadow-lg, 0 20px 40px rgba(0, 0, 0, 0.4));
+  box-shadow: var(--shadow-lg);
 }
 
 .delete-icon-circle {
   width: 60px;
   height: 60px;
   border-radius: 50%;
-  background-color: rgba(239, 68, 68, 0.12);
-  color: #ef4444;
+  background-color: var(--color-error-bg);
+  color: var(--color-error);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -934,7 +909,7 @@
   min-height: 44px;
   padding: 0 1.25rem;
   border-radius: var(--radius-md, 10px);
-  background-color: #ef4444;
+  background-color: var(--color-error);
   color: #ffffff;
   font-size: 0.88rem;
   font-weight: 600;
@@ -945,7 +920,8 @@
 }
 
 .btn-danger-delete:hover:not(:disabled) {
-  background-color: #dc2626;
+  background-color: var(--color-error);
+  opacity: 0.9;
 }
 
 .btn-danger-delete:disabled {

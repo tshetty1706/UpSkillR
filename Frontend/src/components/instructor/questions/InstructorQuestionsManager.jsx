@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { API_BASE } from '../../../config/api';
 import { useToast } from '../../../context/ToastContext';
+import { getQaAuthorName, getQaAuthorAvatar } from '../../../utils/qaAuthorDisplay';
 import './InstructorQuestionsManager.css';
 
 export const InstructorQuestionsManager = () => {
@@ -258,14 +259,22 @@ export const InstructorQuestionsManager = () => {
 
                 <div className="inquiry-question-block">
                   <div className="inquiry-user-meta">
-                    {q.userAvatar ? (
-                      <img src={q.userAvatar} alt={q.userName} className="inquiry-user-avatar" />
-                    ) : (
-                      <div className="inquiry-avatar-fallback">
-                        {(q.userName || 'L').charAt(0).toUpperCase()}
-                      </div>
-                    )}
-                    <span className="user-name">{q.userName || 'Learner'}</span>
+                    {(() => {
+                      const qaAuthorName = getQaAuthorName(q);
+                      const qaAuthorAvatar = getQaAuthorAvatar(q);
+                      return (
+                        <>
+                          {qaAuthorAvatar ? (
+                            <img src={qaAuthorAvatar} alt={qaAuthorName} className="inquiry-user-avatar" />
+                          ) : (
+                            <div className="inquiry-avatar-fallback">
+                              {qaAuthorName.charAt(0).toUpperCase()}
+                            </div>
+                          )}
+                          <span className="user-name">{qaAuthorName}</span>
+                        </>
+                      );
+                    })()}
                     <span className="date-posted">
                       {q.createdAt
                         ? new Date(q.createdAt).toLocaleDateString(undefined, {

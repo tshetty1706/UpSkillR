@@ -334,15 +334,60 @@
 
 .dark .course-view-btn,
 [data-theme="dark"] .course-view-btn {
-  background-color: var(--brand-primary, #39D95F) !important;
-  color: #090F13 !important;
+  background-color: var(--brand-primary) !important;
+  color: var(--btn-primary-text) !important;
   font-weight: 700 !important;
 }
 
 .dark .course-view-btn:hover,
 [data-theme="dark"] .course-view-btn:hover {
-  background-color: #50E76F !important;
-  color: #090F13 !important;
+  background-color: var(--brand-primary-hover) !important;
+  color: var(--btn-primary-text) !important;
+}
+
+.course-card-action-row--split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.course-card-action-row--split .course-view-btn {
+  width: 100%;
+  padding: 0 10px !important;
+  white-space: nowrap;
+}
+
+.course-view-btn--secondary {
+  background-color: transparent !important;
+  border: 1px solid var(--border) !important;
+  color: var(--text-primary) !important;
+}
+
+.course-view-btn--secondary:hover {
+  background-color: var(--brand-soft) !important;
+  border-color: var(--brand-primary) !important;
+  color: var(--brand-accent-text) !important;
+}
+
+.dark .course-view-btn--secondary,
+[data-theme="dark"] .course-view-btn--secondary {
+  background-color: transparent !important;
+  border-color: var(--border) !important;
+  color: var(--text-primary) !important;
+}
+
+.dark .course-view-btn--secondary:hover,
+[data-theme="dark"] .course-view-btn--secondary:hover {
+  background-color: var(--brand-soft) !important;
+  border-color: var(--brand-primary) !important;
+  color: var(--brand-primary) !important;
+}
+
+.course-view-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed !important;
+  transform: none !important;
 }
 
 /* Responsive Handling */

@@ -3,7 +3,6 @@ import {
   HelpCircle,
   Clock,
   CheckCircle2,
-  XCircle,
   AlertTriangle,
   RotateCcw,
   Award,
@@ -27,11 +26,10 @@ export const InstructorAssessmentsReview = ({ user }) => {
   const [loading, setLoading] = useState(true);
   const [submissions, setSubmissions] = useState([]);
   const [courses, setCourses] = useState([]);
-  const [stats, setStats] = useState({ total: 0, pendingAppeals: 0, passed: 0, failed: 0 });
+  const [stats, setStats] = useState({ total: 0, pendingAppeals: 0 });
 
   // Filters & Search
   const [courseFilter, setCourseFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('all');
   const [appealFilter, setAppealFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -49,18 +47,18 @@ export const InstructorAssessmentsReview = ({ user }) => {
 
   useEffect(() => {
     fetchReviewData();
-  }, [courseFilter, statusFilter, appealFilter]);
+  }, [courseFilter, appealFilter]);
 
   const fetchReviewData = async () => {
     setLoading(true);
     try {
-      let url = `${API_BASE}/courses/instructor/assessments-review?courseFilter=${courseFilter}&statusFilter=${statusFilter}&appealFilter=${appealFilter}`;
+      let url = `${API_BASE}/courses/instructor/assessments-review?courseFilter=${courseFilter}&appealFilter=${appealFilter}`;
       const res = await fetch(url, { headers: getAuthHeader() });
       const data = await res.json();
       if (data.success) {
         setSubmissions(data.submissions || []);
         setCourses(data.courses || []);
-        setStats(data.stats || { total: 0, pendingAppeals: 0, passed: 0, failed: 0 });
+        setStats(data.stats || { total: 0, pendingAppeals: 0 });
       } else {
         toast.error(data.message || 'Failed to load submissions review');
       }
@@ -174,24 +172,6 @@ export const InstructorAssessmentsReview = ({ user }) => {
           <span className="stat-value">{stats.pendingAppeals}</span>
           <span className="stat-subtext">Learners requesting remediation</span>
         </div>
-
-        <div className="review-stat-card">
-          <div className="stat-card-top">
-            <span className="stat-label">Passed / Completed</span>
-            <CheckCircle2 size={18} className="stat-icon-success" />
-          </div>
-          <span className="stat-value">{stats.passed}</span>
-          <span className="stat-subtext">Met pass threshold</span>
-        </div>
-
-        <div className="review-stat-card">
-          <div className="stat-card-top">
-            <span className="stat-label">Failed / Retrying</span>
-            <XCircle size={18} className="stat-icon-danger" />
-          </div>
-          <span className="stat-value">{stats.failed}</span>
-          <span className="stat-subtext">Under review or in cooldown</span>
-        </div>
       </div>
 
       {/* ── Filter & Search Controls ── */}
@@ -218,18 +198,6 @@ export const InstructorAssessmentsReview = ({ user }) => {
             {courses.map(c => (
               <option key={c._id} value={c._id}>{c.title}</option>
             ))}
-          </select>
-
-          {/* Status filter */}
-          <select
-            className="filter-select"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-          >
-            <option value="all">All Results</option>
-            <option value="passed">Passed</option>
-            <option value="failed">Failed</option>
-            <option value="pending">Pending</option>
           </select>
 
           {/* Appeal filter */}
@@ -317,14 +285,11 @@ export const InstructorAssessmentsReview = ({ user }) => {
                         </div>
                       </td>
 
-                      {/* Score / Result */}
+                      {/* Score */}
                       <td>
                         <div className="score-cell">
                           <span className="score-percentage">
                             {sub.percentage ? `${Math.round(sub.percentage)}%` : `${sub.totalScore}/${sub.maxScore}`}
-                          </span>
-                          <span className={`result-pill ${sub.gradeResult || 'pending'}`}>
-                            {sub.gradeResult === 'passed' ? 'Passed' : sub.gradeResult === 'failed' ? 'Failed' : 'Pending'}
                           </span>
                         </div>
                       </td>
@@ -333,9 +298,9 @@ export const InstructorAssessmentsReview = ({ user }) => {
                       <td>
                         <div className="status-cell">
                           {sub.manuallyMarkedComplete && (
-                            <span className="manual-pass-badge" title="Manually passed by instructor">
+                            <span className="manual-pass-badge" title="Manually marked complete by instructor">
                               <ShieldCheck size={13} />
-                              <span>Manual Pass</span>
+                              <span>Manual Complete</span>
                             </span>
                           )}
                           {cooldownLeft ? (
@@ -400,7 +365,7 @@ export const InstructorAssessmentsReview = ({ user }) => {
                             <span>Grant Attempt</span>
                           </button>
 
-                          {sub.gradeResult !== 'passed' && (
+                          {!sub.manuallyMarkedComplete && (
                             <button
                               type="button"
                               className="btn-action-pass"
@@ -412,7 +377,7 @@ export const InstructorAssessmentsReview = ({ user }) => {
                               title="Manually mark complete"
                             >
                               <CheckCircle2 size={14} />
-                              <span>Pass</span>
+                              <span>Complete</span>
                             </button>
                           )}
 

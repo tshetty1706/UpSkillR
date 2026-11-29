@@ -42,6 +42,7 @@
 
   /* Layout & Fonts */
   --font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-family-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
@@ -68,6 +69,26 @@
   --icon-secondary: #35443B;
   --icon-muted: #56675D;
   --focus-ring: rgba(17, 104, 48, 0.25);
+
+  /* Shared Course Hero Surface, Chip & Card Tokens (Single Source of Truth) */
+  --course-hero-bg: linear-gradient(135deg, #052217 0%, #083323 50%, #0c432f 100%);
+  --course-hero-glow: radial-gradient(circle, rgba(16, 185, 129, 0.15) 0%, transparent 70%);
+  --course-hero-border: rgba(255, 255, 255, 0.08);
+  --course-hero-text: #FFFFFF;
+  --course-hero-text-muted: rgba(255, 255, 255, 0.86);
+  --course-hero-text-subtle: rgba(255, 255, 255, 0.72);
+  --course-hero-accent-text: #6EE7B7;
+  --course-hero-chip-bg: rgba(2, 20, 14, 0.45);
+  --course-hero-chip-border: rgba(255, 255, 255, 0.16);
+  --course-hero-level-bg: rgba(16, 185, 129, 0.18);
+  --course-hero-level-border: rgba(16, 185, 129, 0.36);
+  --course-hero-level-text: #6EE7B7;
+  --course-hero-inset-bg: rgba(2, 20, 14, 0.45);
+  --course-hero-inset-border: rgba(255, 255, 255, 0.16);
+  --course-hero-thumb-bg: #02140E;
+  --course-hero-thumb-border: rgba(255, 255, 255, 0.18);
+  --course-hero-card-bg: var(--surface);
+  --course-hero-card-border: var(--border);
 
   /* Semantic Status Colors – Light Mode */
   --color-success: #16A34A;
@@ -157,6 +178,79 @@
   --color-error: #EF4444;
   --color-error-bg: rgba(239, 68, 68, 0.1);
   --color-error-border: rgba(239, 68, 68, 0.25);
+
+  /* Shared Course Hero Surface, Chip & Card Tokens – Dark Mode */
+  --course-hero-bg: linear-gradient(135deg, #052217 0%, #083323 50%, #0c432f 100%);
+  --course-hero-glow: radial-gradient(circle, rgba(16, 185, 129, 0.15) 0%, transparent 70%);
+  --course-hero-border: rgba(16, 185, 129, 0.16);
+  --course-hero-chip-bg: rgba(2, 20, 14, 0.56);
+  --course-hero-chip-border: rgba(16, 185, 129, 0.22);
+  --course-hero-level-bg: rgba(16, 185, 129, 0.2);
+  --course-hero-level-border: rgba(16, 185, 129, 0.38);
+  --course-hero-level-text: #6EE7B7;
+  --course-hero-inset-bg: rgba(2, 20, 14, 0.62);
+  --course-hero-inset-border: rgba(16, 185, 129, 0.22);
+  --course-hero-thumb-bg: #02140E;
+  --course-hero-thumb-border: rgba(16, 185, 129, 0.22);
+  --course-hero-card-bg: var(--surface);
+  --course-hero-card-border: rgba(16, 185, 129, 0.22);
+}
+
+/* Shared Hero Surface Wrapper Class (used by CourseLearningPage & CourseOverviewPage) */
+.upskillr-course-hero-surface {
+  background: var(--course-hero-bg);
+  color: var(--course-hero-text);
+  border-bottom: 1px solid var(--course-hero-border);
+  position: relative;
+  overflow: clip;
+}
+
+.upskillr-course-hero-surface::before {
+  content: '';
+  position: absolute;
+  top: -40%;
+  right: 10%;
+  width: 500px;
+  height: 500px;
+  background: var(--course-hero-glow);
+  pointer-events: none;
+}
+
+/* Shared Surface Cards, Pills, Tables & Primary Action Utilities */
+.upskillr-surface-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+  transition: var(--theme-transition);
+}
+
+.upskillr-muted-card {
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  transition: var(--theme-transition);
+}
+
+.upskillr-pill-emerald {
+  background-color: var(--badge-bg);
+  color: var(--badge-text);
+  border: 1px solid var(--stats-border);
+  border-radius: var(--radius-pill);
+}
+
+.upskillr-btn-primary {
+  background-color: var(--brand-primary);
+  color: var(--btn-primary-text);
+  border: none;
+  border-radius: var(--radius-md);
+  transition: var(--theme-transition);
+}
+
+.upskillr-btn-primary:hover:not(:disabled) {
+  background-color: var(--brand-primary-hover);
 }
 
 * {

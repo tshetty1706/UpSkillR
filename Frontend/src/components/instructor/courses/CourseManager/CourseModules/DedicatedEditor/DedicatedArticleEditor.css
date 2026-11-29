@@ -61,7 +61,7 @@
 
 .dark .dae-btn-back-circle,
 [data-theme="dark"] .dae-btn-back-circle {
-  background: var(--surface-card, #121c16);
+  background: var(--surface);
   border-color: var(--border, #22372b);
   color: var(--text-primary, #f5f7f6);
 }
@@ -189,23 +189,23 @@
 }
 
 .dae-status-pill.published {
-  background: rgba(22, 163, 74, 0.12);
-  color: #16a34a;
-  border-color: rgba(22, 163, 74, 0.25);
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  border-color: var(--stats-border);
 }
 
 .dae-status-pill.published .dae-status-dot {
-  background: #16a34a;
+  background: var(--color-success);
 }
 
 .dae-status-pill.draft {
-  background: rgba(217, 119, 6, 0.12);
-  color: #d97706;
-  border-color: rgba(217, 119, 6, 0.25);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  border-color: var(--border);
 }
 
 .dae-status-pill.draft .dae-status-dot {
-  background: #d97706;
+  background: var(--color-warning);
 }
 
 /* Save Article Button */
@@ -215,8 +215,8 @@
   gap: 5px;
   padding: 6px 14px;
   border-radius: var(--radius-md, 7px);
-  background: var(--brand-primary, #116830);
-  color: #ffffff;
+  background: var(--brand-primary);
+  color: var(--btn-primary-text);
   font-size: 0.82rem;
   font-weight: 600;
   border: none;
@@ -254,7 +254,7 @@
 
 .dark .dae-card,
 [data-theme="dark"] .dae-card {
-  background: var(--surface-card, #121c16);
+  background: var(--surface);
   border-color: var(--border, #22372b);
 }
 
@@ -295,13 +295,13 @@
   height: 26px;
   border-radius: 5px;
   background: rgba(16, 185, 129, 0.12);
-  color: #10b981;
+  color: var(--brand-primary);
 }
 
 .dark .dae-icon-badge,
 [data-theme="dark"] .dae-icon-badge {
   background: rgba(57, 217, 95, 0.15);
-  color: #39d95f;
+  color: var(--brand-primary);
 }
 
 .dae-card-title {
@@ -365,7 +365,7 @@
 }
 
 .dae-req {
-  color: #ef4444;
+  color: var(--color-error);
 }
 
 .dae-form-input {
@@ -438,7 +438,7 @@
 
 .dark .dae-view-mode-tabs,
 [data-theme="dark"] .dae-view-mode-tabs {
-  background: var(--surface-card, #121c16);
+  background: var(--surface);
   border-color: var(--border, #22372b);
 }
 
@@ -500,7 +500,7 @@
 
 .dark .dae-btn-import-md,
 [data-theme="dark"] .dae-btn-import-md {
-  background: var(--surface-card, #121c16);
+  background: var(--surface);
   border-color: var(--border, #22372b);
   color: var(--text-primary, #f5f7f6);
 }
@@ -562,7 +562,7 @@
 
 .dark .dae-tool-btn:hover,
 [data-theme="dark"] .dae-tool-btn:hover {
-  background: var(--surface-card, #121c16);
+  background: var(--surface);
   color: var(--brand-primary, #39d95f);
 }
 
@@ -646,7 +646,7 @@
 
 .dark .dae-pane-preview,
 [data-theme="dark"] .dae-pane-preview {
-  background: var(--surface-card, #121c16);
+  background: var(--surface);
   border-left-color: var(--border, #22372b);
 }
 
@@ -730,52 +730,35 @@
 }
 
 .dae-inline-code {
-  font-family: 'Fira Code', Consolas, Monaco, monospace;
+  font-family: var(--font-family-mono);
   font-size: 0.8em;
   padding: 2px 5px;
   border-radius: 4px;
-  background: var(--surface-muted, #f1f5f9);
-  color: #0f766e;
-  border: 1px solid var(--border-subtle, #e2e8f0);
-}
-
-.dark .dae-inline-code,
-[data-theme="dark"] .dae-inline-code {
-  background: #10261b;
-  color: #39d95f;
-  border-color: #22372b;
+  background: var(--brand-soft);
+  color: var(--brand-accent-text);
+  border: 1px solid var(--stats-border);
 }
 
 .dae-link {
-  color: var(--brand-primary, #116830);
+  color: var(--brand-primary);
   text-decoration: underline;
   text-underline-offset: 2px;
-}
-
-.dark .dae-link,
-[data-theme="dark"] .dae-link {
-  color: var(--brand-primary, #39d95f);
 }
 
 .dae-image-blocked {
   display: inline-block;
   padding: 2px 6px;
   border-radius: 4px;
-  background: rgba(239, 68, 68, 0.08);
-  color: #ef4444;
+  background: var(--color-error-bg);
+  color: var(--color-error);
   font-size: 0.74rem;
   font-style: italic;
 }
 
 .dae-hr {
   border: none;
-  border-top: 1px solid var(--border-subtle, #e2eae5);
+  border-top: 1px solid var(--border-subtle);
   margin: 16px 0;
-}
-
-.dark .dae-hr,
-[data-theme="dark"] .dae-hr {
-  border-top-color: var(--border, #22372b);
 }
 
 /* Code Blocks with Copy */
@@ -783,9 +766,9 @@
   margin: 12px 0;
   border-radius: 7px;
   overflow: hidden;
-  border: 1px solid var(--border, #cbd5e1);
-  background: #0f172a;
-  color: #f8fafc;
+  border: 1px solid var(--border);
+  background: #101B18;
+  color: #F5F7F6;
 }
 
 .dae-codeblock-header {
@@ -793,18 +776,18 @@
   align-items: center;
   justify-content: space-between;
   padding: 5px 10px;
-  background: #1e293b;
-  border-bottom: 1px solid #334155;
+  background: #13221D;
+  border-bottom: 1px solid #1D3329;
   font-size: 0.72rem;
   font-weight: 600;
-  color: #94a3b8;
+  color: #A7B3AD;
   text-transform: uppercase;
 }
 
 .dae-codeblock-copy-btn {
   background: transparent;
-  border: 1px solid #475569;
-  color: #cbd5e1;
+  border: 1px solid #2A4839;
+  color: #A7B3AD;
   padding: 2px 8px;
   border-radius: 4px;
   font-size: 0.68rem;
@@ -813,14 +796,14 @@
 }
 
 .dae-codeblock-copy-btn:hover {
-  background: #334155;
-  color: #ffffff;
+  background: #1D3329;
+  color: #F5F7F6;
 }
 
 .dae-codeblock-copy-btn.copied {
-  background: #10b981;
-  border-color: #10b981;
-  color: #ffffff;
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: var(--btn-primary-text);
 }
 
 .dae-codeblock-body {
@@ -921,7 +904,7 @@
 
 .dark .dae-modal-box,
 [data-theme="dark"] .dae-modal-box {
-  background: var(--surface-card, #121c16);
+  background: var(--surface);
   border-color: var(--border, #22372b);
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6);
 }
@@ -931,7 +914,7 @@
   height: 48px;
   border-radius: 50%;
   background: rgba(239, 68, 68, 0.1);
-  color: #ef4444;
+  color: var(--color-error);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -999,7 +982,7 @@
   border-radius: var(--radius-md, 7px);
   border: 1px solid rgba(239, 68, 68, 0.2);
   background: rgba(239, 68, 68, 0.08);
-  color: #ef4444;
+  color: var(--color-error);
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
@@ -1008,7 +991,7 @@
 }
 
 .dae-btn-modal-discard:hover {
-  background: #ef4444;
+  background: var(--color-error);
   color: #ffffff;
 }
 

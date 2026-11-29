@@ -198,7 +198,7 @@
   height: 18px;
   border-radius: 50%;
   background-color: var(--brand-primary, #116830);
-  color: #ffffff;
+  color: var(--btn-primary-text);
   flex-shrink: 0;
 }
 
@@ -447,51 +447,51 @@
 
 .dark .review-chip,
 .dark .btn-edit-shortcut {
-  background-color: var(--surface-elevated, #162420);
-  border-color: var(--border, #243831);
-  color: #d1d5db;
+  background-color: var(--surface-elevated);
+  border-color: var(--border);
+  color: var(--text-secondary);
 }
 
 .dark .btn-preview-shortcut,
 .dark .cert-status-pill,
 .dark .success-icon-badge {
   background-color: rgba(57, 217, 95, 0.15);
-  color: var(--brand-primary, #39d95f);
+  color: var(--brand-primary);
 }
 
 .dark .review-header-icon,
 .dark .banner-icon,
 .dark .banner-text h4 {
-  color: var(--brand-primary, #39d95f);
+  color: var(--brand-primary);
 }
 
 .dark .curriculum-notice-banner {
   background-color: rgba(57, 217, 95, 0.08);
-  border-color: var(--brand-primary, #39d95f);
+  border-color: var(--brand-primary);
 }
 
 .dark .btn-create-course-final,
 .dark .btn-success-workspace {
-  background-color: var(--brand-primary, #39d95f);
-  color: #090f13;
+  background-color: var(--brand-primary);
+  color: var(--btn-primary-text);
   box-shadow: 0 4px 14px rgba(57, 217, 95, 0.25);
 }
 
 .dark .review-skill-point-chip {
   background-color: rgba(57, 217, 95, 0.12);
-  border-color: var(--border, #243831);
-  color: #e5e7eb;
+  border-color: var(--border);
+  color: var(--text-primary);
 }
 
 .dark .review-point-marker {
-  background-color: var(--brand-primary, #39d95f);
-  color: #090f13;
+  background-color: var(--brand-primary);
+  color: var(--btn-primary-text);
 }
 
 .dark .review-highlight-pill {
-  background-color: var(--surface-elevated, #162420);
-  border-color: var(--border, #243831);
-  color: #e5e7eb;
+  background-color: var(--surface-elevated);
+  border-color: var(--border);
+  color: var(--text-primary);
 }
 
 /* Tablet responsiveness */

@@ -42,6 +42,7 @@ import { useNavigationLoading, usePageLoading } from '../../context/useNavigatio
 import { API_BASE } from '../../config/api';
 import { getCourseReturnUrl, getCourseReturnLabel, navigateTo } from '../../utils/navigationHelper';
 import { getReviewerDisplayName, getReviewerAvatar } from '../../utils/reviewerDisplay';
+import { getQaAuthorName, getQaAuthorAvatar } from '../../utils/qaAuthorDisplay';
 import { isCourseCertificateEnabled } from '../../utils/courseCertificate';
 import './CourseLearningPage.css';
 
@@ -215,23 +216,71 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
     setQuestions([]);
 
     const token = sessionStorage.getItem('upskillr_token') || localStorage.getItem('upskillr_token');
-    const authHeaders = {};
-    if (token) authHeaders['Authorization'] = `Bearer ${token}`;
+    if (!token) {
+      sessionStorage.setItem('upskillr_redirect_after_login', window.location.pathname + window.location.search);
+      const overviewPath = `/courses/${courseId}`;
+      window.history.replaceState({}, '', overviewPath);
+      window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: overviewPath } }));
+      setLoading(false);
+      return;
+    }
+
+    const authHeaders = { Authorization: `Bearer ${token}` };
 
     try {
-      // 1. Fetch Course Structure & Content + Public Overview (Reviews, Q&A)
-      const [courseRes, overviewRes] = await Promise.all([
-        fetch(`${API_BASE}/courses/public/${courseId}`, { headers: authHeaders }),
+      // 1. Fetch Protected Enrolled Course Structure, Progress & Overview Data
+      const [learningRes, overviewRes] = await Promise.all([
+        fetch(`${API_BASE}/courses/${courseId}/learning`, {
+          headers: authHeaders,
+          credentials: 'include'
+        }),
         fetch(`${API_BASE}/courses/public/${courseId}/overview`, { headers: authHeaders }).catch(() => null)
       ]);
-      const courseData = await courseRes.json();
+      const learningData = await learningRes.json().catch(() => ({}));
 
-      if (!courseData.success || !courseData.course) {
-        setError(courseData.message || 'Course content could not be loaded.');
+      if (learningRes.status === 401) {
+        sessionStorage.setItem('upskillr_redirect_after_login', window.location.pathname + window.location.search);
+        window.history.replaceState({}, '', '/login');
+        window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: '/login' } }));
         setLoading(false);
         return;
       }
-      setCourse(courseData.course);
+
+      if (learningRes.status === 403 && learningData?.code === 'NOT_ENROLLED') {
+        toast.info('Please enroll in this course first to access modules and lessons.');
+        const overviewPath = `/courses/${courseId}`;
+        window.history.replaceState({}, '', overviewPath);
+        window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: overviewPath } }));
+        setLoading(false);
+        return;
+      }
+
+      if (!learningRes.ok || !learningData.success || !learningData.course) {
+        setError(learningData.message || 'Course content could not be loaded.');
+        setLoading(false);
+        return;
+      }
+
+      const loadedCourse = learningData.course;
+      if (typeof learningData.certificateEnabled === 'boolean') {
+        loadedCourse.certificate = learningData.certificateEnabled;
+        loadedCourse.certificateSettings = { enabled: learningData.certificateEnabled };
+      }
+      setCourse(loadedCourse);
+
+      if (learningData.enrolment) {
+        setEnrolment(learningData.enrolment);
+        setBackendProgress({
+          progressPercentage: learningData.progressPercentage ?? 0,
+          completedContentsCount: learningData.completedContentsCount ?? 0,
+          totalContentsCount: learningData.totalContentsCount ?? 1,
+          isCompleted: Boolean(learningData.isCompleted),
+          modulesProgress: Array.isArray(learningData.modulesProgress) ? learningData.modulesProgress : []
+        });
+      } else {
+        setEnrolment(null);
+        setBackendProgress(null);
+      }
 
       if (overviewRes && overviewRes.ok) {
         const overviewData = await overviewRes.json().catch(() => null);
@@ -263,47 +312,8 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
         // Fallback to overview data
       }
 
-      // 2. Fetch Learner Enrollment & Progress
+      // 3. Fetch Learner Announcements (Notice Board) & Certificates
       if (token) {
-        try {
-          const progressRes = await fetch(`${API_BASE}/courses/${courseId}/progress`, {
-            headers: authHeaders
-          });
-          const progressData = await progressRes.json();
-          if (progressData.success && typeof progressData.certificateEnabled === 'boolean') {
-            setCourse((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    certificate: progressData.certificateEnabled,
-                    certificateSettings: { enabled: progressData.certificateEnabled }
-                  }
-                : prev
-            );
-            if (!progressData.certificateEnabled) {
-              setUserCertificate(null);
-            }
-          }
-          if (progressData.success && progressData.enrolment) {
-            setEnrolment(progressData.enrolment);
-            setBackendProgress({
-              progressPercentage: progressData.progressPercentage ?? 0,
-              completedContentsCount: progressData.completedContentsCount ?? 0,
-              totalContentsCount: progressData.totalContentsCount ?? 1,
-              isCompleted: Boolean(progressData.isCompleted),
-              modulesProgress: Array.isArray(progressData.modulesProgress) ? progressData.modulesProgress : []
-            });
-          } else {
-            setEnrolment(null);
-            setBackendProgress(null);
-          }
-        } catch (e) {
-          console.warn('Progress fetch notice:', e);
-          setEnrolment(null);
-          setBackendProgress(null);
-        }
-
-        // 3. Fetch Learner Announcements (Notice Board)
         try {
           const noticesRes = await fetch(`${API_BASE}/courses/${courseId}/learner-announcements`, {
             headers: authHeaders
@@ -363,11 +373,10 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
     const token = sessionStorage.getItem('upskillr_token') || localStorage.getItem('upskillr_token');
     const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
     try {
-      const [reviewsRes, courseRes, progressRes, certRes] = await Promise.all([
+      const [reviewsRes, learningRes, certRes] = await Promise.all([
         fetch(`${API_BASE}/courses/${courseId}/reviews`, { headers: authHeaders }).catch(() => null),
-        fetch(`${API_BASE}/courses/public/${courseId}`, { headers: authHeaders }).catch(() => null),
         token
-          ? fetch(`${API_BASE}/courses/${courseId}/progress`, { headers: authHeaders }).catch(() => null)
+          ? fetch(`${API_BASE}/courses/${courseId}/learning`, { headers: authHeaders, credentials: 'include' }).catch(() => null)
           : Promise.resolve(null),
         token
           ? fetch(`${API_BASE}/certificates/me`, { headers: authHeaders }).catch(() => null)
@@ -380,28 +389,19 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
           setReviews(rData.reviews);
         }
       }
-      if (courseRes && courseRes.ok) {
-        const cData = await courseRes.json().catch(() => null);
-        if (cData?.success && cData.course) {
-          setCourse(cData.course);
-        }
-      }
-      if (progressRes && progressRes.ok) {
-        const pData = await progressRes.json().catch(() => null);
+      if (learningRes && learningRes.ok) {
+        const pData = await learningRes.json().catch(() => null);
         if (pData?.success) {
-          if (typeof pData.certificateEnabled === 'boolean') {
-            setCourse((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    certificate: pData.certificateEnabled,
-                    certificateSettings: { enabled: pData.certificateEnabled }
-                  }
-                : prev
-            );
-            if (!pData.certificateEnabled) {
-              setUserCertificate(null);
+          if (pData.course) {
+            const refreshedCourse = { ...pData.course };
+            if (typeof pData.certificateEnabled === 'boolean') {
+              refreshedCourse.certificate = pData.certificateEnabled;
+              refreshedCourse.certificateSettings = { enabled: pData.certificateEnabled };
             }
+            setCourse(refreshedCourse);
+          }
+          if (typeof pData.certificateEnabled === 'boolean' && !pData.certificateEnabled) {
+            setUserCertificate(null);
           }
           if (pData.enrolment) {
             setEnrolment(pData.enrolment);
@@ -1136,7 +1136,7 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
   return (
     <div className="course-learning-page-container">
       {/* ─── 1. COMPACT HERO BANNER (Matches Reference Image 1) ─── */}
-      <section className="learning-hero-banner compact-hero" aria-label="Course Overview Hero">
+      <section className="learning-hero-banner compact-hero upskillr-course-hero-surface" aria-label="Course Overview Hero">
         <div className="learning-banner-inner">
           {/* Top Left Navigation Back Button */}
           <div className="banner-top-nav-row">
@@ -1546,9 +1546,9 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
         {activeTab === 'leaderboard' && (
           <div className="tab-pane-container leaderboard-tab-pane">
             <CourseLeaderboardView
+              key={courseId}
               courseId={courseId}
               courseTitle={course?.title}
-              user={user}
             />
           </div>
         )}
@@ -1837,6 +1837,8 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
                   const replyName = q.instructorName || instructorName;
                   const replyAvatar = q.instructorAvatar || instructorAvatar;
                   const replyDesig = q.instructorDesignation || instructorDesignation;
+                  const qaAuthorName = getQaAuthorName(q);
+                  const qaAuthorAvatar = getQaAuthorAvatar(q);
 
                   return (
                     <div
@@ -1847,19 +1849,19 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
                       {/* Learner Info Header + Status Badge */}
                       <div className="qa-card-top-bar">
                         <div className="qa-learner-info">
-                          {q.userAvatar ? (
+                          {qaAuthorAvatar ? (
                             <img
-                              src={q.userAvatar}
-                              alt={q.userName || 'Learner'}
+                              src={qaAuthorAvatar}
+                              alt={qaAuthorName}
                               className="qa-learner-avatar-img"
                             />
                           ) : (
                             <div className="qa-avatar-fallback">
-                              {(q.userName || 'L').charAt(0).toUpperCase()}
+                              {qaAuthorName.charAt(0).toUpperCase()}
                             </div>
                           )}
                           <div className="qa-learner-details">
-                            <span className="qa-learner-name">{q.userName || 'Learner'}</span>
+                            <span className="qa-learner-name">{qaAuthorName}</span>
                             <span className="qa-post-time">
                               <Clock size={11} />
                               {q.createdAt

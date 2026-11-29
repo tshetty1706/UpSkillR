@@ -189,13 +189,13 @@
 }
 
 .quicknav-icon-wrap.explore {
-  background-color: rgba(59, 130, 246, 0.12);
-  color: #3b82f6;
+  background-color: var(--color-info-bg);
+  color: var(--color-info);
 }
 
 .quicknav-icon-wrap.bookmarks {
-  background-color: rgba(245, 158, 11, 0.12);
-  color: #f59e0b;
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning);
 }
 
 .quicknav-info {
