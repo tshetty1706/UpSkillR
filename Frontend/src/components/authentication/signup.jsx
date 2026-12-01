@@ -34,11 +34,12 @@ export default function SignUp() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // Email Verification OTP State
+  // Email Verification OTP State (kept strictly in React component state, never persisted before verification)
   const [showOtpStep, setShowOtpStep] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [unverifiedEmail, setUnverifiedEmail] = useState('');
   const [otpChallengeId, setOtpChallengeId] = useState(null);
+  const [verificationToken, setVerificationToken] = useState(null);
   const [countdown, setCountdown] = useState(30);
   const [canResend, setCanResend] = useState(false);
   const [otpLoading, setOtpLoading] = useState(false);
@@ -233,17 +234,17 @@ export default function SignUp() {
         throw new Error(data.message || 'Registration failed.');
       }
 
-      // Backend prepares unverified account in MongoDB and sends 30s OTP email.
-      // Show the OTP verification step so the user can verify and complete registration.
-      setUnverifiedEmail(formData.email);
+      // Backend validated input and sent signed 30s OTP without storing any user or pending record.
+      setUnverifiedEmail(data.email || formData.email.trim().toLowerCase());
       setOtpChallengeId(data.challengeId || null);
+      setVerificationToken(data.verificationToken || null);
       setCountdown(data.expiresInSeconds || 30);
       setCanResend(false);
       setOtpCode('');
       setShowOtpStep(true);
       setAuthAlert({
         type: 'info',
-        message: `Verification code sent to ${formData.email}. Enter the 6-digit code below to complete registration.`
+        message: `Verification code sent to ${data.email || formData.email}. Enter the 6-digit code below to complete registration.`
       });
     } catch (err) {
       const regErrorMsg = err.message || 'Registration failed. Please try again.';
@@ -261,6 +262,11 @@ export default function SignUp() {
       return;
     }
 
+    if (!verificationToken) {
+      setAuthAlert({ type: 'error', message: 'Verification session missing or expired. Please sign up again.' });
+      return;
+    }
+
     setOtpLoading(true);
 
     try {
@@ -269,9 +275,13 @@ export default function SignUp() {
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: unverifiedEmail,
+          fullName: formData.fullName.trim(),
+          email: (unverifiedEmail || formData.email).trim().toLowerCase(),
+          password: formData.password,
+          role,
           otp: otpCode.trim(),
-          challengeId: otpChallengeId
+          challengeId: otpChallengeId,
+          verificationToken
         })
       });
 
@@ -289,14 +299,44 @@ export default function SignUp() {
         throw new Error(data.message || 'OTP Verification failed.');
       }
 
+      // Account verified and created: complete authentication flow & clear transient registration state
+      if (data.token && data.user) {
+        sessionStorage.setItem('upskillr_token', data.token);
+        sessionStorage.setItem('upskillr_user', JSON.stringify(data.user));
+        window.dispatchEvent(new Event('upskillr_user_updated'));
+      }
+      localStorage.removeItem('upskillr_token');
+      localStorage.removeItem('upskillr_user');
+
+      if (data.dailyReward?.awarded) {
+        window.dispatchEvent(new CustomEvent('upskillr_points_updated', { detail: { points: 1 } }));
+      }
+
+      setFormData({ fullName: '', email: '', password: '', confirmPassword: '' });
+      setOtpCode('');
+      setVerificationToken(null);
+      setOtpChallengeId(null);
+
       setAuthAlert({
         type: 'success',
-        message: 'Email verified successfully! Please sign in with your email and password.'
+        message: 'Email verified and account created! Redirecting to your dashboard...'
       });
 
+      const redirectPath = sessionStorage.getItem('upskillr_redirect_after_login');
       setTimeout(() => {
-        navigate('/login');
-      }, 1200);
+        if (redirectPath) {
+          sessionStorage.removeItem('upskillr_redirect_after_login');
+          navigate(redirectPath);
+        } else if (data.user?.role === 'instructor') {
+          if (data.user?.applicationStatus === 'submitted') {
+            navigate('/instructor/dashboard');
+          } else {
+            navigate('/instructor/application');
+          }
+        } else {
+          navigate('/learner/dashboard');
+        }
+      }, 600);
     } catch (err) {
       const otpErrorMsg = err.message || 'Invalid or expired OTP code.';
       setAuthAlert({ type: 'error', message: otpErrorMsg });
@@ -315,7 +355,14 @@ export default function SignUp() {
       const response = await fetch(`${API_BASE_URL}/send-otp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: unverifiedEmail, purpose: 'signup' })
+        body: JSON.stringify({
+          fullName: formData.fullName.trim(),
+          email: (unverifiedEmail || formData.email).trim().toLowerCase(),
+          password: formData.password,
+          role,
+          verificationToken,
+          purpose: 'signup'
+        })
       });
 
       const data = await response.json();
@@ -325,6 +372,7 @@ export default function SignUp() {
       }
 
       setOtpChallengeId(data.challengeId);
+      setVerificationToken(data.verificationToken || null);
       setCountdown(data.expiresInSeconds || 30);
       setCanResend(false);
 
@@ -338,6 +386,16 @@ export default function SignUp() {
     } finally {
       setResendLoading(false);
     }
+  };
+
+  const handleBackToSignUpForm = () => {
+    setShowOtpStep(false);
+    setOtpCode('');
+    setVerificationToken(null);
+    setOtpChallengeId(null);
+    setCountdown(30);
+    setCanResend(false);
+    dismissAlert();
   };
 
   const handleGoogleOAuth = () => {
@@ -558,7 +616,15 @@ export default function SignUp() {
                   </button>
                 </div>
 
-                <div style={{ marginTop: '0.75rem', textAlign: 'center' }}>
+                <div style={{ marginTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.35rem', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    className="resend-btn"
+                    onClick={handleBackToSignUpForm}
+                    style={{ fontSize: '0.84rem' }}
+                  >
+                    ← Edit Registration Details
+                  </button>
                   <a
                     href="/login"
                     className="signin-link"

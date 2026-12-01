@@ -35,6 +35,13 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const axios = require('axios');
 const nodemailer = require('nodemailer');
+const {
+  hashIdentifier,
+  validateSignupPayload,
+  createSignupOtpChallenge,
+  validateSignupResendChallenge,
+  verifySignupOtpChallenge
+} = require('../utils/statelessSignupOtp');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'upskillr_jwt_secret_key_2026_super_secure';
 const RESET_TOKEN_SECRET = process.env.RESET_TOKEN_SECRET || process.env.JWT_SECRET || 'upskillr_secure_reset_hmac_secret_2026';
@@ -77,7 +84,8 @@ const checkOtpRateLimit = (ip, email, req = null, maxPerIp = 25, maxPerEmail = 1
     }
   }
   if (email) {
-    const emailHistory = (emailOtpAttempts.get(email) || []).filter(t => now - t < windowMs);
+    const emailKey = hashIdentifier(email);
+    const emailHistory = (emailOtpAttempts.get(emailKey) || []).filter(t => now - t < windowMs);
     if (emailHistory.length >= maxPerEmail) {
       const oldest = emailHistory[0];
       const retryAfter = Math.max(1, Math.ceil((windowMs - (now - oldest)) / 1000));
@@ -96,9 +104,10 @@ const recordOtpAttempt = (ip, email) => {
     ipOtpAttempts.set(ip, ipHistory);
   }
   if (email) {
-    const emailHistory = (emailOtpAttempts.get(email) || []).filter(t => now - t < windowMs);
+    const emailKey = hashIdentifier(email);
+    const emailHistory = (emailOtpAttempts.get(emailKey) || []).filter(t => now - t < windowMs);
     emailHistory.push(now);
-    emailOtpAttempts.set(email, emailHistory);
+    emailOtpAttempts.set(emailKey, emailHistory);
   }
 };
 
@@ -292,9 +301,6 @@ const sendOAuthAccountNoticeEmail = async (userEmail, provider) => {
   }
 };
 
-// Temporary In-Memory Store for Pending Registrations
-const pendingRegistrations = new Map();
-
 // Helper to fetch canonical application status for an instructor
 const getInstructorApplicationStatus = async (instructorId) => {
   try {
@@ -405,112 +411,43 @@ const sendVerificationOtpEmail = async (userEmail, otpCode, purpose = 'signup') 
   }
 };
 
-// 1. Manual Sign Up (Prepares unverified account in MongoDB, sends 30s OTP)
+// 1. Manual Sign Up (Stateless: validates details, checks uniqueness, sends 30s signed OTP WITHOUT saving user/pending data)
 exports.manualSignUp = async (req, res) => {
   try {
-    const { fullName, email, password, role } = req.body;
-
-    if (!fullName || !email || !password) {
-      return res.status(400).json({ success: false, message: 'Please provide full name, email, and password.' });
+    const validation = validateSignupPayload(req.body || {});
+    if (!validation.valid) {
+      return res.status(validation.status).json({ success: false, message: validation.message });
     }
 
-    if (password.length < 8) {
-      return res.status(400).json({ success: false, message: 'Password must be at least 8 characters long.' });
-    }
-
-    const normalizedEmail = email.toLowerCase().trim();
+    const { fullName, email: normalizedEmail, password, role: userRole } = validation;
     const clientIp = getClientIp(req);
 
-    // Rate limiting check
+    // Rate limiting check (uses keyed digest, never stores raw email)
     const rateCheck = checkOtpRateLimit(clientIp, normalizedEmail, req, 20, 8);
     if (rateCheck.limited) {
       res.setHeader('Retry-After', rateCheck.retryAfter);
       return res.status(429).json({ success: false, retryAfter: rateCheck.retryAfter, message: rateCheck.reason });
     }
 
-    // Check if user already exists in MongoDB
+    // Reject duplicate email without creating or mutating any DB record
     const existingUser = await findUserByEmail(normalizedEmail);
     if (existingUser) {
-      if (existingUser.isVerified) {
-        return res.status(400).json({ success: false, message: 'An account with this email address already exists.' });
-      }
-
-      // Existing unverified account: update details & generate fresh 30s OTP
-      const salt = await bcrypt.genSalt(10);
-      existingUser.password = await bcrypt.hash(password, salt);
-      existingUser.fullName = fullName.trim();
-      existingUser.role = role === 'instructor' ? 'instructor' : 'learner';
-      existingUser.authProvider = 'local';
-
-      const otpCode = generateSecureOtp();
-      const challengeId = crypto.randomUUID();
-      const now = Date.now();
-
-      existingUser.verificationOtp = hashOtp(otpCode);
-      existingUser.otpPurpose = 'signup';
-      existingUser.otpExpiresAt = new Date(now + 30 * 1000); // 30 seconds
-      existingUser.otpAttempts = 0;
-      existingUser.otpChallengeId = challengeId;
-      existingUser.otpResendCooldownUntil = new Date(now + 30 * 1000);
-
-      await existingUser.save();
-      recordOtpAttempt(clientIp, normalizedEmail);
-
-      try {
-        await sendVerificationOtpEmail(normalizedEmail, otpCode, 'signup');
-      } catch (emailErr) {
-        return res.status(500).json({
-          success: false,
-          message: 'Failed to deliver verification code to your email. Please try again.'
-        });
-      }
-
-      return res.status(200).json({
-        success: true,
-        message: 'Account created! Verification code sent to your email. Enter the code to complete registration.',
-        email: normalizedEmail,
-        challengeId,
-        expiresInSeconds: 30
-      });
+      return res.status(400).json({ success: false, message: 'An account with this email address already exists.' });
     }
 
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(password, salt);
-
-    // Generate cryptographically secure 6-digit OTP code & challenge ID
-    const otpCode = generateSecureOtp();
-    const challengeId = crypto.randomUUID();
-    const now = Date.now();
-    const otpExpiresAt = new Date(now + 30 * 1000); // 30 seconds
-
-    const userRole = role === 'instructor' ? 'instructor' : 'learner';
-    const TargetModel = userRole === 'instructor' ? Instructor : Learner;
-
-    // SAVE USER TO MONGO DB IMMEDIATELY WITH isVerified: false
-    const newUser = new TargetModel({
-      fullName: fullName.trim(),
+    // Generate cryptographically bound stateless OTP challenge (no DB, no Redis, no pending store)
+    const { otpCode, challengeId, verificationToken, expiresInSeconds } = createSignupOtpChallenge({
+      fullName,
       email: normalizedEmail,
-      password: hashedPassword,
-      role: userRole,
-      authProvider: 'local',
-      isVerified: false,
-      verificationOtp: hashOtp(otpCode),
-      otpPurpose: 'signup',
-      otpExpiresAt,
-      otpAttempts: 0,
-      otpChallengeId: challengeId,
-      otpResendCooldownUntil: new Date(now + 30 * 1000)
+      password,
+      role: userRole
     });
 
-    await newUser.save();
-    console.log(`[USER CREATED UNVERIFIED IN MONGO DB (${userRole}s collection)] ${newUser.email}`);
     recordOtpAttempt(clientIp, normalizedEmail);
 
-    // Send OTP Email
     try {
       await sendVerificationOtpEmail(normalizedEmail, otpCode, 'signup');
     } catch (emailErr) {
-      await TargetModel.findByIdAndDelete(newUser._id);
       return res.status(500).json({
         success: false,
         message: 'Failed to deliver verification email. Please check your email address and try again.'
@@ -519,29 +456,30 @@ exports.manualSignUp = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: 'Account created! Verification code sent to your email. Enter the code to complete registration.',
+      message: 'Verification code sent to your email. Enter the code to complete registration.',
       email: normalizedEmail,
       challengeId,
-      expiresInSeconds: 30
+      verificationToken,
+      expiresInSeconds
     });
   } catch (error) {
-    console.error('=== MANUAL SIGNUP ERROR ===', error);
+    console.error('=== MANUAL SIGNUP ERROR ===', error.message || error);
     return res.status(500).json({
       success: false,
-      message: error?.message || 'Failed to create account. Please try again.'
+      message: 'Failed to initiate registration. Please try again.'
     });
   }
 };
 
-// 2. Send / Resend Verification OTP (Supports both signup and login purposes)
+// 2. Send / Resend Verification OTP (Supports stateless signup resend AND existing login OTP)
 exports.sendOtp = async (req, res) => {
   try {
-    const { email, purpose } = req.body;
+    const { email, purpose, fullName, password, role, verificationToken } = req.body || {};
     if (!email) {
       return res.status(400).json({ success: false, message: 'Please provide an email address.' });
     }
 
-    const normalizedEmail = email.toLowerCase().trim();
+    const normalizedEmail = String(email).toLowerCase().trim();
     const clientIp = getClientIp(req);
 
     // Rate limiting check
@@ -549,6 +487,62 @@ exports.sendOtp = async (req, res) => {
     if (rateCheck.limited) {
       res.setHeader('Retry-After', rateCheck.retryAfter);
       return res.status(429).json({ success: false, retryAfter: rateCheck.retryAfter, message: rateCheck.reason });
+    }
+
+    if (purpose === 'signup') {
+      const validation = validateSignupPayload({ fullName, email: normalizedEmail, password, role });
+      if (!validation.valid) {
+        return res.status(validation.status).json({ success: false, message: validation.message });
+      }
+
+      const existingUser = await findUserByEmail(normalizedEmail);
+      if (existingUser) {
+        return res.status(400).json({ success: false, message: 'An account with this email address already exists.' });
+      }
+
+      const resendCheck = validateSignupResendChallenge({
+        verificationToken,
+        fullName: validation.fullName,
+        email: normalizedEmail,
+        password: validation.password,
+        role: validation.role
+      });
+      if (!resendCheck.allowed) {
+        if (resendCheck.retryAfter) {
+          res.setHeader('Retry-After', resendCheck.retryAfter);
+        }
+        return res.status(resendCheck.status).json({
+          success: false,
+          retryAfter: resendCheck.retryAfter,
+          message: resendCheck.message
+        });
+      }
+
+      const nextChallenge = createSignupOtpChallenge({
+        fullName: validation.fullName,
+        email: normalizedEmail,
+        password: validation.password,
+        role: validation.role
+      });
+
+      recordOtpAttempt(clientIp, normalizedEmail);
+
+      try {
+        await sendVerificationOtpEmail(normalizedEmail, nextChallenge.otpCode, 'signup');
+      } catch (emailErr) {
+        return res.status(500).json({
+          success: false,
+          message: 'Failed to deliver new verification code to your email. Please try again.'
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: 'A new 6-digit verification code has been sent to your email.',
+        challengeId: nextChallenge.challengeId,
+        verificationToken: nextChallenge.verificationToken,
+        expiresInSeconds: nextChallenge.expiresInSeconds
+      });
     }
 
     const user = await findUserByEmail(normalizedEmail);
@@ -603,24 +597,29 @@ exports.sendOtp = async (req, res) => {
       expiresInSeconds: 30
     });
   } catch (error) {
-    console.error('Send OTP Error:', error);
+    console.error('Send OTP Error:', error.message || error);
     return res.status(500).json({
       success: false,
-      message: error?.message || 'Failed to send verification email.'
+      message: 'Failed to send verification email.'
     });
   }
 };
 
-// 3. Verify Signup OTP (Marks user as verified; does NOT issue login token)
+// 3. Verify Signup OTP (Validates stateless OTP + registration details, THEN creates verified user & issues auth session)
 exports.verifyOtp = async (req, res) => {
   try {
-    const { email, otp, challengeId } = req.body;
+    const { email, otp, challengeId, verificationToken, fullName, password, role } = req.body || {};
 
     if (!email || !otp) {
       return res.status(400).json({ success: false, message: 'Please enter both email and verification code.' });
     }
 
-    const normalizedEmail = email.toLowerCase().trim();
+    const validation = validateSignupPayload({ fullName, email, password, role });
+    if (!validation.valid) {
+      return res.status(validation.status).json({ success: false, message: validation.message });
+    }
+
+    const { fullName: trimmedName, email: normalizedEmail, password: rawPassword, role: userRole } = validation;
     const cleanOtp = otp.toString().trim();
     const clientIp = getClientIp(req);
 
@@ -631,104 +630,125 @@ exports.verifyOtp = async (req, res) => {
       return res.status(429).json({ success: false, retryAfter: rateCheck.retryAfter, message: rateCheck.reason });
     }
 
-    const existingUser = await findUserByEmail(normalizedEmail);
-    if (!existingUser) {
-      return res.status(400).json({ success: false, message: 'Invalid or expired verification session. Please sign up again.' });
-    }
-
-    if (existingUser.isVerified) {
+    // Re-check email uniqueness before verification
+    const existingBeforeVerify = await findUserByEmail(normalizedEmail);
+    if (existingBeforeVerify) {
       return res.status(400).json({
         success: false,
-        isAlreadyVerified: true,
-        message: 'Account is already verified. Please sign in.'
+        isAlreadyVerified: Boolean(existingBeforeVerify.isVerified),
+        message: 'An account with this email address already exists.'
       });
     }
 
-    if (!existingUser.verificationOtp) {
+    // Verify cryptographically signed OTP token & exact detail binding (stateless)
+    const verifyResult = verifySignupOtpChallenge({
+      verificationToken,
+      challengeId,
+      otp: cleanOtp,
+      fullName: trimmedName,
+      email: normalizedEmail,
+      password: rawPassword,
+      role: userRole
+    });
+
+    if (!verifyResult.valid) {
+      return res.status(verifyResult.status || 400).json({
+        success: false,
+        isExpired: Boolean(verifyResult.isExpired),
+        attemptsLeft: verifyResult.attemptsLeft,
+        message: verifyResult.message
+      });
+    }
+
+    // Immediate pre-insert uniqueness re-check
+    const duplicateCheck = await findUserByEmail(normalizedEmail);
+    if (duplicateCheck) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid or already consumed verification session. Please sign in or request a new code.'
+        message: 'An account with this email address already exists.'
       });
     }
 
-    // Verify purpose is signup
-    if (existingUser.otpPurpose && existingUser.otpPurpose !== 'signup') {
-      return res.status(400).json({ success: false, message: 'Invalid verification session for registration.' });
-    }
+    // Hash password with bcrypt and create verified account ONLY now
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(rawPassword, salt);
+    const TargetModel = userRole === 'instructor' ? Instructor : Learner;
 
-    // Challenge binding check
-    if (challengeId && existingUser.otpChallengeId && existingUser.otpChallengeId !== challengeId) {
-      return res.status(400).json({
-        success: false,
-        message: 'This verification challenge is no longer valid. Please use the newest code sent to your email.'
+    let newUser;
+    try {
+      newUser = await TargetModel.create({
+        fullName: trimmedName,
+        email: normalizedEmail,
+        password: hashedPassword,
+        role: userRole,
+        authProvider: 'local',
+        isVerified: true
       });
-    }
-
-    // Attempt limit check (max 5 incorrect attempts)
-    if (existingUser.otpAttempts >= 5) {
-      existingUser.verificationOtp = null;
-      existingUser.otpExpiresAt = null;
-      existingUser.otpChallengeId = null;
-      existingUser.otpPurpose = null;
-      await existingUser.save();
-      return res.status(429).json({
-        success: false,
-        message: 'Too many incorrect attempts. Please request a new verification code.'
-      });
-    }
-
-    // Expiration check (30 seconds server-side)
-    const now = new Date();
-    if (!existingUser.otpExpiresAt || now > existingUser.otpExpiresAt) {
-      return res.status(400).json({
-        success: false,
-        isExpired: true,
-        message: 'Verification code has expired. Please request a new code.'
-      });
-    }
-
-    // Verify Keyed HMAC
-    const hashedInput = hashOtp(cleanOtp);
-    if (existingUser.verificationOtp !== hashedInput) {
-      existingUser.otpAttempts = (existingUser.otpAttempts || 0) + 1;
-      if (existingUser.otpAttempts >= 5) {
-        existingUser.verificationOtp = null;
-        existingUser.otpExpiresAt = null;
-        existingUser.otpChallengeId = null;
-        existingUser.otpPurpose = null;
-        await existingUser.save();
+    } catch (createErr) {
+      if (createErr?.code === 11000) {
         return res.status(400).json({
           success: false,
-          message: 'Too many incorrect attempts. Please request a new verification code.'
+          message: 'An account with this email address already exists.'
         });
       }
-      await existingUser.save();
-      return res.status(400).json({
-        success: false,
-        attemptsLeft: Math.max(0, 5 - existingUser.otpAttempts),
-        message: 'Invalid verification code. Please check and try again.'
-      });
+      throw createErr;
     }
 
-    // Verification successful! Invalidate OTP immediately and mark verified.
-    existingUser.isVerified = true;
-    existingUser.verificationOtp = null;
-    existingUser.otpExpiresAt = null;
-    existingUser.otpPurpose = null;
-    existingUser.otpChallengeId = null;
-    existingUser.otpAttempts = 0;
-    await existingUser.save();
+    console.log(`[VERIFIED USER CREATED IN MONGO DB (${userRole}s collection)]`);
 
-    console.log(`[EMAIL VERIFIED FOR USER] ${existingUser.email}`);
+    // Complete authentication flow (same as login / OAuth)
+    let dailyReward = { awarded: false, points: 0 };
+    if (newUser.role === 'learner') {
+      try {
+        const timeZone = req.headers['x-timezone'] || req.body?.timezone || newUser.timezone;
+        const { awardDailyLoginPoint } = require('../services/pointsService');
+        dailyReward = await awardDailyLoginPoint(newUser._id, timeZone);
+        const refreshedUser = await Learner.findById(newUser._id).select('points currentStreak longestStreak');
+        if (refreshedUser) {
+          newUser.points = refreshedUser.points;
+          newUser.currentStreak = refreshedUser.currentStreak;
+          newUser.longestStreak = refreshedUser.longestStreak;
+        }
+      } catch (streakErr) {
+        console.warn('Auto streak update error on signup verification:', streakErr.message);
+      }
+    }
 
-    // Return success without issuing tokens (user proceeds to manual login with password + OTP)
-    return res.status(200).json({
+    // Instructor application remains 'not_started' — email verification never grants admin approval
+    const applicationStatus = newUser.role === 'instructor'
+      ? await getInstructorApplicationStatus(newUser._id)
+      : undefined;
+
+    const token = generateToken(newUser, applicationStatus);
+    res.cookie('token', token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/'
+    });
+
+    return res.status(201).json({
       success: true,
       isVerified: true,
-      message: 'Email verified successfully! You can now proceed to login.'
+      message: 'Account verified and created successfully!',
+      token,
+      dailyReward,
+      user: {
+        id: newUser._id,
+        fullName: newUser.fullName,
+        email: newUser.email,
+        role: newUser.role,
+        isVerified: newUser.isVerified,
+        avatar: newUser.avatar,
+        username: newUser.username || '',
+        points: newUser.role === 'learner' ? (newUser.points || 0) : undefined,
+        currentStreak: newUser.role === 'learner' ? (newUser.currentStreak || 0) : undefined,
+        longestStreak: newUser.role === 'learner' ? (newUser.longestStreak || 0) : undefined,
+        applicationStatus
+      }
     });
   } catch (error) {
-    console.error('Verify OTP Error:', error);
+    console.error('Verify OTP Error:', error.message || error);
     return res.status(500).json({ success: false, message: 'Server error during OTP verification.' });
   }
 };
