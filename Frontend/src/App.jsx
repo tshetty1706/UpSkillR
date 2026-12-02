@@ -15,6 +15,7 @@ import SignUp from './components/authentication/signup';
 import Login from './components/authentication/login';
 import ForgotPassword from './components/authentication/ForgotPassword';
 import { InstructorDashboard } from './pages/Instructor/InstructorDashboard';
+import { AdminDashboard } from './pages/Admin/AdminDashboard';
 import { LearnerDashboard } from './pages/Learner/LearnerDashboard';
 import { ExploreCourses } from './components/home/ExploreCourses/ExploreCourses';
 import { ExploreInstructors } from './components/home/ExploreInstructors/ExploreInstructors';
@@ -376,6 +377,17 @@ function AppContent() {
           <CourseLearningPage courseId={courseId} user={currentUser} />
         </div>
       );
+    }
+
+    if (path === '/admin' || path.startsWith('/admin/')) {
+      if (!currentUser || currentUser.role !== 'admin') {
+        window.history.replaceState({}, '', '/login');
+        return <Login onLoginSuccess={(user) => {
+          setCurrentUser(user);
+          navigate(user?.role === 'admin' ? '/admin' : '/learner/dashboard');
+        }} navigate={navigate} />;
+      }
+      return <AdminDashboard user={currentUser} onLogout={handleLogout} />;
     }
 
     if (path.startsWith('/learner/') || path === '/learner' || (currentUser?.role === 'learner' && (path === '/profile' || path === '/settings'))) {

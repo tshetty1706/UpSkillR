@@ -47,6 +47,21 @@ const protect = async (req, res, next) => {
       });
     }
 
+    if (decoded.role === 'admin' && decoded.id === 'admin' && process.env.ADMIN_EMAIL && decoded.email === process.env.ADMIN_EMAIL.toLowerCase().trim()) {
+      req.token = token;
+      req.user = {
+        id: 'admin',
+        _id: 'admin',
+        email: decoded.email,
+        role: 'admin',
+        fullName: 'Administrator',
+        username: process.env.ADMIN_USERNAME || 'UpskillrAdmin',
+        isVerified: true,
+        iat: decoded.iat
+      };
+      return next();
+    }
+
     // Verify user exists and token has not been revoked by password reset or account deletion
     let user = await Learner.findById(decoded.id).select('passwordChangedAt deletionStatus');
     if (!user) {
@@ -126,6 +141,11 @@ const requireInstructor = requireRole('instructor');
 const requireLearner = requireRole('learner');
 
 /**
+ * Require Admin role authorization
+ */
+const requireAdmin = requireRole('admin');
+
+/**
  * Require Submitted Instructor role authorization for Course/Dashboard operations.
  * Validates role === 'instructor' AND verifies in DB that applicationStatus === 'submitted'.
  */
@@ -163,5 +183,6 @@ module.exports = {
   requireRole,
   requireInstructor,
   requireLearner,
+  requireAdmin,
   requireSubmittedInstructor
 };

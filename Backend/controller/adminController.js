@@ -1,0 +1,420 @@
+const { Learner, Instructor } = require('../model/User');
+const Course = require('../model/Course');
+const Enrollment = require('../model/Enrolment');
+const CourseReview = require('../model/CourseReview');
+const InstructorApplication = require('../model/InstructorApplication');
+const AdminActivity = require('../model/AdminActivity');
+const AdminAnnouncement = require('../model/AdminAnnouncement');
+
+const RANGE_DAYS = {
+  '7D': 7,
+  '30D': 30,
+  '3M': 90,
+  '6M': 180,
+  '1Y': 365
+};
+
+/**
+ * GET /api/admin/overview?range=30D
+ * Returns platform-wide statistics and cumulative/daily analytics for the Admin Dashboard.
+ */
+exports.getOverview = async (req, res) => {
+  try {
+    const rangeKey = RANGE_DAYS[req.query.range] ? req.query.range : '30D';
+    const days = RANGE_DAYS[rangeKey];
+    const startDate = new Date();
+    startDate.setDate(startDate.getDate() - days);
+    startDate.setHours(0, 0, 0, 0);
+
+    const [
+      totalLearners,
+      totalInstructors,
+      verifiedInstructors,
+      totalCourses,
+      publishedCourses,
+      totalEnrollments,
+      pendingApplications,
+      baselineLearners,
+      baselineEnrollments,
+      recentLearners,
+      recentEnrollments,
+      latestApplications
+    ] = await Promise.all([
+      Learner.countDocuments({}),
+      Instructor.countDocuments({}),
+      InstructorApplication.countDocuments({ applicationStatus: 'submitted' }),
+      Course.countDocuments({}),
+      Course.countDocuments({ status: 'published' }),
+      Enrollment.countDocuments({}),
+      InstructorApplication.countDocuments({ applicationStatus: { $in: ['submitted', 'pending'] } }),
+      Learner.countDocuments({ createdAt: { $lt: startDate } }),
+      Enrollment.countDocuments({ enrolledAt: { $lt: startDate } }),
+      Learner.find({ createdAt: { $gte: startDate } }).select('createdAt').lean(),
+      Enrollment.find({ enrolledAt: { $gte: startDate } }).select('enrolledAt createdAt').lean(),
+      InstructorApplication.find({ applicationStatus: { $in: ['submitted', 'pending'] } })
+        .populate('instructorId', 'fullName email')
+        .sort({ updatedAt: -1 })
+        .limit(3)
+        .lean()
+    ]);
+
+    // Build daily series for the selected timeframe, then accumulate
+    const dayMap = new Map();
+    for (let i = 0; i <= days; i++) {
+      const d = new Date(startDate);
+      d.setDate(startDate.getDate() + i);
+      const key = d.toISOString().slice(0, 10);
+      dayMap.set(key, {
+        date: key,
+        label: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+        enrollments: 0,
+        signups: 0
+      });
+    }
+
+    for (const item of recentEnrollments) {
+      const ts = item.enrolledAt || item.createdAt;
+      if (!ts) continue;
+      const key = new Date(ts).toISOString().slice(0, 10);
+      if (dayMap.has(key)) dayMap.get(key).enrollments += 1;
+    }
+
+    for (const item of recentLearners) {
+      if (!item.createdAt) continue;
+      const key = new Date(item.createdAt).toISOString().slice(0, 10);
+      if (dayMap.has(key)) dayMap.get(key).signups += 1;
+    }
+
+    let cumEnrollments = baselineEnrollments;
+    let cumSignups = baselineLearners;
+    const series = Array.from(dayMap.values()).map((point) => {
+      cumEnrollments += point.enrollments;
+      cumSignups += point.signups;
+      return {
+        ...point,
+        enrollments: cumEnrollments,
+        signups: cumSignups
+      };
+    });
+
+    // Build up to 3 real admin-side alerts (never low course enrollment)
+    const recentAlerts = [];
+    if (pendingApplications > 0) {
+      recentAlerts.push({
+        id: 'instructor-verification-queue',
+        title: 'Instructor verification queue',
+        subtitle: `${totalInstructors} total instructors · Review pending profiles`,
+        time: latestApplications[0]?.updatedAt || new Date().toISOString(),
+        status: 'Pending',
+        actionLabel: 'Review',
+        targetTab: 'applications'
+      });
+    }
+    for (const app of latestApplications) {
+      if (recentAlerts.length >= 3) break;
+      recentAlerts.push({
+        id: `app-${app._id}`,
+        title: 'New instructor application received',
+        subtitle: `${app.instructorId?.fullName || 'Instructor'} · Awaiting verification`,
+        time: app.updatedAt || app.createdAt || new Date().toISOString(),
+        status: 'Pending',
+        actionLabel: 'Review',
+        targetTab: 'applications'
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      stats: {
+        totalLearners,
+        totalInstructors,
+        verifiedInstructors,
+        totalCourses,
+        publishedCourses,
+        totalEnrollments,
+        pendingApplications
+      },
+      analytics: {
+        range: rangeKey,
+        startDateLabel: startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+        endDateLabel: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+        enrollmentsInRange: recentEnrollments.length,
+        newLearnersInRange: recentLearners.length,
+        series
+      },
+      recentAlerts: recentAlerts.slice(0, 3)
+    });
+  } catch (error) {
+    console.error('Admin getOverview error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load admin overview.' });
+  }
+};
+
+/**
+ * GET /api/admin/applications
+ */
+exports.getApplications = async (req, res) => {
+  try {
+    const applications = await InstructorApplication.find({})
+      .populate('instructorId', 'fullName email username avatar createdAt')
+      .sort({ updatedAt: -1 })
+      .lean();
+    return res.status(200).json({ success: true, applications });
+  } catch (error) {
+    console.error('Admin getApplications error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load instructor applications.' });
+  }
+};
+
+/**
+ * GET /api/admin/users
+ * Returns the 10 most recent learners sorted by lastCheckInDate (closest existing login/activity field) then createdAt,
+ * along with their enrolled courses from Enrolment.
+ */
+exports.getUsers = async (req, res) => {
+  try {
+    const learners = await Learner.find({})
+      .select('fullName email username role authProvider isVerified deletionStatus avatar createdAt lastCheckInDate')
+      .sort({ lastCheckInDate: -1, createdAt: -1 })
+      .limit(10)
+      .lean();
+
+    const learnerIds = learners.map((l) => l._id);
+    const enrollments = await Enrollment.find({ learnerId: { $in: learnerIds } })
+      .populate('courseId', 'title status')
+      .select('learnerId courseId enrolledAt')
+      .lean();
+
+    const coursesByLearner = new Map();
+    for (const enr of enrollments) {
+      const lid = String(enr.learnerId);
+      if (!coursesByLearner.has(lid)) coursesByLearner.set(lid, []);
+      if (enr.courseId) {
+        coursesByLearner.get(lid).push({
+          _id: enr.courseId._id,
+          title: enr.courseId.title,
+          status: enr.courseId.status,
+          enrolledAt: enr.enrolledAt
+        });
+      }
+    }
+
+    const enrichedLearners = learners.map((l) => ({
+      ...l,
+      enrolledCourses: coursesByLearner.get(String(l._id)) || []
+    }));
+
+    return res.status(200).json({ success: true, learners: enrichedLearners });
+  } catch (error) {
+    console.error('Admin getUsers error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load users.' });
+  }
+};
+
+/**
+ * GET /api/admin/courses
+ * Returns all courses with real instructor, enrollment count, and rating/review stats.
+ */
+exports.getCourses = async (req, res) => {
+  try {
+    const [courses, enrollmentCounts, reviewStats] = await Promise.all([
+      Course.find({})
+        .populate('instructorId', 'fullName email avatar designation')
+        .select('title category level status price thumbnail certificate updatedAt createdAt instructorId')
+        .sort({ updatedAt: -1, createdAt: -1 })
+        .limit(100)
+        .lean(),
+      Enrollment.aggregate([
+        { $group: { _id: '$courseId', count: { $sum: 1 } } }
+      ]),
+      CourseReview.aggregate([
+        { $group: { _id: '$courseId', avgRating: { $avg: '$rating' }, reviewCount: { $sum: 1 } } }
+      ])
+    ]);
+
+    const enrMap = new Map(enrollmentCounts.map((e) => [String(e._id), e.count]));
+    const revMap = new Map(reviewStats.map((r) => [String(r._id), { avgRating: r.avgRating, reviewCount: r.reviewCount }]));
+
+    const enrichedCourses = courses.map((c) => {
+      const rev = revMap.get(String(c._id)) || { avgRating: 0, reviewCount: 0 };
+      return {
+        ...c,
+        enrollmentCount: enrMap.get(String(c._id)) || 0,
+        avgRating: rev.avgRating ? Number(rev.avgRating.toFixed(1)) : 0,
+        reviewCount: rev.reviewCount
+      };
+    });
+
+    return res.status(200).json({ success: true, courses: enrichedCourses });
+  } catch (error) {
+    console.error('Admin getCourses error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load courses.' });
+  }
+};
+
+/**
+ * GET /api/admin/courses/:courseId
+ * Read-only course details for a specific course: course, instructor, enrollments, rating distribution, latest 3 reviews, curriculum.
+ */
+exports.getCourseDetails = async (req, res) => {
+  try {
+    const { courseId } = req.params;
+    const course = await Course.findById(courseId)
+      .populate('instructorId', 'fullName email avatar designation bio')
+      .lean();
+
+    if (!course) {
+      return res.status(404).json({ success: false, message: 'Course not found.' });
+    }
+
+    const [enrollmentCount, allReviews, application] = await Promise.all([
+      Enrollment.countDocuments({ courseId }),
+      CourseReview.find({ courseId })
+        .populate('learnerId', 'fullName avatar')
+        .sort({ createdAt: -1 })
+        .lean(),
+      course.instructorId?._id
+        ? InstructorApplication.findOne({ instructorId: course.instructorId._id }).select('applicationStatus').lean()
+        : Promise.resolve(null)
+    ]);
+
+    const totalReviews = allReviews.length;
+    const distribution = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    let ratingSum = 0;
+    for (const r of allReviews) {
+      const stars = Math.min(5, Math.max(1, Math.round(Number(r.rating) || 0)));
+      distribution[stars] += 1;
+      ratingSum += Number(r.rating) || 0;
+    }
+    const avgRating = totalReviews > 0 ? Number((ratingSum / totalReviews).toFixed(1)) : 0;
+
+    return res.status(200).json({
+      success: true,
+      course,
+      instructorApplicationStatus: application ? application.applicationStatus : null,
+      enrollmentCount,
+      rating: {
+        average: avgRating,
+        totalReviews,
+        distribution
+      },
+      latestReviews: allReviews.slice(0, 3)
+    });
+  } catch (error) {
+    console.error('Admin getCourseDetails error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load course details.' });
+  }
+};
+
+/**
+ * Helper to record admin actions automatically.
+ */
+exports.logAdminActivity = async ({ adminName = 'Administrator', action, type = 'System', target }) => {
+  try {
+    if (!action || !target) return;
+    await AdminActivity.create({ adminName, action, type, target });
+  } catch (err) {
+    console.warn('Failed to log admin activity:', err.message);
+  }
+};
+
+/**
+ * GET /api/admin/activities
+ * Returns the latest 10 admin activities sorted newest first, plus total recorded count.
+ */
+exports.getActivities = async (req, res) => {
+  try {
+    const [totalCount, activities] = await Promise.all([
+      AdminActivity.countDocuments({}),
+      AdminActivity.find({})
+        .sort({ createdAt: -1 })
+        .limit(10)
+        .lean()
+    ]);
+    return res.status(200).json({ success: true, totalCount, activities });
+  } catch (error) {
+    console.error('Admin getActivities error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load recent activities.' });
+  }
+};
+
+/**
+ * GET /api/admin/announcements
+ * Returns all admin announcements from admin_announcements collection.
+ */
+exports.getAnnouncements = async (req, res) => {
+  try {
+    const announcements = await AdminAnnouncement.find({})
+      .sort({ createdAt: -1 })
+      .lean();
+    return res.status(200).json({ success: true, announcements });
+  } catch (error) {
+    console.error('Admin getAnnouncements error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load announcements.' });
+  }
+};
+
+/**
+ * POST /api/admin/announcements
+ * Saves a new admin announcement to admin_announcements collection.
+ */
+exports.createAnnouncement = async (req, res) => {
+  try {
+    const { title, message } = req.body;
+    if (!title || !title.trim() || !message || !message.trim()) {
+      return res.status(400).json({ success: false, message: 'Title and message are required.' });
+    }
+
+    const announcement = await AdminAnnouncement.create({
+      title: title.trim(),
+      message: message.trim(),
+      audience: 'All users',
+      adminName: req.user?.fullName || 'Administrator',
+      adminEmail: req.user?.email || ''
+    });
+
+    await exports.logAdminActivity({
+      adminName: req.user?.fullName || 'Administrator',
+      action: 'Published platform announcement',
+      type: 'Configuration',
+      target: announcement.title
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Announcement published successfully.',
+      announcement
+    });
+  } catch (error) {
+    console.error('Admin createAnnouncement error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to publish announcement.' });
+  }
+};
+
+/**
+ * DELETE /api/admin/announcements/:id
+ * Permanently deletes an admin announcement from admin_announcements collection.
+ */
+exports.deleteAnnouncement = async (req, res) => {
+  try {
+    const deleted = await AdminAnnouncement.findByIdAndDelete(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'Announcement not found.' });
+    }
+
+    await exports.logAdminActivity({
+      adminName: req.user?.fullName || 'Administrator',
+      action: 'Deleted platform announcement',
+      type: 'Configuration',
+      target: deleted.title
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Announcement deleted successfully.'
+    });
+  } catch (error) {
+    console.error('Admin deleteAnnouncement error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to delete announcement.' });
+  }
+};

@@ -347,11 +347,14 @@ export default function Login() {
       }
       showDailyLoginToastOnce(data.user, toast);
 
+      const isAdmin = data.user?.role === 'admin';
       const isInstructor = data.user?.role === 'instructor';
       const redirectPath = sessionStorage.getItem('upskillr_redirect_after_login');
       if (redirectPath) {
         sessionStorage.removeItem('upskillr_redirect_after_login');
         navigate(redirectPath);
+      } else if (isAdmin) {
+        navigate('/admin');
       } else if (isInstructor) {
         if (data.user?.applicationStatus === 'submitted') {
           navigate('/instructor/dashboard');
@@ -411,11 +414,14 @@ export default function Login() {
       }
       showDailyLoginToastOnce(data.user, toast);
 
+      const isAdmin = data.user?.role === 'admin';
       const isInstructor = data.user?.role === 'instructor';
       const redirectPath = sessionStorage.getItem('upskillr_redirect_after_login');
       if (redirectPath) {
         sessionStorage.removeItem('upskillr_redirect_after_login');
         navigate(redirectPath);
+      } else if (isAdmin) {
+        navigate('/admin');
       } else if (isInstructor) {
         if (data.user?.applicationStatus === 'submitted') {
           navigate('/instructor/dashboard');

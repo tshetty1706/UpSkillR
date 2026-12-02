@@ -773,6 +773,50 @@ exports.manualLogin = async (req, res) => {
       return res.status(429).json({ success: false, retryAfter: rateCheck.retryAfter, message: rateCheck.reason });
     }
 
+    // Check configured .env Admin credentials
+    const adminEmail = (process.env.ADMIN_EMAIL || '').toLowerCase().trim();
+    const adminUsername = (process.env.ADMIN_USERNAME || '').toLowerCase().trim();
+    const adminPassword = process.env.ADMIN_PASSWORD || '';
+    const isAdminIdentifier =
+      (adminEmail && normalizedEmail === adminEmail) ||
+      (adminUsername && normalizedEmail === adminUsername);
+
+    if (isAdminIdentifier) {
+      if (!adminPassword || password !== adminPassword) {
+        recordOtpAttempt(clientIp, normalizedEmail);
+        return res.status(400).json({ success: false, message: 'Invalid email or password.' });
+      }
+      const adminUser = {
+        _id: 'admin',
+        id: 'admin',
+        fullName: 'Administrator',
+        email: adminEmail,
+        role: 'admin',
+        isVerified: true,
+        username: process.env.ADMIN_USERNAME || 'UpskillrAdmin'
+      };
+      const token = generateToken(adminUser);
+      res.cookie('token', token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/'
+      });
+      return res.status(200).json({
+        success: true,
+        message: 'Logged in successfully!',
+        token,
+        user: {
+          id: 'admin',
+          fullName: 'Administrator',
+          email: adminEmail,
+          role: 'admin',
+          isVerified: true,
+          username: adminUser.username
+        }
+      });
+    }
+
     const user = await findUserByEmail(normalizedEmail);
     if (!user || !user.password) {
       recordOtpAttempt(clientIp, normalizedEmail);
@@ -1784,6 +1828,14 @@ exports.githubOAuthCallback = async (req, res) => {
 // 9. Get Current User Profile (Protected by AuthN middleware)
 exports.getCurrentUser = async (req, res) => {
   try {
+    if (req.user && req.user.role === 'admin') {
+      return res.status(200).json({
+        success: true,
+        user: req.user,
+        token: req.token
+      });
+    }
+
     const userId = req.user.id;
 
     let user = await Learner.findById(userId).select('-password');
