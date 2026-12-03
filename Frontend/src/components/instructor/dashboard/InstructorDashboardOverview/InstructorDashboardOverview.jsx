@@ -11,12 +11,21 @@ import {
   Sparkles,
   Award,
   Layers,
-  Users
+  Users,
+  Mail
 } from 'lucide-react';
 import './InstructorDashboardOverview.css';
 import { CourseThumbnail } from '../../../common/CourseThumbnail';
 
-export const InstructorDashboardOverview = ({ user, stats, courses, onNavigate }) => {
+export const InstructorDashboardOverview = ({
+  user,
+  stats,
+  courses,
+  adminMessages = [],
+  unreadMessagesCount = 0,
+  onMarkMessageRead,
+  onNavigate
+}) => {
   const recentCourses = courses.slice(0, 4);
 
   return (
@@ -65,6 +74,64 @@ export const InstructorDashboardOverview = ({ user, stats, courses, onNavigate }
           </div>
         </div>
       </section>
+
+      {/* Admin Messages Card (Visible when messages exist) */}
+      {adminMessages.length > 0 && (
+        <section className="section-card instructor-overview-admin-messages">
+          <div className="section-card-header" style={{ flexWrap: 'wrap', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Mail size={18} className="accent-green" />
+              <h2 className="section-card-title" style={{ margin: 0 }}>Messages from Administrator</h2>
+              {unreadMessagesCount > 0 && (
+                <span className="instructor-admin-unread-pill">{unreadMessagesCount} unread</span>
+              )}
+            </div>
+            <button
+              type="button"
+              className="btn-link"
+              onClick={() => onNavigate('admin-messages')}
+            >
+              <span>View All ({adminMessages.length})</span>
+              <ArrowRight size={15} />
+            </button>
+          </div>
+          <div className="instructor-admin-msg-list">
+            {adminMessages.slice(0, 2).map((msg) => (
+              <div
+                key={msg._id}
+                className={`instructor-admin-msg-card ${msg.isReadByInstructor ? 'read' : 'unread'}`}
+              >
+                <div className="instructor-admin-msg-top">
+                  <div className="instructor-admin-msg-badges">
+                    <span className="instructor-admin-sender-badge">
+                      Sent by {msg.senderName || 'Administrator'}
+                    </span>
+                    {!msg.isReadByInstructor && (
+                      <span className="instructor-admin-unread-pill">New</span>
+                    )}
+                  </div>
+                  <span className="instructor-admin-msg-date">
+                    {new Date(msg.createdAt).toLocaleString()}
+                  </span>
+                </div>
+                {msg.subject && <h3 className="instructor-admin-msg-subject">{msg.subject}</h3>}
+                <p className="instructor-admin-msg-body">{msg.message}</p>
+                {!msg.isReadByInstructor && onMarkMessageRead && (
+                  <div className="instructor-admin-msg-footer">
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => onMarkMessageRead(msg._id)}
+                    >
+                      Mark as Read
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 2. Key Metrics Grid */}
       <section className="dashboard-metrics-grid">

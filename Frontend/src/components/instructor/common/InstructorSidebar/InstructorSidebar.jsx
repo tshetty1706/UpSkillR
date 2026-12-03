@@ -14,14 +14,15 @@ import {
   Sun,
   Moon,
   Home,
-  MessageSquare
+  MessageSquare,
+  Mail
 } from 'lucide-react';
 import { useTheme } from '../../../../context/ThemeContext';
 import './InstructorSidebar.css';
 import { Avatar } from '../../../common/Avatar/Avatar';
 import { LogoutModal } from '../../../common/LogoutModal/LogoutModal';
 
-export const InstructorSidebar = ({ activeTab, setActiveTab, user, onLogout }) => {
+export const InstructorSidebar = ({ activeTab, setActiveTab, user, unreadAdminMessagesCount = 0, onLogout }) => {
   const { theme, toggleTheme, isDarkMode } = useTheme();
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const navSections = [
@@ -51,6 +52,7 @@ export const InstructorSidebar = ({ activeTab, setActiveTab, user, onLogout }) =
     {
       title: 'ACCOUNT',
       items: [
+        { id: 'admin-messages', label: 'Admin Messages', icon: Mail, badge: unreadAdminMessagesCount },
         { id: 'profile', label: 'Profile & Settings', icon: UserCheck }
       ]
     }
@@ -105,6 +107,26 @@ export const InstructorSidebar = ({ activeTab, setActiveTab, user, onLogout }) =
                     >
                       <IconComponent size={18} className="sidebar-btn-icon" />
                       <span className="sidebar-btn-label">{item.label}</span>
+                      {item.badge > 0 && (
+                        <span
+                          style={{
+                            marginLeft: 'auto',
+                            minWidth: '20px',
+                            height: '20px',
+                            padding: '0 6px',
+                            borderRadius: '999px',
+                            backgroundColor: '#16a34a',
+                            color: '#ffffff',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center'
+                          }}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
                       {isActive && <ChevronRight size={14} className="sidebar-active-indicator" />}
                     </button>
                   </li>

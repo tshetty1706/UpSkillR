@@ -95,8 +95,8 @@ function AppContent() {
           const redirectPath = sessionStorage.getItem('upskillr_redirect_after_login');
           sessionStorage.removeItem('upskillr_redirect_after_login');
           const defaultTarget = user.role === 'instructor'
-            ? (user.applicationStatus === 'submitted' ? '/instructor/dashboard' : '/instructor/application')
-            : '/learner/dashboard';
+            ? (user.applicationStatus === 'approved' && user.accountStatus !== 'paused' ? '/instructor/dashboard' : '/instructor/application')
+            : (user.role === 'admin' ? '/admin' : '/learner/dashboard');
           const targetPath = redirectPath || defaultTarget;
           window.history.replaceState({}, document.title, targetPath);
           setCurrentPath(targetPath);
@@ -132,8 +132,8 @@ function AppContent() {
             setCurrentPath(redirectPath);
           } else if (window.location.pathname === '/dashboard' || window.location.pathname === '/login') {
             const targetPath = data.user.role === 'instructor'
-              ? (data.user.applicationStatus === 'submitted' ? '/instructor/dashboard' : '/instructor/application')
-              : '/learner/dashboard';
+              ? (data.user.applicationStatus === 'approved' && data.user.accountStatus !== 'paused' ? '/instructor/dashboard' : '/instructor/application')
+              : (data.user.role === 'admin' ? '/admin' : '/learner/dashboard');
             window.history.replaceState({}, document.title, targetPath);
             setCurrentPath(targetPath);
           }
@@ -258,13 +258,20 @@ function AppContent() {
     if (path === '/dashboard') {
       if (currentUser) {
         const targetPath = currentUser.role === 'instructor'
-          ? (currentUser.applicationStatus === 'submitted' ? '/instructor/dashboard' : '/instructor/application')
-          : '/learner/dashboard';
+          ? (currentUser.applicationStatus === 'approved' && currentUser.accountStatus !== 'paused' ? '/instructor/dashboard' : '/instructor/application')
+          : (currentUser.role === 'admin' ? '/admin' : '/learner/dashboard');
         if (currentPath !== targetPath) {
           window.history.replaceState({}, '', targetPath);
         }
+        if (currentUser.role === 'admin') {
+          return <AdminDashboard user={currentUser} onLogout={handleLogout} />;
+        }
         return currentUser.role === 'instructor' ? (
-          <InstructorDashboard user={currentUser} onLogout={handleLogout} />
+          currentUser.accountStatus === 'paused' || currentUser.applicationStatus !== 'approved' ? (
+            <InstructorApplication user={currentUser} onLogout={handleLogout} />
+          ) : (
+            <InstructorDashboard user={currentUser} onLogout={handleLogout} />
+          )
         ) : (
           <LearnerDashboard user={currentUser} />
         );
@@ -279,20 +286,34 @@ function AppContent() {
         if (redirectPath) {
           sessionStorage.removeItem('upskillr_redirect_after_login');
           window.history.replaceState({}, '', redirectPath);
+          if (currentUser.role === 'admin') {
+            return <AdminDashboard user={currentUser} onLogout={handleLogout} />;
+          }
           return currentUser.role === 'instructor' ? (
-            <InstructorDashboard user={currentUser} onLogout={handleLogout} />
+            currentUser.accountStatus === 'paused' || currentUser.applicationStatus !== 'approved' ? (
+              <InstructorApplication user={currentUser} onLogout={handleLogout} />
+            ) : (
+              <InstructorDashboard user={currentUser} onLogout={handleLogout} />
+            )
           ) : (
             <LearnerDashboard user={currentUser} />
           );
         }
         const targetPath = currentUser.role === 'instructor'
-          ? (currentUser.applicationStatus === 'submitted' ? '/instructor/dashboard' : '/instructor/application')
-          : '/learner/dashboard';
+          ? (currentUser.applicationStatus === 'approved' && currentUser.accountStatus !== 'paused' ? '/instructor/dashboard' : '/instructor/application')
+          : (currentUser.role === 'admin' ? '/admin' : '/learner/dashboard');
         if (currentPath !== targetPath) {
           window.history.replaceState({}, '', targetPath);
         }
+        if (currentUser.role === 'admin') {
+          return <AdminDashboard user={currentUser} onLogout={handleLogout} />;
+        }
         return currentUser.role === 'instructor' ? (
-          <InstructorDashboard user={currentUser} onLogout={handleLogout} />
+          currentUser.accountStatus === 'paused' || currentUser.applicationStatus !== 'approved' ? (
+            <InstructorApplication user={currentUser} onLogout={handleLogout} />
+          ) : (
+            <InstructorDashboard user={currentUser} onLogout={handleLogout} />
+          )
         ) : (
           <LearnerDashboard user={currentUser} />
         );
@@ -302,13 +323,20 @@ function AppContent() {
     if (path === '/signup' || path === '/register') {
       if (currentUser) {
         const targetPath = currentUser.role === 'instructor'
-          ? (currentUser.applicationStatus === 'submitted' ? '/instructor/dashboard' : '/instructor/application')
-          : '/learner/dashboard';
+          ? (currentUser.applicationStatus === 'approved' && currentUser.accountStatus !== 'paused' ? '/instructor/dashboard' : '/instructor/application')
+          : (currentUser.role === 'admin' ? '/admin' : '/learner/dashboard');
         if (currentPath !== targetPath) {
           window.history.replaceState({}, '', targetPath);
         }
+        if (currentUser.role === 'admin') {
+          return <AdminDashboard user={currentUser} onLogout={handleLogout} />;
+        }
         return currentUser.role === 'instructor' ? (
-          <InstructorDashboard user={currentUser} onLogout={handleLogout} />
+          currentUser.accountStatus === 'paused' || currentUser.applicationStatus !== 'approved' ? (
+            <InstructorApplication user={currentUser} onLogout={handleLogout} />
+          ) : (
+            <InstructorDashboard user={currentUser} onLogout={handleLogout} />
+          )
         ) : (
           <LearnerDashboard user={currentUser} />
         );
@@ -318,13 +346,20 @@ function AppContent() {
     if (path === '/forgot-password' || path === '/reset-password') {
       if (currentUser) {
         const targetPath = currentUser.role === 'instructor'
-          ? (currentUser.applicationStatus === 'submitted' ? '/instructor/dashboard' : '/instructor/application')
-          : '/learner/dashboard';
+          ? (currentUser.applicationStatus === 'approved' && currentUser.accountStatus !== 'paused' ? '/instructor/dashboard' : '/instructor/application')
+          : (currentUser.role === 'admin' ? '/admin' : '/learner/dashboard');
         if (currentPath !== targetPath) {
           window.history.replaceState({}, '', targetPath);
         }
+        if (currentUser.role === 'admin') {
+          return <AdminDashboard user={currentUser} onLogout={handleLogout} />;
+        }
         return currentUser.role === 'instructor' ? (
-          <InstructorDashboard user={currentUser} onLogout={handleLogout} />
+          currentUser.accountStatus === 'paused' || currentUser.applicationStatus !== 'approved' ? (
+            <InstructorApplication user={currentUser} onLogout={handleLogout} />
+          ) : (
+            <InstructorDashboard user={currentUser} onLogout={handleLogout} />
+          )
         ) : (
           <LearnerDashboard user={currentUser} />
         );
@@ -342,18 +377,19 @@ function AppContent() {
       }
 
       const appStatus = currentUser.applicationStatus || 'not_started';
+      const isPaused = currentUser.accountStatus === 'paused';
       const isApplicationPath = path.startsWith('/instructor/application');
 
-      // Application not submitted -> Force /instructor/application
-      if (appStatus !== 'submitted') {
+      // Paused or non-approved instructors cannot access Instructor Dashboard
+      if (isPaused || appStatus !== 'approved') {
         if (!isApplicationPath) {
           window.history.replaceState({}, '', '/instructor/application');
         }
         return <InstructorApplication user={currentUser} onLogout={handleLogout} />;
       }
 
-      // Application submitted -> Force /instructor/dashboard if attempting /instructor/application
-      if (isApplicationPath && appStatus === 'submitted') {
+      // Approved active instructor -> Force /instructor/dashboard if attempting /instructor/application
+      if (isApplicationPath && appStatus === 'approved') {
         window.history.replaceState({}, '', '/instructor/dashboard');
         return <InstructorDashboard user={currentUser} onLogout={handleLogout} />;
       }

@@ -62,6 +62,35 @@ const instructorSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  isApproved: {
+    type: Boolean,
+    default: false
+  },
+  accountStatus: {
+    type: String,
+    enum: ['active', 'paused'],
+    default: 'active'
+  },
+  pausedAt: {
+    type: Date,
+    default: null
+  },
+  pausedBy: {
+    type: String,
+    default: ''
+  },
+  pauseReason: {
+    type: String,
+    default: ''
+  },
+  approvedAt: {
+    type: Date,
+    default: null
+  },
+  approvedBy: {
+    type: String,
+    default: ''
+  },
   verificationOtp: {
     type: String,
     default: null

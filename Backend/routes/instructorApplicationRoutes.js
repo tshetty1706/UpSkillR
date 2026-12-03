@@ -3,7 +3,7 @@ const router = express.Router();
 const path = require('path');
 const multer = require('multer');
 
-const { protect, requireInstructor } = require('../middleware/authMiddleware');
+const { protect, requireInstructor, requireSubmittedInstructor } = require('../middleware/authMiddleware');
 const {
   getApplication,
   updateApplication,
@@ -14,7 +14,10 @@ const {
   uploadCertificate,
   removeCertificate,
   previewProxy,
-  submitApplication
+  submitApplication,
+  getInstructorMessages,
+  markInstructorMessageRead,
+  markAllInstructorMessagesRead
 } = require('../controller/instructorApplicationController');
 
 // Multer Storage Setup (In-Memory Buffer, Zero Local Disk Storage)
@@ -61,6 +64,11 @@ const certificateUpload = multer({
 
 // Stream/Proxy document for in-app preview (open for approved Cloudinary documents so browser <img> and links can display without 401)
 router.get('/preview-proxy', previewProxy);
+
+// Instructor Admin Messages (approved & active instructors only)
+router.get('/messages', protect, requireSubmittedInstructor, getInstructorMessages);
+router.patch('/messages/read-all', protect, requireSubmittedInstructor, markAllInstructorMessagesRead);
+router.patch('/messages/:id/read', protect, requireSubmittedInstructor, markInstructorMessageRead);
 
 // All subsequent routes require authentication & instructor role
 router.use(protect, requireInstructor);

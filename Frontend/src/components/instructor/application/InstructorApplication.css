@@ -1180,3 +1180,143 @@ select::-webkit-scrollbar,
     padding: 0.75rem;
   }
 }
+
+/* Status Screens (Pending, Rejected, Paused) & Changes Requested Banner */
+.app-status-screen-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1rem;
+}
+
+.app-status-card {
+  width: 100%;
+  max-width: 600px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 14px);
+  padding: 2.25rem 2rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  box-shadow: var(--shadow-md);
+}
+
+.app-status-card h1 {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.app-status-desc {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.app-status-meta {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.app-status-icon-circle {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.app-status-icon-circle.pending {
+  background-color: rgba(245, 158, 11, 0.14);
+  color: #f59e0b;
+}
+
+.app-status-icon-circle.rejected,
+.app-status-icon-circle.paused {
+  background-color: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
+}
+
+.app-status-pill {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.app-status-pill.pending {
+  background-color: rgba(245, 158, 11, 0.14);
+  color: #d97706;
+}
+
+.app-status-pill.rejected {
+  background-color: rgba(239, 68, 68, 0.14);
+  color: #dc2626;
+}
+
+.app-status-reason-box {
+  width: 100%;
+  text-align: left;
+  padding: 1rem 1.15rem;
+  border-radius: 10px;
+  background-color: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+}
+
+.app-status-reason-box p {
+  margin: 6px 0 0;
+  white-space: pre-line;
+  color: var(--text-secondary);
+}
+
+.app-status-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+
+.app-changes-requested-banner {
+  margin-bottom: 1.5rem;
+  padding: 1rem 1.25rem;
+  border-radius: 12px;
+  background-color: rgba(249, 115, 22, 0.1);
+  border: 1px solid rgba(249, 115, 22, 0.35);
+  color: var(--text-primary);
+}
+
+.app-changes-banner-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: #ea580c;
+  margin-bottom: 6px;
+}
+
+.app-changes-banner-body {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.app-changes-banner-hint {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}

@@ -160,7 +160,7 @@ export default function SignUp() {
         localStorage.removeItem('upskillr_user');
 
         if (user.role === 'instructor') {
-          if (user.applicationStatus === 'submitted') {
+          if (user.applicationStatus === 'approved' && user.accountStatus !== 'paused') {
             navigate('/instructor/dashboard');
           } else {
             navigate('/instructor/application');
@@ -328,7 +328,7 @@ export default function SignUp() {
           sessionStorage.removeItem('upskillr_redirect_after_login');
           navigate(redirectPath);
         } else if (data.user?.role === 'instructor') {
-          if (data.user?.applicationStatus === 'submitted') {
+          if (data.user?.applicationStatus === 'approved' && data.user?.accountStatus !== 'paused') {
             navigate('/instructor/dashboard');
           } else {
             navigate('/instructor/application');

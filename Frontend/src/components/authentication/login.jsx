@@ -99,6 +99,14 @@ export default function Login() {
         actionPath: null
       };
     }
+    if (errorParam === 'account_paused') {
+      return {
+        type: 'error',
+        message: 'Your instructor account has temporarily been paused by the administrator. Please contact the admin for further assistance.',
+        actionText: null,
+        actionPath: null
+      };
+    }
     if (errorParam === 'google_oauth_failed') {
       return {
         type: 'error',
@@ -157,7 +165,7 @@ export default function Login() {
           sessionStorage.removeItem('upskillr_redirect_after_login');
           navigate(redirectPath);
         } else if (user.role === 'instructor') {
-          if (user.applicationStatus === 'submitted') {
+          if (user.applicationStatus === 'approved' && user.accountStatus !== 'paused') {
             navigate('/instructor/dashboard');
           } else {
             navigate('/instructor/application');
@@ -356,7 +364,7 @@ export default function Login() {
       } else if (isAdmin) {
         navigate('/admin');
       } else if (isInstructor) {
-        if (data.user?.applicationStatus === 'submitted') {
+        if (data.user?.applicationStatus === 'approved' && data.user?.accountStatus !== 'paused') {
           navigate('/instructor/dashboard');
         } else {
           navigate('/instructor/application');
@@ -423,7 +431,7 @@ export default function Login() {
       } else if (isAdmin) {
         navigate('/admin');
       } else if (isInstructor) {
-        if (data.user?.applicationStatus === 'submitted') {
+        if (data.user?.applicationStatus === 'approved' && data.user?.accountStatus !== 'paused') {
           navigate('/instructor/dashboard');
         } else {
           navigate('/instructor/application');

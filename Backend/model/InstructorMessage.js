@@ -1,0 +1,51 @@
+const mongoose = require('mongoose');
+
+const instructorMessageSchema = new mongoose.Schema(
+  {
+    instructorId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Instructor',
+      required: true,
+      index: true
+    },
+    senderRole: {
+      type: String,
+      enum: ['admin'],
+      default: 'admin'
+    },
+    senderName: {
+      type: String,
+      default: 'Administrator',
+      trim: true
+    },
+    senderEmail: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    subject: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    message: {
+      type: String,
+      required: [true, 'Message content is required'],
+      trim: true
+    },
+    isReadByInstructor: {
+      type: Boolean,
+      default: false,
+      index: true
+    },
+    readAt: {
+      type: Date,
+      default: null
+    }
+  },
+  { timestamps: true }
+);
+
+instructorMessageSchema.index({ instructorId: 1, createdAt: -1 });
+
+module.exports = mongoose.model('InstructorMessage', instructorMessageSchema, 'instructor_messages');

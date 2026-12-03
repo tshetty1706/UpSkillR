@@ -33,11 +33,13 @@ import {
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 import { useTheme } from '../../context/ThemeContext';
+import { InstructorReviewDetail, getStatusDisplay } from './InstructorReviewDetail';
 import './AdminDashboard.css';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: LayoutGrid },
   { id: 'applications', label: 'Instructor Applications', icon: UserCheck },
+  { id: 'instructors', label: 'Instructor', icon: GraduationCap },
   { id: 'inactivity', label: 'Inactivity Monitoring', icon: Clock },
   { id: 'users', label: 'Learner', icon: Users },
   { id: 'courses', label: 'Courses', icon: BookOpen },
@@ -71,6 +73,21 @@ export function AdminDashboard({ user, onLogout }) {
     recentAlerts: []
   });
   const [applications, setApplications] = useState([]);
+  const [applicationsCounts, setApplicationsCounts] = useState({ all: 0, pending: 0, changes_requested: 0 });
+  const [applicationsLoading, setApplicationsLoading] = useState(false);
+  const [appStatusFilter, setAppStatusFilter] = useState('all');
+  const [appSearch, setAppSearch] = useState('');
+  const [selectedApplicationId, setSelectedApplicationId] = useState(null);
+  const [appFeedback, setAppFeedback] = useState({ type: '', message: '' });
+
+  const [instructorsData, setInstructorsData] = useState([]);
+  const [instructorsCounts, setInstructorsCounts] = useState({ all: 0, active: 0, paused: 0 });
+  const [instructorsLoading, setInstructorsLoading] = useState(false);
+  const [instructorStatusFilter, setInstructorStatusFilter] = useState('all');
+  const [instructorSearch, setInstructorSearch] = useState('');
+  const [selectedInstructorId, setSelectedInstructorId] = useState(null);
+  const [brokenAvatars, setBrokenAvatars] = useState({});
+
   const [usersData, setUsersData] = useState([]);
   const [userSearch, setUserSearch] = useState('');
   const [selectedUser, setSelectedUser] = useState(null);
@@ -109,10 +126,10 @@ export function AdminDashboard({ user, onLogout }) {
   const [activitySearch, setActivitySearch] = useState('');
   const [activityTypeFilter, setActivityTypeFilter] = useState('All');
 
-  const getAuthHeaders = () => {
+  const getAuthHeaders = useCallback(() => {
     const token = sessionStorage.getItem('upskillr_token');
     return token ? { Authorization: `Bearer ${token}` } : {};
-  };
+  }, []);
 
   const fetchOverview = useCallback(async (range = timeframe) => {
     setLoading(true);
@@ -139,9 +156,29 @@ export function AdminDashboard({ user, onLogout }) {
   const fetchTabData = useCallback(async (tab) => {
     try {
       if (tab === 'applications') {
-        const res = await fetch(`${API_BASE}/admin/applications`, { headers: getAuthHeaders(), credentials: 'include' });
-        const data = await res.json();
-        if (data.success) setApplications(data.applications || []);
+        setApplicationsLoading(true);
+        try {
+          const res = await fetch(`${API_BASE}/admin/applications`, { headers: getAuthHeaders(), credentials: 'include' });
+          const data = await res.json();
+          if (data.success) {
+            setApplications(data.applications || []);
+            setApplicationsCounts(data.counts || { all: (data.applications || []).length, pending: 0, changes_requested: 0 });
+          }
+        } finally {
+          setApplicationsLoading(false);
+        }
+      } else if (tab === 'instructors') {
+        setInstructorsLoading(true);
+        try {
+          const res = await fetch(`${API_BASE}/admin/instructors`, { headers: getAuthHeaders(), credentials: 'include' });
+          const data = await res.json();
+          if (data.success) {
+            setInstructorsData(data.instructors || []);
+            setInstructorsCounts(data.counts || { all: (data.instructors || []).length, active: 0, paused: 0 });
+          }
+        } finally {
+          setInstructorsLoading(false);
+        }
       } else if (tab === 'users') {
         const res = await fetch(`${API_BASE}/admin/users`, { headers: getAuthHeaders(), credentials: 'include' });
         const data = await res.json();
@@ -249,6 +286,9 @@ export function AdminDashboard({ user, onLogout }) {
                   className={`admin-nav-item ${activeTab === item.id ? 'active' : ''}`}
                   onClick={() => {
                     setActiveTab(item.id);
+                    setSelectedApplicationId(null);
+                    setSelectedInstructorId(null);
+                    setSelectedCourseDetails(null);
                     setSidebarOpen(false);
                   }}
                 >
@@ -569,37 +609,376 @@ export function AdminDashboard({ user, onLogout }) {
             </>
           )}
 
-          {activeTab === 'applications' && (
-            <section className="admin-table-card">
-              <h2 className="admin-page-title" style={{ fontSize: '20px', marginBottom: '16px' }}>
-                Instructor Applications
-              </h2>
-              <table className="admin-table">
-                <thead>
-                  <tr>
-                    <th>Applicant</th>
-                    <th>Email</th>
-                    <th>Status</th>
-                    <th>Updated</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {applications.length === 0 ? (
-                    <tr><td colSpan={4}>No instructor applications found.</td></tr>
-                  ) : (
-                    applications.map((app) => (
-                      <tr key={app._id}>
-                        <td>{app.instructorId?.fullName || 'Instructor'}</td>
-                        <td>{app.instructorId?.email || '—'}</td>
-                        <td><span className="admin-status-pill">{app.applicationStatus}</span></td>
-                        <td>{new Date(app.updatedAt).toLocaleDateString()}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </section>
+          {activeTab === 'applications' && selectedApplicationId && (
+            <InstructorReviewDetail
+              mode="application"
+              targetId={selectedApplicationId}
+              getAuthHeaders={getAuthHeaders}
+              onBack={() => setSelectedApplicationId(null)}
+              onActionCompleted={({ action, stayInDetail, message }) => {
+                fetchTabData('applications');
+                fetchOverview(timeframe);
+                if (action === 'approved') {
+                  fetchTabData('instructors');
+                }
+                if (!stayInDetail) {
+                  setSelectedApplicationId(null);
+                  if (message) {
+                    setAppFeedback({ type: 'success', message });
+                  }
+                }
+              }}
+            />
           )}
+
+          {activeTab === 'applications' && !selectedApplicationId && (() => {
+            const getInitials = (name) => {
+              if (!name) return 'IN';
+              const parts = name.trim().split(/\s+/);
+              return parts.length >= 2
+                ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+                : name.slice(0, 2).toUpperCase();
+            };
+            const q = appSearch.trim().toLowerCase();
+            const filteredApps = applications.filter((app) => {
+              const normStatus = app.normalizedStatus || (app.applicationStatus === 'submitted' ? 'pending' : app.applicationStatus);
+              const matchesStatus = appStatusFilter === 'all' || normStatus === appStatusFilter;
+              const name = (app.instructorId?.fullName || '').toLowerCase();
+              const email = (app.instructorId?.email || '').toLowerCase();
+              const matchesSearch = !q || name.includes(q) || email.includes(q);
+              return matchesStatus && matchesSearch;
+            });
+
+            return (
+              <div className="admin-announcements-wrap">
+                <div className="admin-page-header">
+                  <div>
+                    <h1 className="admin-page-title">Instructor Applications</h1>
+                    <p className="admin-page-subtitle">Review applicants awaiting approval or requested updates.</p>
+                  </div>
+                </div>
+
+                {appFeedback.message && (
+                  <div className={`admin-feedback-banner ${appFeedback.type || 'success'}`} role="status">
+                    <span>{appFeedback.message}</span>
+                    <button
+                      type="button"
+                      className="admin-feedback-close"
+                      onClick={() => setAppFeedback({ type: '', message: '' })}
+                      aria-label="Dismiss notification"
+                    >
+                      <X size={15} />
+                    </button>
+                  </div>
+                )}
+
+                <section className="admin-table-card">
+                  <div className="admin-filter-tabs" role="tablist" aria-label="Filter applications by status">
+                    <button
+                      type="button"
+                      className={`admin-filter-tab ${appStatusFilter === 'all' ? 'active' : ''}`}
+                      onClick={() => setAppStatusFilter('all')}
+                    >
+                      <span>All</span>
+                      <span className="admin-filter-count">{applicationsCounts.all}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`admin-filter-tab ${appStatusFilter === 'pending' ? 'active' : ''}`}
+                      onClick={() => setAppStatusFilter('pending')}
+                    >
+                      <span>Pending</span>
+                      <span className="admin-filter-count">{applicationsCounts.pending}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`admin-filter-tab ${appStatusFilter === 'changes_requested' ? 'active' : ''}`}
+                      onClick={() => setAppStatusFilter('changes_requested')}
+                    >
+                      <span>Changes Requested</span>
+                      <span className="admin-filter-count">{applicationsCounts.changes_requested}</span>
+                    </button>
+                  </div>
+
+                  <div className="admin-users-toolbar" style={{ gap: '12px', flexWrap: 'wrap' }}>
+                    <div className="admin-users-search">
+                      <Search size={15} />
+                      <input
+                        type="text"
+                        placeholder="Search by name or email..."
+                        value={appSearch}
+                        onChange={(e) => setAppSearch(e.target.value)}
+                        aria-label="Search applications"
+                      />
+                    </div>
+                    <span className="admin-page-subtitle" style={{ margin: 0 }}>
+                      {filteredApps.length} {filteredApps.length === 1 ? 'application' : 'applications'}
+                    </span>
+                  </div>
+
+                  {applicationsLoading ? (
+                    <div className="admin-alert-empty">Loading instructor applications...</div>
+                  ) : (
+                    <table className="admin-table">
+                      <thead>
+                        <tr>
+                          <th>Instructor</th>
+                          <th>Expertise</th>
+                          <th>Submitted</th>
+                          <th>Status</th>
+                          <th>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredApps.length === 0 ? (
+                          <tr>
+                            <td colSpan={5}>No applications awaiting review right now.</td>
+                          </tr>
+                        ) : (
+                          filteredApps.map((app) => {
+                            const inst = app.instructorId || {};
+                            const statusDisplay = getStatusDisplay(app.normalizedStatus || app.applicationStatus);
+                            const skills = Array.isArray(inst.keySkills) ? inst.keySkills : [];
+                            const expertiseText = skills.length > 0
+                              ? skills.slice(0, 3).join(' / ')
+                              : (app.coursesExpertise?.primaryCategory || app.personalInfo?.professionalTitle || '—');
+                            const avatarBroken = Boolean(brokenAvatars[inst._id]);
+
+                            return (
+                              <tr key={app._id}>
+                                <td>
+                                  <button
+                                    type="button"
+                                    className="admin-row-identity-btn"
+                                    onClick={() => setSelectedApplicationId(app._id)}
+                                  >
+                                    {inst.avatar && !avatarBroken ? (
+                                      <img
+                                        src={inst.avatar}
+                                        alt={inst.fullName}
+                                        className="admin-user-avatar-img"
+                                        referrerPolicy="no-referrer"
+                                        onError={() => setBrokenAvatars((prev) => ({ ...prev, [inst._id]: true }))}
+                                      />
+                                    ) : (
+                                      <div className="admin-user-avatar-initials">{getInitials(inst.fullName)}</div>
+                                    )}
+                                    <div style={{ textAlign: 'left' }}>
+                                      <div className="admin-user-name">{inst.fullName || 'Instructor'}</div>
+                                      <div className="admin-user-email">{inst.email || '—'}</div>
+                                    </div>
+                                  </button>
+                                </td>
+                                <td>{expertiseText}</td>
+                                <td>
+                                  {(app.submittedAt || app.createdAt)
+                                    ? new Date(app.submittedAt || app.createdAt).toLocaleDateString('en-US', {
+                                        month: 'short',
+                                        day: 'numeric',
+                                        year: 'numeric'
+                                      })
+                                    : '—'}
+                                </td>
+                                <td>
+                                  <span className={`admin-app-badge status-${statusDisplay.key}`}>
+                                    {statusDisplay.label}
+                                  </span>
+                                </td>
+                                <td>
+                                  <button
+                                    type="button"
+                                    className="admin-view-details-btn"
+                                    onClick={() => setSelectedApplicationId(app._id)}
+                                  >
+                                    View Details
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  )}
+                </section>
+              </div>
+            );
+          })()}
+
+          {activeTab === 'instructors' && selectedInstructorId && (
+            <InstructorReviewDetail
+              mode="instructor"
+              targetId={selectedInstructorId}
+              getAuthHeaders={getAuthHeaders}
+              onBack={() => setSelectedInstructorId(null)}
+              onActionCompleted={() => {
+                fetchTabData('instructors');
+              }}
+            />
+          )}
+
+          {activeTab === 'instructors' && !selectedInstructorId && (() => {
+            const getInitials = (name) => {
+              if (!name) return 'IN';
+              const parts = name.trim().split(/\s+/);
+              return parts.length >= 2
+                ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+                : name.slice(0, 2).toUpperCase();
+            };
+            const q = instructorSearch.trim().toLowerCase();
+            const filteredInstructors = instructorsData.filter((inst) => {
+              const acctStatus = inst.accountStatus === 'paused' ? 'paused' : 'active';
+              const matchesStatus = instructorStatusFilter === 'all' || acctStatus === instructorStatusFilter;
+              const matchesSearch =
+                !q ||
+                (inst.fullName || '').toLowerCase().includes(q) ||
+                (inst.email || '').toLowerCase().includes(q);
+              return matchesStatus && matchesSearch;
+            });
+
+            return (
+              <div className="admin-announcements-wrap">
+                <div className="admin-page-header">
+                  <div>
+                    <h1 className="admin-page-title">Instructor</h1>
+                    <p className="admin-page-subtitle">Manage approved instructors, send messages, or pause/resume accounts.</p>
+                  </div>
+                </div>
+
+                <section className="admin-table-card">
+                  <div className="admin-filter-tabs" role="tablist" aria-label="Filter instructors by account status">
+                    <button
+                      type="button"
+                      className={`admin-filter-tab ${instructorStatusFilter === 'all' ? 'active' : ''}`}
+                      onClick={() => setInstructorStatusFilter('all')}
+                    >
+                      <span>All</span>
+                      <span className="admin-filter-count">{instructorsCounts.all}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`admin-filter-tab ${instructorStatusFilter === 'active' ? 'active' : ''}`}
+                      onClick={() => setInstructorStatusFilter('active')}
+                    >
+                      <span>Active</span>
+                      <span className="admin-filter-count">{instructorsCounts.active}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`admin-filter-tab ${instructorStatusFilter === 'paused' ? 'active' : ''}`}
+                      onClick={() => setInstructorStatusFilter('paused')}
+                    >
+                      <span>Paused</span>
+                      <span className="admin-filter-count">{instructorsCounts.paused}</span>
+                    </button>
+                  </div>
+
+                  <div className="admin-users-toolbar" style={{ gap: '12px', flexWrap: 'wrap' }}>
+                    <div className="admin-users-search">
+                      <Search size={15} />
+                      <input
+                        type="text"
+                        placeholder="Search approved instructors..."
+                        value={instructorSearch}
+                        onChange={(e) => setInstructorSearch(e.target.value)}
+                        aria-label="Search approved instructors"
+                      />
+                    </div>
+                    <span className="admin-page-subtitle" style={{ margin: 0 }}>
+                      {filteredInstructors.length} {filteredInstructors.length === 1 ? 'instructor' : 'instructors'}
+                    </span>
+                  </div>
+
+                  {instructorsLoading ? (
+                    <div className="admin-alert-empty">Loading approved instructors...</div>
+                  ) : (
+                    <table className="admin-table">
+                      <thead>
+                        <tr>
+                          <th>Instructor Name</th>
+                          <th>Email</th>
+                          <th>Status</th>
+                          <th>Joined Date</th>
+                          <th>Account Status</th>
+                          <th>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredInstructors.length === 0 ? (
+                          <tr>
+                            <td colSpan={6}>No approved instructors found.</td>
+                          </tr>
+                        ) : (
+                          filteredInstructors.map((inst) => {
+                            const isPaused = inst.accountStatus === 'paused';
+                            const avatarBroken = Boolean(brokenAvatars[inst._id]);
+
+                            return (
+                              <tr key={inst._id}>
+                                <td>
+                                  <button
+                                    type="button"
+                                    className="admin-row-identity-btn"
+                                    onClick={() => setSelectedInstructorId(inst._id)}
+                                  >
+                                    {inst.avatar && !avatarBroken ? (
+                                      <img
+                                        src={inst.avatar}
+                                        alt={inst.fullName}
+                                        className="admin-user-avatar-img"
+                                        referrerPolicy="no-referrer"
+                                        onError={() => setBrokenAvatars((prev) => ({ ...prev, [inst._id]: true }))}
+                                      />
+                                    ) : (
+                                      <div className="admin-user-avatar-initials">{getInitials(inst.fullName)}</div>
+                                    )}
+                                    <div style={{ textAlign: 'left' }}>
+                                      <div className="admin-user-name">{inst.fullName}</div>
+                                      {inst.designation && (
+                                        <div className="admin-user-email">{inst.designation}</div>
+                                      )}
+                                    </div>
+                                  </button>
+                                </td>
+                                <td>{inst.email}</td>
+                                <td>
+                                  <span className="admin-app-badge status-approved">Approved</span>
+                                </td>
+                                <td>
+                                  {inst.joinedDate
+                                    ? new Date(inst.joinedDate).toLocaleDateString('en-US', {
+                                        month: 'short',
+                                        day: 'numeric',
+                                        year: 'numeric'
+                                      })
+                                    : '—'}
+                                </td>
+                                <td>
+                                  <span className={`admin-app-badge account-${isPaused ? 'paused' : 'active'}`}>
+                                    <span className="admin-badge-dot" />
+                                    <span>{isPaused ? 'Paused' : 'Active'}</span>
+                                  </span>
+                                </td>
+                                <td>
+                                  <button
+                                    type="button"
+                                    className="admin-view-details-btn"
+                                    onClick={() => setSelectedInstructorId(inst._id)}
+                                  >
+                                    View Details
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  )}
+                </section>
+              </div>
+            );
+          })()}
 
           {activeTab === 'users' && (() => {
             const formatLoginMethod = (provider) => {
@@ -843,7 +1222,13 @@ export function AdminDashboard({ user, onLogout }) {
                           className="admin-view-details-btn"
                           onClick={() => {
                             setSelectedCourseDetails(null);
-                            setActiveTab('applications');
+                            if (instructorApplicationStatus === 'approved') {
+                              setActiveTab('instructors');
+                              setSelectedInstructorId(instructor._id);
+                            } else {
+                              setActiveTab('applications');
+                              setSelectedApplicationId(instructor._id);
+                            }
                           }}
                         >
                           View Instructor Profile & Review Application

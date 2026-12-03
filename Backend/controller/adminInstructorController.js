@@ -1,0 +1,831 @@
+const mongoose = require('mongoose');
+const Instructor = require('../model/Instructor');
+const InstructorApplication = require('../model/InstructorApplication');
+const InstructorMessage = require('../model/InstructorMessage');
+const Course = require('../model/Course');
+const { logAdminActivity } = require('./adminController');
+const {
+  sendInstructorApprovalEmail,
+  sendInstructorRejectionEmail,
+  sendInstructorChangesRequestedEmail
+} = require('../services/emailService');
+const {
+  streamDocumentToResponse,
+  resolveSafeAvatarUrl
+} = require('../utils/documentProxyHelper');
+
+const ACTIVE_APP_STATUSES = ['pending', 'submitted', 'changes_requested'];
+
+const normalizePendingStatus = (status) => {
+  if (status === 'submitted') return 'pending';
+  return status || 'not_started';
+};
+
+const findApplicationAndInstructor = async (idOrInstructorId) => {
+  if (!idOrInstructorId || !mongoose.Types.ObjectId.isValid(idOrInstructorId)) {
+    return { application: null, instructor: null };
+  }
+  let application = await InstructorApplication.findById(idOrInstructorId);
+  if (!application) {
+    application = await InstructorApplication.findOne({ instructorId: idOrInstructorId });
+  }
+  if (!application) {
+    return { application: null, instructor: null };
+  }
+  const instructor = await Instructor.findById(application.instructorId).select(
+    '-password -verificationOtp -resetPasswordOtp'
+  );
+  return { application, instructor };
+};
+
+const buildActivityLogList = (application, instructor) => {
+  const entries = Array.isArray(application?.activityLog)
+    ? application.activityLog.map((e) => (e.toObject ? e.toObject() : { ...e }))
+    : [];
+
+  if (entries.length === 0) {
+    const submittedTs = application?.submittedAt || application?.createdAt;
+    if (submittedTs) {
+      entries.push({
+        _id: 'legacy-submitted',
+        action: 'Application Submitted',
+        details: 'Instructor application submitted for review.',
+        actorName: instructor?.fullName || 'Applicant',
+        actorRole: 'instructor',
+        statusAfter: normalizePendingStatus(application.applicationStatus),
+        createdAt: submittedTs
+      });
+    }
+    if (application?.applicationStatus === 'approved' && (application.approvedAt || instructor?.approvedAt || application.updatedAt)) {
+      entries.push({
+        _id: 'legacy-approved',
+        action: 'Application Approved',
+        details: 'Application approved by administrator.',
+        actorName: application.approvedBy || instructor?.approvedBy || 'Administrator',
+        actorRole: 'admin',
+        statusAfter: 'approved',
+        createdAt: application.approvedAt || instructor?.approvedAt || application.updatedAt
+      });
+    } else if (application?.applicationStatus === 'rejected' && (application.rejectedAt || application.updatedAt)) {
+      entries.push({
+        _id: 'legacy-rejected',
+        action: 'Application Rejected',
+        details: application.rejectionReason || 'Application rejected by administrator.',
+        actorName: application.rejectedBy || 'Administrator',
+        actorRole: 'admin',
+        statusAfter: 'rejected',
+        createdAt: application.rejectedAt || application.updatedAt
+      });
+    }
+  }
+
+  return entries.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+};
+
+const formatHydratedDetail = async (application, instructor) => {
+  const safeAvatar = await resolveSafeAvatarUrl(instructor?.avatar || '');
+  const appObj = application.toObject ? application.toObject() : { ...application };
+  const instObj = instructor ? (instructor.toObject ? instructor.toObject() : { ...instructor }) : {};
+
+  return {
+    application: {
+      ...appObj,
+      normalizedStatus: normalizePendingStatus(appObj.applicationStatus),
+      activityLog: buildActivityLogList(appObj, instObj),
+      emailNotifications: Array.isArray(appObj.emailNotifications)
+        ? [...appObj.emailNotifications].sort((a, b) => new Date(b.sentAt) - new Date(a.sentAt))
+        : []
+    },
+    instructor: {
+      _id: instObj._id,
+      fullName: instObj.fullName || '',
+      email: instObj.email || '',
+      avatar: safeAvatar,
+      designation: instObj.designation || '',
+      bio: instObj.bio || '',
+      keySkills: Array.isArray(instObj.keySkills) ? instObj.keySkills : [],
+      isVerified: Boolean(instObj.isVerified),
+      isApproved: Boolean(instObj.isApproved || appObj.applicationStatus === 'approved'),
+      accountStatus: instObj.accountStatus || 'active',
+      pausedAt: instObj.pausedAt || null,
+      pausedBy: instObj.pausedBy || '',
+      pauseReason: instObj.pauseReason || '',
+      approvedAt: appObj.approvedAt || instObj.approvedAt || null,
+      approvedBy: appObj.approvedBy || instObj.approvedBy || '',
+      createdAt: instObj.createdAt || null
+    }
+  };
+};
+
+/**
+ * GET /api/admin/applications
+ * Returns active applications requiring review or updates (Pending & Changes Requested only).
+ */
+exports.getApplications = async (req, res) => {
+  try {
+    const rawApps = await InstructorApplication.find({
+      applicationStatus: { $in: ACTIVE_APP_STATUSES }
+    })
+      .populate('instructorId', 'fullName email username avatar designation bio keySkills accountStatus isVerified createdAt')
+      .sort({ submittedAt: -1, updatedAt: -1 })
+      .lean();
+
+    const validApps = rawApps.filter((app) => app.instructorId);
+
+    const applications = await Promise.all(
+      validApps.map(async (app) => {
+        const safeAvatar = await resolveSafeAvatarUrl(app.instructorId?.avatar || '');
+        const normalizedStatus = normalizePendingStatus(app.applicationStatus);
+        return {
+          ...app,
+          normalizedStatus,
+          instructorId: {
+            ...app.instructorId,
+            avatar: safeAvatar
+          }
+        };
+      })
+    );
+
+    const counts = {
+      all: applications.length,
+      pending: applications.filter((a) => a.normalizedStatus === 'pending').length,
+      changes_requested: applications.filter((a) => a.normalizedStatus === 'changes_requested').length
+    };
+
+    return res.status(200).json({
+      success: true,
+      counts,
+      applications
+    });
+  } catch (error) {
+    console.error('Admin getApplications error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load instructor applications.' });
+  }
+};
+
+/**
+ * GET /api/admin/applications/:id
+ */
+exports.getApplicationDetail = async (req, res) => {
+  try {
+    const { application, instructor } = await findApplicationAndInstructor(req.params.id);
+    if (!application || !instructor) {
+      return res.status(404).json({ success: false, message: 'Instructor application not found.' });
+    }
+
+    const detail = await formatHydratedDetail(application, instructor);
+    return res.status(200).json({
+      success: true,
+      ...detail
+    });
+  } catch (error) {
+    console.error('Admin getApplicationDetail error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load application details.' });
+  }
+};
+
+/**
+ * PATCH /api/admin/applications/:id/notes
+ */
+exports.saveReviewNotes = async (req, res) => {
+  try {
+    const { application } = await findApplicationAndInstructor(req.params.id);
+    if (!application) {
+      return res.status(404).json({ success: false, message: 'Instructor application not found.' });
+    }
+
+    application.reviewNotes = typeof req.body?.reviewNotes === 'string' ? req.body.reviewNotes.trim() : '';
+    await application.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Review notes saved.',
+      reviewNotes: application.reviewNotes
+    });
+  } catch (error) {
+    console.error('Admin saveReviewNotes error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to save review notes.' });
+  }
+};
+
+/**
+ * POST /api/admin/applications/:id/approve
+ */
+exports.approveApplication = async (req, res) => {
+  try {
+    const { application, instructor } = await findApplicationAndInstructor(req.params.id);
+    if (!application || !instructor) {
+      return res.status(404).json({ success: false, message: 'Instructor application not found.' });
+    }
+
+    if (application.applicationStatus === 'approved') {
+      return res.status(400).json({
+        success: false,
+        message: 'This application has already been approved.'
+      });
+    }
+
+    const adminName = req.user?.fullName || 'Administrator';
+    const notes = typeof req.body?.reviewNotes === 'string' ? req.body.reviewNotes.trim() : '';
+    const now = new Date();
+
+    application.applicationStatus = 'approved';
+    application.approvedAt = now;
+    application.approvedBy = adminName;
+    if (notes) {
+      application.reviewNotes = notes;
+    }
+
+    application.activityLog = Array.isArray(application.activityLog) ? application.activityLog : [];
+    application.activityLog.push({
+      action: 'Application Approved',
+      details: notes
+        ? `Approved by ${adminName}. Notes: ${notes}`
+        : `Approved by ${adminName}. Instructor account activated.`,
+      actorName: adminName,
+      actorRole: 'admin',
+      statusAfter: 'approved',
+      createdAt: now
+    });
+
+    instructor.isApproved = true;
+    if (!instructor.accountStatus) {
+      instructor.accountStatus = 'active';
+    }
+    instructor.approvedAt = instructor.approvedAt || now;
+    instructor.approvedBy = adminName;
+
+    await instructor.save();
+    await application.save();
+
+    await logAdminActivity({
+      adminName,
+      action: 'Approved instructor application',
+      type: 'Application',
+      target: instructor.fullName || instructor.email
+    });
+
+    // Send approval email only if not already delivered for this decision
+    let emailResult = { success: false, skipped: true };
+    const alreadySentApproval = (application.emailNotifications || []).some(
+      (n) => n.type === 'approval' && n.status === 'sent'
+    );
+    if (!alreadySentApproval && instructor.email) {
+      emailResult = await sendInstructorApprovalEmail({
+        to: instructor.email,
+        fullName: instructor.fullName
+      });
+      application.emailNotifications.push({
+        type: 'approval',
+        recipient: instructor.email,
+        subject: emailResult.subject || 'Your UpSkillR Instructor Application Has Been Approved!',
+        status: emailResult.success ? 'sent' : 'failed',
+        error: emailResult.success ? '' : emailResult.error || 'Email delivery failed',
+        messageId: emailResult.messageId || '',
+        sentAt: new Date()
+      });
+      await application.save();
+    }
+
+    const detail = await formatHydratedDetail(application, instructor);
+    return res.status(200).json({
+      success: true,
+      message: emailResult.success
+        ? 'Application approved and notification email sent.'
+        : 'Application approved. Notification email could not be sent (logged for retry).',
+      emailSent: Boolean(emailResult.success),
+      emailError: emailResult.success ? '' : (emailResult.error || ''),
+      ...detail
+    });
+  } catch (error) {
+    console.error('Admin approveApplication error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to approve instructor application.' });
+  }
+};
+
+/**
+ * POST /api/admin/applications/:id/reject
+ */
+exports.rejectApplication = async (req, res) => {
+  try {
+    const { application, instructor } = await findApplicationAndInstructor(req.params.id);
+    if (!application || !instructor) {
+      return res.status(404).json({ success: false, message: 'Instructor application not found.' });
+    }
+
+    if (application.applicationStatus === 'rejected') {
+      return res.status(400).json({
+        success: false,
+        message: 'This application has already been rejected.'
+      });
+    }
+
+    const adminName = req.user?.fullName || 'Administrator';
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+    const notes = typeof req.body?.reviewNotes === 'string' ? req.body.reviewNotes.trim() : '';
+    const now = new Date();
+
+    application.applicationStatus = 'rejected';
+    application.rejectionReason = reason;
+    application.rejectedAt = now;
+    application.rejectedBy = adminName;
+    if (notes) {
+      application.reviewNotes = notes;
+    }
+
+    application.activityLog = Array.isArray(application.activityLog) ? application.activityLog : [];
+    application.activityLog.push({
+      action: 'Application Rejected',
+      details: reason
+        ? `Rejected by ${adminName}. Reason: ${reason}`
+        : `Rejected by ${adminName}.`,
+      actorName: adminName,
+      actorRole: 'admin',
+      statusAfter: 'rejected',
+      createdAt: now
+    });
+
+    instructor.isApproved = false;
+
+    await instructor.save();
+    await application.save();
+
+    await logAdminActivity({
+      adminName,
+      action: 'Rejected instructor application',
+      type: 'Application',
+      target: instructor.fullName || instructor.email
+    });
+
+    let emailResult = { success: false, skipped: true };
+    const alreadySentRejection = (application.emailNotifications || []).some(
+      (n) => n.type === 'rejection' && n.status === 'sent' && n.sentAt && application.rejectedAt && new Date(n.sentAt) >= new Date(application.rejectedAt.getTime() - 2000)
+    );
+    if (!alreadySentRejection && instructor.email) {
+      emailResult = await sendInstructorRejectionEmail({
+        to: instructor.email,
+        fullName: instructor.fullName,
+        reason
+      });
+      application.emailNotifications.push({
+        type: 'rejection',
+        recipient: instructor.email,
+        subject: emailResult.subject || 'Update on Your UpSkillR Instructor Application',
+        status: emailResult.success ? 'sent' : 'failed',
+        error: emailResult.success ? '' : emailResult.error || 'Email delivery failed',
+        messageId: emailResult.messageId || '',
+        sentAt: new Date()
+      });
+      await application.save();
+    }
+
+    const detail = await formatHydratedDetail(application, instructor);
+    return res.status(200).json({
+      success: true,
+      message: emailResult.success
+        ? 'Application rejected and notification email sent.'
+        : 'Application rejected. Notification email could not be delivered.',
+      emailSent: Boolean(emailResult.success),
+      emailError: emailResult.success ? '' : (emailResult.error || ''),
+      ...detail
+    });
+  } catch (error) {
+    console.error('Admin rejectApplication error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to reject instructor application.' });
+  }
+};
+
+/**
+ * POST /api/admin/applications/:id/request-changes
+ */
+exports.requestChanges = async (req, res) => {
+  try {
+    const instructions = typeof req.body?.instructions === 'string' ? req.body.instructions.trim() : '';
+    if (!instructions) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter the exact changes or corrections required.'
+      });
+    }
+
+    const { application, instructor } = await findApplicationAndInstructor(req.params.id);
+    if (!application || !instructor) {
+      return res.status(404).json({ success: false, message: 'Instructor application not found.' });
+    }
+
+    if (application.applicationStatus === 'approved' || application.applicationStatus === 'rejected') {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot request changes for an already ${application.applicationStatus} application.`
+      });
+    }
+
+    const adminName = req.user?.fullName || 'Administrator';
+    const notes = typeof req.body?.reviewNotes === 'string' ? req.body.reviewNotes.trim() : '';
+    const now = new Date();
+
+    application.applicationStatus = 'changes_requested';
+    application.changesRequestedReason = instructions;
+    application.changesRequestedAt = now;
+    application.changesRequestedBy = adminName;
+    if (notes) {
+      application.reviewNotes = notes;
+    }
+
+    application.activityLog = Array.isArray(application.activityLog) ? application.activityLog : [];
+    application.activityLog.push({
+      action: 'Changes Requested',
+      details: `Requested changes by ${adminName}: ${instructions}`,
+      actorName: adminName,
+      actorRole: 'admin',
+      statusAfter: 'changes_requested',
+      createdAt: now
+    });
+
+    instructor.isApproved = false;
+
+    await instructor.save();
+    await application.save();
+
+    await logAdminActivity({
+      adminName,
+      action: 'Requested changes on instructor application',
+      type: 'Application',
+      target: instructor.fullName || instructor.email
+    });
+
+    let emailResult = { success: false, skipped: true };
+    if (instructor.email) {
+      emailResult = await sendInstructorChangesRequestedEmail({
+        to: instructor.email,
+        fullName: instructor.fullName,
+        instructions
+      });
+      application.emailNotifications.push({
+        type: 'changes_requested',
+        recipient: instructor.email,
+        subject: emailResult.subject || 'Action Required – Update Your UpSkillR Instructor Application',
+        status: emailResult.success ? 'sent' : 'failed',
+        error: emailResult.success ? '' : emailResult.error || 'Email delivery failed',
+        messageId: emailResult.messageId || '',
+        sentAt: new Date()
+      });
+      await application.save();
+    }
+
+    const detail = await formatHydratedDetail(application, instructor);
+    return res.status(200).json({
+      success: true,
+      message: emailResult.success
+        ? 'Changes requested and email sent to applicant.'
+        : 'Changes requested and saved. Email notification failed to send.',
+      emailSent: Boolean(emailResult.success),
+      emailError: emailResult.success ? '' : (emailResult.error || ''),
+      ...detail
+    });
+  } catch (error) {
+    console.error('Admin requestChanges error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to request changes on application.' });
+  }
+};
+
+/**
+ * GET /api/admin/instructors
+ * Returns ONLY approved instructors along with their accountStatus (active/paused).
+ */
+exports.getApprovedInstructors = async (req, res) => {
+  try {
+    const approvedApps = await InstructorApplication.find({ applicationStatus: 'approved' })
+      .populate(
+        'instructorId',
+        'fullName email avatar designation bio keySkills isVerified accountStatus pausedAt approvedAt createdAt'
+      )
+      .sort({ approvedAt: -1, updatedAt: -1 })
+      .lean();
+
+    const validApproved = approvedApps.filter((app) => app.instructorId);
+    const instructorIds = validApproved.map((app) => app.instructorId._id);
+
+    const [courseCounts, messageCounts] = await Promise.all([
+      Course.aggregate([
+        { $match: { instructorId: { $in: instructorIds } } },
+        {
+          $group: {
+            _id: '$instructorId',
+            totalCourses: { $sum: 1 },
+            publishedCourses: {
+              $sum: { $cond: [{ $eq: ['$status', 'published'] }, 1, 0] }
+            }
+          }
+        }
+      ]),
+      InstructorMessage.aggregate([
+        { $match: { instructorId: { $in: instructorIds } } },
+        { $group: { _id: '$instructorId', messageCount: { $sum: 1 } } }
+      ])
+    ]);
+
+    const courseMap = new Map(courseCounts.map((c) => [String(c._id), c]));
+    const msgMap = new Map(messageCounts.map((m) => [String(m._id), m.messageCount]));
+
+    const instructors = await Promise.all(
+      validApproved.map(async (app) => {
+        const inst = app.instructorId;
+        const safeAvatar = await resolveSafeAvatarUrl(inst.avatar || '');
+        const cStats = courseMap.get(String(inst._id)) || { totalCourses: 0, publishedCourses: 0 };
+        return {
+          _id: inst._id,
+          applicationId: app._id,
+          fullName: inst.fullName || '',
+          email: inst.email || '',
+          avatar: safeAvatar,
+          designation: inst.designation || app.personalInfo?.professionalTitle || '',
+          keySkills: Array.isArray(inst.keySkills) ? inst.keySkills : [],
+          primaryCategory: app.coursesExpertise?.primaryCategory || '',
+          applicationStatus: 'approved',
+          accountStatus: inst.accountStatus || 'active',
+          pausedAt: inst.pausedAt || null,
+          joinedDate: app.approvedAt || inst.approvedAt || app.submittedAt || inst.createdAt,
+          totalCourses: cStats.totalCourses,
+          publishedCourses: cStats.publishedCourses,
+          messageCount: msgMap.get(String(inst._id)) || 0
+        };
+      })
+    );
+
+    const counts = {
+      all: instructors.length,
+      active: instructors.filter((i) => i.accountStatus !== 'paused').length,
+      paused: instructors.filter((i) => i.accountStatus === 'paused').length
+    };
+
+    return res.status(200).json({
+      success: true,
+      counts,
+      instructors
+    });
+  } catch (error) {
+    console.error('Admin getApprovedInstructors error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load approved instructors.' });
+  }
+};
+
+/**
+ * GET /api/admin/instructors/:instructorId
+ */
+exports.getInstructorDetail = async (req, res) => {
+  try {
+    const { application, instructor } = await findApplicationAndInstructor(req.params.instructorId);
+    if (!application || !instructor) {
+      return res.status(404).json({ success: false, message: 'Instructor record not found.' });
+    }
+
+    if (application.applicationStatus !== 'approved') {
+      return res.status(403).json({
+        success: false,
+        message: 'Only approved instructors appear in the Instructor section.'
+      });
+    }
+
+    const [detail, messages, coursesCount, publishedCoursesCount] = await Promise.all([
+      formatHydratedDetail(application, instructor),
+      InstructorMessage.find({ instructorId: instructor._id }).sort({ createdAt: -1 }).lean(),
+      Course.countDocuments({ instructorId: instructor._id }),
+      Course.countDocuments({ instructorId: instructor._id, status: 'published' })
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      ...detail,
+      messages,
+      stats: {
+        coursesCount,
+        publishedCoursesCount
+      }
+    });
+  } catch (error) {
+    console.error('Admin getInstructorDetail error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load instructor details.' });
+  }
+};
+
+/**
+ * POST /api/admin/instructors/:instructorId/messages
+ */
+exports.sendMessageToInstructor = async (req, res) => {
+  try {
+    const { application, instructor } = await findApplicationAndInstructor(req.params.instructorId);
+    if (!application || !instructor) {
+      return res.status(404).json({ success: false, message: 'Instructor record not found.' });
+    }
+
+    if (application.applicationStatus !== 'approved') {
+      return res.status(400).json({
+        success: false,
+        message: 'Direct admin messages can only be sent to approved instructors.'
+      });
+    }
+
+    const subject = typeof req.body?.subject === 'string' ? req.body.subject.trim() : '';
+    const messageText = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+
+    if (!messageText) {
+      return res.status(400).json({ success: false, message: 'Message content is required.' });
+    }
+
+    const adminName = req.user?.fullName || 'Administrator';
+    const adminEmail = req.user?.email || '';
+
+    const createdMessage = await InstructorMessage.create({
+      instructorId: instructor._id,
+      senderRole: 'admin',
+      senderName: adminName,
+      senderEmail: adminEmail,
+      subject,
+      message: messageText,
+      isReadByInstructor: false
+    });
+
+    application.activityLog = Array.isArray(application.activityLog) ? application.activityLog : [];
+    application.activityLog.push({
+      action: 'Admin Message Sent',
+      details: subject ? `Subject: ${subject} — ${messageText.slice(0, 140)}` : messageText.slice(0, 160),
+      actorName: adminName,
+      actorRole: 'admin',
+      statusAfter: application.applicationStatus,
+      createdAt: createdMessage.createdAt || new Date()
+    });
+    await application.save();
+
+    await logAdminActivity({
+      adminName,
+      action: 'Sent message to instructor',
+      type: 'Instructor',
+      target: instructor.fullName || instructor.email
+    });
+
+    const messages = await InstructorMessage.find({ instructorId: instructor._id })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    return res.status(201).json({
+      success: true,
+      message: 'Message sent to instructor successfully.',
+      createdMessage,
+      messages
+    });
+  } catch (error) {
+    console.error('Admin sendMessageToInstructor error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to send message to instructor.' });
+  }
+};
+
+/**
+ * PATCH /api/admin/instructors/:instructorId/pause
+ */
+exports.pauseInstructorAccount = async (req, res) => {
+  try {
+    const { application, instructor } = await findApplicationAndInstructor(req.params.instructorId);
+    if (!application || !instructor) {
+      return res.status(404).json({ success: false, message: 'Instructor not found.' });
+    }
+
+    if (application.applicationStatus !== 'approved') {
+      return res.status(400).json({
+        success: false,
+        message: 'Only approved instructors can be paused.'
+      });
+    }
+
+    if (instructor.accountStatus === 'paused') {
+      return res.status(400).json({
+        success: false,
+        message: 'Instructor account is already paused.'
+      });
+    }
+
+    const adminName = req.user?.fullName || 'Administrator';
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+    const now = new Date();
+
+    instructor.accountStatus = 'paused';
+    instructor.pausedAt = now;
+    instructor.pausedBy = adminName;
+    instructor.pauseReason = reason;
+    await instructor.save();
+
+    application.activityLog = Array.isArray(application.activityLog) ? application.activityLog : [];
+    application.activityLog.push({
+      action: 'Instructor Account Paused',
+      details: reason
+        ? `Account paused by ${adminName}. Reason: ${reason}`
+        : `Account paused by ${adminName}.`,
+      actorName: adminName,
+      actorRole: 'admin',
+      statusAfter: 'approved',
+      createdAt: now
+    });
+    await application.save();
+
+    await logAdminActivity({
+      adminName,
+      action: 'Paused instructor account',
+      type: 'Instructor',
+      target: instructor.fullName || instructor.email
+    });
+
+    const detail = await formatHydratedDetail(application, instructor);
+    return res.status(200).json({
+      success: true,
+      message: 'Instructor account paused. Dashboard access has been restricted.',
+      ...detail
+    });
+  } catch (error) {
+    console.error('Admin pauseInstructorAccount error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to pause instructor account.' });
+  }
+};
+
+/**
+ * PATCH /api/admin/instructors/:instructorId/resume
+ */
+exports.resumeInstructorAccount = async (req, res) => {
+  try {
+    const { application, instructor } = await findApplicationAndInstructor(req.params.instructorId);
+    if (!application || !instructor) {
+      return res.status(404).json({ success: false, message: 'Instructor not found.' });
+    }
+
+    if (application.applicationStatus !== 'approved') {
+      return res.status(400).json({
+        success: false,
+        message: 'Only approved instructors can be resumed.'
+      });
+    }
+
+    if (instructor.accountStatus !== 'paused') {
+      return res.status(400).json({
+        success: false,
+        message: 'Instructor account is already active.'
+      });
+    }
+
+    const adminName = req.user?.fullName || 'Administrator';
+    const now = new Date();
+
+    instructor.accountStatus = 'active';
+    instructor.pausedAt = null;
+    instructor.pausedBy = '';
+    instructor.pauseReason = '';
+    await instructor.save();
+
+    application.activityLog = Array.isArray(application.activityLog) ? application.activityLog : [];
+    application.activityLog.push({
+      action: 'Instructor Account Resumed',
+      details: `Account resumed by ${adminName}. Dashboard access restored.`,
+      actorName: adminName,
+      actorRole: 'admin',
+      statusAfter: 'approved',
+      createdAt: now
+    });
+    await application.save();
+
+    await logAdminActivity({
+      adminName,
+      action: 'Resumed instructor account',
+      type: 'Instructor',
+      target: instructor.fullName || instructor.email
+    });
+
+    const detail = await formatHydratedDetail(application, instructor);
+    return res.status(200).json({
+      success: true,
+      message: 'Instructor account resumed. Dashboard access restored.',
+      ...detail
+    });
+  } catch (error) {
+    console.error('Admin resumeInstructorAccount error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to resume instructor account.' });
+  }
+};
+
+/**
+ * GET /api/admin/documents/proxy?url=...&filename=...&download=0|1
+ * Admin-authenticated document proxy for viewing and downloading Cloudinary/local/data-URI documents.
+ */
+exports.proxyAdminDocument = async (req, res) => {
+  try {
+    return await streamDocumentToResponse({
+      fileUrl: req.query.url,
+      filename: req.query.filename || '',
+      download: req.query.download === '1' || req.query.download === 'true',
+      res
+    });
+  } catch (error) {
+    console.error('Admin proxyAdminDocument error:', error.message);
+    if (!res.headersSent) {
+      return res.status(500).json({ success: false, message: 'Failed to load document.' });
+    }
+  }
+};

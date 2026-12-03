@@ -832,6 +832,17 @@ exports.manualLogin = async (req, res) => {
       });
     }
 
+    if (user.role === 'instructor' && user.accountStatus === 'paused') {
+      res.clearCookie('token', { path: '/' });
+      res.clearCookie('upskillr_token', { path: '/' });
+      return res.status(403).json({
+        success: false,
+        isPaused: true,
+        accountStatus: 'paused',
+        message: 'Your instructor account has temporarily been paused by the administrator. Please contact the admin for further assistance.'
+      });
+    }
+
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
       recordOtpAttempt(clientIp, normalizedEmail);
@@ -895,7 +906,8 @@ exports.manualLogin = async (req, res) => {
         points: user.role === 'learner' ? (user.points || 0) : undefined,
         currentStreak: user.role === 'learner' ? (user.currentStreak || 0) : undefined,
         longestStreak: user.role === 'learner' ? (user.longestStreak || 0) : undefined,
-        applicationStatus
+        applicationStatus,
+        accountStatus: user.role === 'instructor' ? (user.accountStatus || 'active') : undefined
       }
     });
   } catch (error) {
@@ -935,6 +947,17 @@ exports.verifyLoginOtp = async (req, res) => {
       return res.status(403).json({
         success: false,
         message: 'This account is deactivated and pending permanent deletion.'
+      });
+    }
+
+    if (user.role === 'instructor' && user.accountStatus === 'paused') {
+      res.clearCookie('token', { path: '/' });
+      res.clearCookie('upskillr_token', { path: '/' });
+      return res.status(403).json({
+        success: false,
+        isPaused: true,
+        accountStatus: 'paused',
+        message: 'Your instructor account has temporarily been paused by the administrator. Please contact the admin for further assistance.'
       });
     }
 
@@ -1062,7 +1085,8 @@ exports.verifyLoginOtp = async (req, res) => {
         points: user.role === 'learner' ? (user.points || 0) : undefined,
         currentStreak: user.role === 'learner' ? (user.currentStreak || 0) : undefined,
         longestStreak: user.role === 'learner' ? (user.longestStreak || 0) : undefined,
-        applicationStatus
+        applicationStatus,
+        accountStatus: user.role === 'instructor' ? (user.accountStatus || 'active') : undefined
       }
     });
   } catch (error) {
@@ -1573,6 +1597,18 @@ exports.googleOAuthCallback = async (req, res) => {
         return res.redirect(redirectUrl);
       }
 
+      if (user.role === 'instructor' && user.accountStatus === 'paused') {
+        res.clearCookie('token', { path: '/' });
+        res.clearCookie('upskillr_token', { path: '/' });
+        const redirectUrl = `${FRONTEND_URL}/login?error=account_paused&provider=google`;
+        processedOAuthCodes.set(cleanCode, redirectUrl);
+        inflightOAuthExchanges.delete(cleanCode);
+        setTimeout(() => processedOAuthCodes.delete(cleanCode), 120000).unref();
+
+        resolveExchange(redirectUrl);
+        return res.redirect(redirectUrl);
+      }
+
       // Existing linked user
       if (googleId && !user.googleId) user.googleId = String(googleId);
       user.isVerified = true;
@@ -1770,6 +1806,12 @@ exports.githubOAuthCallback = async (req, res) => {
         return res.redirect(`${FRONTEND_URL}/login?error=account_deleted&provider=github`);
       }
 
+      if (user.role === 'instructor' && user.accountStatus === 'paused') {
+        res.clearCookie('token', { path: '/' });
+        res.clearCookie('upskillr_token', { path: '/' });
+        return res.redirect(`${FRONTEND_URL}/login?error=account_paused&provider=github`);
+      }
+
       if (githubId && !user.githubId) user.githubId = String(githubId);
       user.isVerified = true;
       if (avatar_url && !user.avatar) user.avatar = avatar_url;
@@ -1856,6 +1898,10 @@ exports.getCurrentUser = async (req, res) => {
       delete userObj.lastCheckInDate;
       const application = await InstructorApplication.findOne({ instructorId: user._id });
       userObj.applicationStatus = application ? application.applicationStatus : 'not_started';
+      userObj.accountStatus = user.accountStatus || 'active';
+      userObj.pauseReason = user.pauseReason || '';
+      userObj.changesRequestedReason = application?.changesRequestedReason || '';
+      userObj.rejectionReason = application?.rejectionReason || '';
       userObj.designation = user.designation || '';
       userObj.specialization = userObj.designation; // maintain backward compatibility
       userObj.bio = user.bio || '';
@@ -1880,13 +1926,13 @@ exports.getInstructors = async (req, res) => {
       {},
       'fullName email avatar isVerified designation bio keySkills'
     );
-    
+
     const Course = require('../model/Course');
     const Enrolment = require('../model/Enrolment');
-    
+
     // Fetch all published courses
     const courses = await Course.find({ status: 'published' });
-    
+
     // Aggregate unique learner IDs per courseId in a single query
     const enrolmentsGrouped = await Enrolment.aggregate([
       {
@@ -1896,7 +1942,7 @@ exports.getInstructors = async (req, res) => {
         }
       }
     ]);
-    
+
     // Map courseId to distinct learner IDs array
     const enrolmentsLearnersMap = {};
     enrolmentsGrouped.forEach((item) => {
@@ -1904,18 +1950,18 @@ exports.getInstructors = async (req, res) => {
         enrolmentsLearnersMap[item._id.toString()] = item.learners || [];
       }
     });
-    
+
     const instructorsWithStats = instructors.map((inst) => {
       // Filter courses belonging to this instructor
       const instCourses = courses.filter(
         (c) => c.instructorId && c.instructorId.toString() === inst._id.toString()
       );
-      
+
       const uniqueLearnerIds = new Set();
       let totalRatingsSum = 0;
       let ratedCoursesCount = 0;
       let ratingsCount = 0;
-      
+
       instCourses.forEach((c) => {
         const learners = enrolmentsLearnersMap[c._id.toString()] || [];
         learners.forEach((lid) => {
@@ -1928,17 +1974,17 @@ exports.getInstructors = async (req, res) => {
         ratingsCount += (c.reviewCount || 0);
       });
       const learnersCount = uniqueLearnerIds.size;
-      
+
       const averageRating = ratedCoursesCount > 0
         ? Math.round((totalRatingsSum / ratedCoursesCount) * 10) / 10
         : null;
-        
+
       // For expertise, use the instructor's keySkills if populated,
       // fallback to course categories if keySkills is empty
       let expertise = inst.keySkills && inst.keySkills.length > 0
         ? inst.keySkills
         : instCourses.map(c => c.category).filter((v, i, a) => a.indexOf(v) === i);
-        
+
       return {
         _id: inst._id,
         fullName: inst.fullName,
@@ -1954,7 +2000,7 @@ exports.getInstructors = async (req, res) => {
         ratingsCount
       };
     });
-    
+
     return res.status(200).json({ success: true, instructors: instructorsWithStats });
   } catch (error) {
     console.error('Get Instructors Error:', error);
@@ -2157,7 +2203,7 @@ exports.uploadProfilePhoto = async (req, res) => {
     if (existingUser.avatarPublicId || existingUser.avatar) {
       const oldTarget = existingUser.avatarPublicId || existingUser.avatar;
       if (!photoPublicId || oldTarget !== photoPublicId) {
-        await deleteCloudinaryAsset(oldTarget, 'image').catch(() => {});
+        await deleteCloudinaryAsset(oldTarget, 'image').catch(() => { });
       }
       if (existingUser.avatar && existingUser.avatar.startsWith('/uploads/')) {
         const fs = require('fs');
@@ -2165,7 +2211,7 @@ exports.uploadProfilePhoto = async (req, res) => {
         const oldPath = path.resolve(__dirname, '..', existingUser.avatar.replace(/^\//, ''));
         const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
         if (oldPath.startsWith(uploadsRoot + path.sep) && fs.existsSync(oldPath)) {
-          try { fs.unlinkSync(oldPath); } catch (_) {}
+          try { fs.unlinkSync(oldPath); } catch (_) { }
         }
       }
     }
@@ -2227,7 +2273,7 @@ exports.removeProfilePhoto = async (req, res) => {
         const oldPath = path.resolve(__dirname, '..', existingUser.avatar.replace(/^\//, ''));
         const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
         if (oldPath.startsWith(uploadsRoot + path.sep) && fs.existsSync(oldPath)) {
-          try { fs.unlinkSync(oldPath); } catch (_) {}
+          try { fs.unlinkSync(oldPath); } catch (_) { }
         }
       }
     }
@@ -2319,6 +2365,7 @@ exports.getInstructorProfileAndApplication = async (req, res) => {
       authProvider: instructor.authProvider,
       isVerified: instructor.isVerified,
       applicationStatus: appStatus,
+      accountStatus: instructor.accountStatus || 'active',
       passwordChangedAt: instructor.passwordChangedAt,
       createdAt: instructor.createdAt
     };

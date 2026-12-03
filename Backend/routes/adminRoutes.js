@@ -2,11 +2,30 @@ const express = require('express');
 const router = express.Router();
 const { protect, requireAdmin } = require('../middleware/authMiddleware');
 const adminController = require('../controller/adminController');
+const adminInstructorController = require('../controller/adminInstructorController');
 
 router.use(protect, requireAdmin);
 
 router.get('/overview', adminController.getOverview);
-router.get('/applications', adminController.getApplications);
+
+// Instructor Applications (Pending & Changes Requested active review workflow)
+router.get('/applications', adminInstructorController.getApplications);
+router.get('/applications/:id', adminInstructorController.getApplicationDetail);
+router.patch('/applications/:id/notes', adminInstructorController.saveReviewNotes);
+router.post('/applications/:id/approve', adminInstructorController.approveApplication);
+router.post('/applications/:id/reject', adminInstructorController.rejectApplication);
+router.post('/applications/:id/request-changes', adminInstructorController.requestChanges);
+
+// Approved Instructors Management
+router.get('/instructors', adminInstructorController.getApprovedInstructors);
+router.get('/instructors/:instructorId', adminInstructorController.getInstructorDetail);
+router.post('/instructors/:instructorId/messages', adminInstructorController.sendMessageToInstructor);
+router.patch('/instructors/:instructorId/pause', adminInstructorController.pauseInstructorAccount);
+router.patch('/instructors/:instructorId/resume', adminInstructorController.resumeInstructorAccount);
+
+// Secure Document Proxy for Admin Preview & Download
+router.get('/documents/proxy', adminInstructorController.proxyAdminDocument);
+
 router.get('/users', adminController.getUsers);
 router.get('/courses', adminController.getCourses);
 router.get('/courses/:courseId', adminController.getCourseDetails);

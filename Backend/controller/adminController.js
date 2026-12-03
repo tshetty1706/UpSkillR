@@ -42,7 +42,7 @@ exports.getOverview = async (req, res) => {
     ] = await Promise.all([
       Learner.countDocuments({}),
       Instructor.countDocuments({}),
-      InstructorApplication.countDocuments({ applicationStatus: 'submitted' }),
+      InstructorApplication.countDocuments({ applicationStatus: 'approved' }),
       Course.countDocuments({}),
       Course.countDocuments({ status: 'published' }),
       Enrollment.countDocuments({}),
@@ -127,8 +127,9 @@ exports.getOverview = async (req, res) => {
       success: true,
       stats: {
         totalLearners,
-        totalInstructors,
+        totalInstructors: verifiedInstructors,
         verifiedInstructors,
+        totalRegisteredInstructors: totalInstructors,
         totalCourses,
         publishedCourses,
         totalEnrollments,
