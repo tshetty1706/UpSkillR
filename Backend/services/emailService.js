@@ -215,6 +215,44 @@ exports.sendInstructorChangesRequestedEmail = async ({ to, fullName, instruction
   return dispatchEmail({ to, subject, text, html });
 };
 
+exports.sendInstructorAdminMessageEmail = async ({ to, fullName, subject = '', message = '', sentAt = new Date() }) => {
+  const safeName = escapeHtml(fullName || 'Instructor');
+  const trimmedSubject = String(subject || '').trim();
+  const emailSubject = trimmedSubject
+    ? `Important Message from UpSkillR Administration: ${trimmedSubject}`
+    : 'Important Message from UpSkillR Administration';
+  const safeSubject = escapeHtml(trimmedSubject);
+  const safeMessage = escapeHtml(message);
+  const formattedDate = new Date(sentAt).toLocaleString('en-US', {
+    dateStyle: 'medium',
+    timeStyle: 'short'
+  });
+
+  const text = `Hello ${fullName || 'Instructor'},\n\nYou have received a message from UpSkillR Administration (${formattedDate}):\n${trimmedSubject ? `\nSubject: ${trimmedSubject}\n` : ''}\n${message}\n\nBest regards,\nUpSkillR Administration`;
+
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 28px 24px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; color: #0f172a;">
+      <div style="margin-bottom: 16px;">
+        <span style="display: inline-block; padding: 4px 12px; border-radius: 999px; background: #fee2e2; color: #991b1b; font-size: 12px; font-weight: 700;">Administration Notice</span>
+      </div>
+      <h2 style="margin: 0 0 10px; font-size: 20px; color: #0f172a;">Important Message from UpSkillR Administration</h2>
+      <p style="margin: 0 0 14px; font-size: 14.5px; line-height: 1.6; color: #334155;">
+        Hello <strong>${safeName}</strong>,
+      </p>
+      <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 16px; margin: 16px 0;">
+        ${safeSubject ? `<div style="font-size: 14px; font-weight: 700; color: #0f172a; margin-bottom: 8px;">${safeSubject}</div>` : ''}
+        <p style="margin: 0; font-size: 14px; line-height: 1.6; color: #334155; white-space: pre-line;">${safeMessage}</p>
+        <div style="margin-top: 12px; font-size: 12px; color: #64748b;">Sent on ${escapeHtml(formattedDate)}</div>
+      </div>
+      <p style="margin: 0; font-size: 12.5px; color: #64748b;">
+        Best regards,<br/>UpSkillR Administration
+      </p>
+    </div>
+  `;
+
+  return dispatchEmail({ to, subject: emailSubject, text, html });
+};
+
 exports.verifySmtpConnection = async () => {
   const transporter = getEmailTransporter();
   if (!transporter) return { ok: false, error: 'Missing EMAIL_USER or EMAIL_PASS' };

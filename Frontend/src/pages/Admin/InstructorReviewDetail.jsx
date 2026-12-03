@@ -410,12 +410,42 @@ export function InstructorReviewDetail({
       setMsgBody('');
       setMessageModalOpen(false);
       await fetchDetail();
-      setFeedback({ type: 'success', message: data.message || 'Message sent to instructor.' });
+      if (data.isPausedTarget && !data.emailSent) {
+        setFeedback({
+          type: 'error',
+          message: data.message || 'Message saved, but email delivery failed. Use Retry Email below.'
+        });
+      } else {
+        setFeedback({ type: 'success', message: data.message || 'Message sent to instructor.' });
+      }
       onActionCompleted?.({ action: 'message_sent', stayInDetail: true });
     } catch (err) {
       setFeedback({ type: 'error', message: err.message });
     } finally {
       setMsgSending(false);
+    }
+  };
+
+  const handleRetryMessageEmail = async (messageId) => {
+    if (!detail?.instructor?._id || !messageId) return;
+    setFeedback({ type: '', message: '' });
+    try {
+      const res = await fetch(
+        `${API_BASE}/admin/instructors/${detail.instructor._id}/messages/${messageId}/retry-email`,
+        {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          credentials: 'include'
+        }
+      );
+      const data = await res.json();
+      await fetchDetail();
+      setFeedback({
+        type: data.emailSent ? 'success' : 'error',
+        message: data.message || (data.emailSent ? 'Email delivered.' : 'Email retry failed.')
+      });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message || 'Failed to retry email.' });
     }
   };
 
@@ -859,7 +889,24 @@ export function InstructorReviewDetail({
                             <span className="admin-msg-sender-tag">
                               Sent by {m.senderName || 'Administrator'}
                             </span>
-                            <span className="admin-msg-time">{formatDateTime(m.createdAt)}</span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                              {m.emailStatus === 'sent' && (
+                                <span className="admin-email-status-pill sent">Email Sent</span>
+                              )}
+                              {m.emailStatus === 'failed' && (
+                                <>
+                                  <span className="admin-email-status-pill failed">Email Failed</span>
+                                  <button
+                                    type="button"
+                                    className="admin-notes-save-btn"
+                                    onClick={() => handleRetryMessageEmail(m._id)}
+                                  >
+                                    Retry Email
+                                  </button>
+                                </>
+                              )}
+                              <span className="admin-msg-time">{formatDateTime(m.createdAt)}</span>
+                            </div>
                           </div>
                           {m.subject && <div className="admin-msg-subject">{m.subject}</div>}
                           <p className="admin-msg-text">{m.message}</p>

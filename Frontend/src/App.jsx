@@ -15,6 +15,7 @@ import SignUp from './components/authentication/signup';
 import Login from './components/authentication/login';
 import ForgotPassword from './components/authentication/ForgotPassword';
 import { InstructorDashboard } from './pages/Instructor/InstructorDashboard';
+import { InstructorPausedPage } from './pages/Instructor/InstructorPausedPage';
 import { AdminDashboard } from './pages/Admin/AdminDashboard';
 import { LearnerDashboard } from './pages/Learner/LearnerDashboard';
 import { ExploreCourses } from './components/home/ExploreCourses/ExploreCourses';
@@ -379,9 +380,27 @@ function AppContent() {
       const appStatus = currentUser.applicationStatus || 'not_started';
       const isPaused = currentUser.accountStatus === 'paused';
       const isApplicationPath = path.startsWith('/instructor/application');
+      const isPausedPath = path.startsWith('/instructor/paused');
 
-      // Paused or non-approved instructors cannot access Instructor Dashboard
-      if (isPaused || appStatus !== 'approved') {
+      // Paused instructors -> Dedicated Paused Account page only
+      if (isPaused) {
+        if (!isPausedPath) {
+          window.history.replaceState({}, '', '/instructor/paused');
+        }
+        return <InstructorPausedPage onLogout={handleLogout} />;
+      }
+
+      // Non-paused instructors cannot stay on /instructor/paused
+      if (isPausedPath) {
+        const target = appStatus === 'approved' ? '/instructor/dashboard' : '/instructor/application';
+        window.history.replaceState({}, '', target);
+        return appStatus === 'approved'
+          ? <InstructorDashboard user={currentUser} onLogout={handleLogout} />
+          : <InstructorApplication user={currentUser} onLogout={handleLogout} />;
+      }
+
+      // Non-approved instructors cannot access Instructor Dashboard
+      if (appStatus !== 'approved') {
         if (!isApplicationPath) {
           window.history.replaceState({}, '', '/instructor/application');
         }

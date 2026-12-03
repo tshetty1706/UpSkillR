@@ -714,7 +714,16 @@ exports.verifyOtp = async (req, res) => {
       }
     }
 
-    // Instructor application remains 'not_started' — email verification never grants admin approval
+    // Create initial draft application for newly registered instructor
+    if (newUser.role === 'instructor') {
+      await InstructorApplication.findOneAndUpdate(
+        { instructorId: newUser._id },
+        { $setOnInsert: { instructorId: newUser._id, applicationStatus: 'draft', currentSection: 1 } },
+        { upsert: true, new: true }
+      );
+    }
+
+    // Instructor application remains 'draft' — email verification never grants admin approval
     const applicationStatus = newUser.role === 'instructor'
       ? await getInstructorApplicationStatus(newUser._id)
       : undefined;
@@ -832,17 +841,6 @@ exports.manualLogin = async (req, res) => {
       });
     }
 
-    if (user.role === 'instructor' && user.accountStatus === 'paused') {
-      res.clearCookie('token', { path: '/' });
-      res.clearCookie('upskillr_token', { path: '/' });
-      return res.status(403).json({
-        success: false,
-        isPaused: true,
-        accountStatus: 'paused',
-        message: 'Your instructor account has temporarily been paused by the administrator. Please contact the admin for further assistance.'
-      });
-    }
-
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
       recordOtpAttempt(clientIp, normalizedEmail);
@@ -947,17 +945,6 @@ exports.verifyLoginOtp = async (req, res) => {
       return res.status(403).json({
         success: false,
         message: 'This account is deactivated and pending permanent deletion.'
-      });
-    }
-
-    if (user.role === 'instructor' && user.accountStatus === 'paused') {
-      res.clearCookie('token', { path: '/' });
-      res.clearCookie('upskillr_token', { path: '/' });
-      return res.status(403).json({
-        success: false,
-        isPaused: true,
-        accountStatus: 'paused',
-        message: 'Your instructor account has temporarily been paused by the administrator. Please contact the admin for further assistance.'
       });
     }
 
@@ -1597,18 +1584,6 @@ exports.googleOAuthCallback = async (req, res) => {
         return res.redirect(redirectUrl);
       }
 
-      if (user.role === 'instructor' && user.accountStatus === 'paused') {
-        res.clearCookie('token', { path: '/' });
-        res.clearCookie('upskillr_token', { path: '/' });
-        const redirectUrl = `${FRONTEND_URL}/login?error=account_paused&provider=google`;
-        processedOAuthCodes.set(cleanCode, redirectUrl);
-        inflightOAuthExchanges.delete(cleanCode);
-        setTimeout(() => processedOAuthCodes.delete(cleanCode), 120000).unref();
-
-        resolveExchange(redirectUrl);
-        return res.redirect(redirectUrl);
-      }
-
       // Existing linked user
       if (googleId && !user.googleId) user.googleId = String(googleId);
       user.isVerified = true;
@@ -1641,6 +1616,13 @@ exports.googleOAuthCallback = async (req, res) => {
         avatar: picture || ''
       });
       await user.save();
+      if (user.role === 'instructor') {
+        await InstructorApplication.findOneAndUpdate(
+          { instructorId: user._id },
+          { $setOnInsert: { instructorId: user._id, applicationStatus: 'draft', currentSection: 1 } },
+          { upsert: true, new: true }
+        );
+      }
     }
 
     if (user.role === 'learner') {
@@ -1806,12 +1788,6 @@ exports.githubOAuthCallback = async (req, res) => {
         return res.redirect(`${FRONTEND_URL}/login?error=account_deleted&provider=github`);
       }
 
-      if (user.role === 'instructor' && user.accountStatus === 'paused') {
-        res.clearCookie('token', { path: '/' });
-        res.clearCookie('upskillr_token', { path: '/' });
-        return res.redirect(`${FRONTEND_URL}/login?error=account_paused&provider=github`);
-      }
-
       if (githubId && !user.githubId) user.githubId = String(githubId);
       user.isVerified = true;
       if (avatar_url && !user.avatar) user.avatar = avatar_url;
@@ -1837,6 +1813,13 @@ exports.githubOAuthCallback = async (req, res) => {
         avatar: avatar_url || ''
       });
       await user.save();
+      if (user.role === 'instructor') {
+        await InstructorApplication.findOneAndUpdate(
+          { instructorId: user._id },
+          { $setOnInsert: { instructorId: user._id, applicationStatus: 'draft', currentSection: 1 } },
+          { upsert: true, new: true }
+        );
+      }
     }
 
     if (user.role === 'learner') {

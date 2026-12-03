@@ -165,7 +165,9 @@ export default function Login() {
           sessionStorage.removeItem('upskillr_redirect_after_login');
           navigate(redirectPath);
         } else if (user.role === 'instructor') {
-          if (user.applicationStatus === 'approved' && user.accountStatus !== 'paused') {
+          if (user.accountStatus === 'paused') {
+            navigate('/instructor/paused');
+          } else if (user.applicationStatus === 'approved') {
             navigate('/instructor/dashboard');
           } else {
             navigate('/instructor/application');
@@ -364,7 +366,9 @@ export default function Login() {
       } else if (isAdmin) {
         navigate('/admin');
       } else if (isInstructor) {
-        if (data.user?.applicationStatus === 'approved' && data.user?.accountStatus !== 'paused') {
+        if (data.user?.accountStatus === 'paused') {
+          navigate('/instructor/paused');
+        } else if (data.user?.applicationStatus === 'approved') {
           navigate('/instructor/dashboard');
         } else {
           navigate('/instructor/application');
@@ -431,7 +435,9 @@ export default function Login() {
       } else if (isAdmin) {
         navigate('/admin');
       } else if (isInstructor) {
-        if (data.user?.applicationStatus === 'approved' && data.user?.accountStatus !== 'paused') {
+        if (data.user?.accountStatus === 'paused') {
+          navigate('/instructor/paused');
+        } else if (data.user?.applicationStatus === 'approved') {
           navigate('/instructor/dashboard');
         } else {
           navigate('/instructor/application');

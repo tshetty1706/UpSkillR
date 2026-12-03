@@ -7,7 +7,8 @@ const { logAdminActivity } = require('./adminController');
 const {
   sendInstructorApprovalEmail,
   sendInstructorRejectionEmail,
-  sendInstructorChangesRequestedEmail
+  sendInstructorChangesRequestedEmail,
+  sendInstructorAdminMessageEmail
 } = require('../services/emailService');
 const {
   streamDocumentToResponse,
@@ -306,6 +307,8 @@ exports.approveApplication = async (req, res) => {
 
 /**
  * POST /api/admin/applications/:id/reject
+ * Sends rejection email, logs audit history in AdminActivity, and removes the rejected application
+ * from the active instructorApplications collection without deleting the instructor user account.
  */
 exports.rejectApplication = async (req, res) => {
   try {
@@ -314,81 +317,38 @@ exports.rejectApplication = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Instructor application not found.' });
     }
 
-    if (application.applicationStatus === 'rejected') {
-      return res.status(400).json({
-        success: false,
-        message: 'This application has already been rejected.'
-      });
-    }
-
     const adminName = req.user?.fullName || 'Administrator';
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
-    const notes = typeof req.body?.reviewNotes === 'string' ? req.body.reviewNotes.trim() : '';
-    const now = new Date();
-
-    application.applicationStatus = 'rejected';
-    application.rejectionReason = reason;
-    application.rejectedAt = now;
-    application.rejectedBy = adminName;
-    if (notes) {
-      application.reviewNotes = notes;
-    }
-
-    application.activityLog = Array.isArray(application.activityLog) ? application.activityLog : [];
-    application.activityLog.push({
-      action: 'Application Rejected',
-      details: reason
-        ? `Rejected by ${adminName}. Reason: ${reason}`
-        : `Rejected by ${adminName}.`,
-      actorName: adminName,
-      actorRole: 'admin',
-      statusAfter: 'rejected',
-      createdAt: now
-    });
-
-    instructor.isApproved = false;
-
-    await instructor.save();
-    await application.save();
-
-    await logAdminActivity({
-      adminName,
-      action: 'Rejected instructor application',
-      type: 'Application',
-      target: instructor.fullName || instructor.email
-    });
 
     let emailResult = { success: false, skipped: true };
-    const alreadySentRejection = (application.emailNotifications || []).some(
-      (n) => n.type === 'rejection' && n.status === 'sent' && n.sentAt && application.rejectedAt && new Date(n.sentAt) >= new Date(application.rejectedAt.getTime() - 2000)
-    );
-    if (!alreadySentRejection && instructor.email) {
+    if (instructor.email) {
       emailResult = await sendInstructorRejectionEmail({
         to: instructor.email,
         fullName: instructor.fullName,
         reason
       });
-      application.emailNotifications.push({
-        type: 'rejection',
-        recipient: instructor.email,
-        subject: emailResult.subject || 'Update on Your UpSkillR Instructor Application',
-        status: emailResult.success ? 'sent' : 'failed',
-        error: emailResult.success ? '' : emailResult.error || 'Email delivery failed',
-        messageId: emailResult.messageId || '',
-        sentAt: new Date()
-      });
-      await application.save();
     }
 
-    const detail = await formatHydratedDetail(application, instructor);
+    instructor.isApproved = false;
+    await instructor.save();
+
+    await InstructorApplication.deleteOne({ _id: application._id });
+
+    await logAdminActivity({
+      adminName,
+      action: reason ? `Rejected instructor application (${reason})` : 'Rejected instructor application',
+      type: 'Application',
+      target: instructor.fullName || instructor.email
+    });
+
     return res.status(200).json({
       success: true,
+      removed: true,
       message: emailResult.success
-        ? 'Application rejected and notification email sent.'
-        : 'Application rejected. Notification email could not be delivered.',
+        ? 'Application rejected, removed from active applications, and notification email sent.'
+        : 'Application rejected and removed from active applications. Notification email could not be delivered.',
       emailSent: Boolean(emailResult.success),
-      emailError: emailResult.success ? '' : (emailResult.error || ''),
-      ...detail
+      emailError: emailResult.success ? '' : (emailResult.error || '')
     });
   } catch (error) {
     console.error('Admin rejectApplication error:', error);
@@ -636,6 +596,7 @@ exports.sendMessageToInstructor = async (req, res) => {
 
     const adminName = req.user?.fullName || 'Administrator';
     const adminEmail = req.user?.email || '';
+    const isPaused = instructor.accountStatus === 'paused';
 
     const createdMessage = await InstructorMessage.create({
       instructorId: instructor._id,
@@ -644,12 +605,32 @@ exports.sendMessageToInstructor = async (req, res) => {
       senderEmail: adminEmail,
       subject,
       message: messageText,
-      isReadByInstructor: false
+      isReadByInstructor: false,
+      emailStatus: isPaused ? 'failed' : 'not_applicable'
     });
+
+    let emailSent = false;
+    let emailError = '';
+
+    if (isPaused && instructor.email) {
+      const emailResult = await sendInstructorAdminMessageEmail({
+        to: instructor.email,
+        fullName: instructor.fullName,
+        subject,
+        message: messageText,
+        sentAt: createdMessage.createdAt || new Date()
+      });
+      emailSent = Boolean(emailResult.success);
+      emailError = emailResult.success ? '' : (emailResult.error || 'Email delivery failed.');
+      createdMessage.emailStatus = emailSent ? 'sent' : 'failed';
+      createdMessage.emailError = emailError;
+      createdMessage.emailSentAt = emailSent ? new Date() : null;
+      await createdMessage.save();
+    }
 
     application.activityLog = Array.isArray(application.activityLog) ? application.activityLog : [];
     application.activityLog.push({
-      action: 'Admin Message Sent',
+      action: isPaused ? 'Admin Message Sent (Email + Dashboard)' : 'Admin Message Sent',
       details: subject ? `Subject: ${subject} — ${messageText.slice(0, 140)}` : messageText.slice(0, 160),
       actorName: adminName,
       actorRole: 'admin',
@@ -671,13 +652,80 @@ exports.sendMessageToInstructor = async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: 'Message sent to instructor successfully.',
+      message: isPaused
+        ? emailSent
+          ? 'Message saved and emailed to the paused instructor.'
+          : 'Message saved in database, but email delivery failed. You can retry sending the email.'
+        : 'Message sent to instructor successfully.',
+      isPausedTarget: isPaused,
+      emailSent,
+      emailError,
       createdMessage,
       messages
     });
   } catch (error) {
     console.error('Admin sendMessageToInstructor error:', error);
     return res.status(500).json({ success: false, message: 'Failed to send message to instructor.' });
+  }
+};
+
+/**
+ * POST /api/admin/instructors/:instructorId/messages/:messageId/retry-email
+ * Retries sending email for an existing admin message without creating a duplicate record.
+ */
+exports.retryInstructorMessageEmail = async (req, res) => {
+  try {
+    const { instructorId, messageId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(instructorId) || !mongoose.Types.ObjectId.isValid(messageId)) {
+      return res.status(400).json({ success: false, message: 'Invalid instructor or message ID.' });
+    }
+
+    const [instructor, msg] = await Promise.all([
+      Instructor.findById(instructorId).select('fullName email accountStatus'),
+      InstructorMessage.findOne({ _id: messageId, instructorId })
+    ]);
+
+    if (!instructor || !msg) {
+      return res.status(404).json({ success: false, message: 'Instructor or message not found.' });
+    }
+
+    if (msg.emailStatus === 'sent') {
+      return res.status(200).json({
+        success: true,
+        emailSent: true,
+        message: 'Email was already delivered for this message.'
+      });
+    }
+
+    const emailResult = await sendInstructorAdminMessageEmail({
+      to: instructor.email,
+      fullName: instructor.fullName,
+      subject: msg.subject,
+      message: msg.message,
+      sentAt: msg.createdAt || new Date()
+    });
+
+    msg.emailStatus = emailResult.success ? 'sent' : 'failed';
+    msg.emailError = emailResult.success ? '' : (emailResult.error || 'Email delivery failed.');
+    msg.emailSentAt = emailResult.success ? new Date() : null;
+    await msg.save();
+
+    const messages = await InstructorMessage.find({ instructorId: instructor._id })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    return res.status(200).json({
+      success: emailResult.success,
+      emailSent: Boolean(emailResult.success),
+      emailError: msg.emailError,
+      message: emailResult.success
+        ? 'Email delivered to instructor successfully.'
+        : 'Email retry failed. Message remains preserved in database.',
+      messages
+    });
+  } catch (error) {
+    console.error('Admin retryInstructorMessageEmail error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to retry email delivery.' });
   }
 };
 

@@ -41,6 +41,19 @@ const instructorMessageSchema = new mongoose.Schema(
     readAt: {
       type: Date,
       default: null
+    },
+    emailStatus: {
+      type: String,
+      enum: ['not_applicable', 'sent', 'failed'],
+      default: 'not_applicable'
+    },
+    emailError: {
+      type: String,
+      default: ''
+    },
+    emailSentAt: {
+      type: Date,
+      default: null
     }
   },
   { timestamps: true }

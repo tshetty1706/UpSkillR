@@ -20,6 +20,7 @@ router.post('/applications/:id/request-changes', adminInstructorController.reque
 router.get('/instructors', adminInstructorController.getApprovedInstructors);
 router.get('/instructors/:instructorId', adminInstructorController.getInstructorDetail);
 router.post('/instructors/:instructorId/messages', adminInstructorController.sendMessageToInstructor);
+router.post('/instructors/:instructorId/messages/:messageId/retry-email', adminInstructorController.retryInstructorMessageEmail);
 router.patch('/instructors/:instructorId/pause', adminInstructorController.pauseInstructorAccount);
 router.patch('/instructors/:instructorId/resume', adminInstructorController.resumeInstructorAccount);
 
