@@ -1,4 +1,5 @@
 import React from 'react';
+import { InstructorNotifications } from '../../common/InstructorNotifications/InstructorNotifications';
 import {
   BookOpen,
   CheckCircle2,
@@ -31,7 +32,10 @@ export const InstructorDashboardOverview = ({
   return (
     <div className="instructor-dashboard">
       {/* 1. Welcome Banner */}
-      <section className="dashboard-welcome-card">
+      <section className="dashboard-welcome-card" style={{ position: 'relative' }}>
+        <div style={{ position: 'absolute', top: '20px', right: '24px', zIndex: 20 }}>
+          <InstructorNotifications onNavigate={onNavigate} />
+        </div>
         <div className="welcome-content">
           <div className="welcome-badge">
             <Sparkles size={14} />
@@ -74,64 +78,6 @@ export const InstructorDashboardOverview = ({
           </div>
         </div>
       </section>
-
-      {/* Admin Messages Card (Visible when messages exist) */}
-      {adminMessages.length > 0 && (
-        <section className="section-card instructor-overview-admin-messages">
-          <div className="section-card-header" style={{ flexWrap: 'wrap', gap: '8px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Mail size={18} className="accent-green" />
-              <h2 className="section-card-title" style={{ margin: 0 }}>Messages from Administrator</h2>
-              {unreadMessagesCount > 0 && (
-                <span className="instructor-admin-unread-pill">{unreadMessagesCount} unread</span>
-              )}
-            </div>
-            <button
-              type="button"
-              className="btn-link"
-              onClick={() => onNavigate('admin-messages')}
-            >
-              <span>View All ({adminMessages.length})</span>
-              <ArrowRight size={15} />
-            </button>
-          </div>
-          <div className="instructor-admin-msg-list">
-            {adminMessages.slice(0, 2).map((msg) => (
-              <div
-                key={msg._id}
-                className={`instructor-admin-msg-card ${msg.isReadByInstructor ? 'read' : 'unread'}`}
-              >
-                <div className="instructor-admin-msg-top">
-                  <div className="instructor-admin-msg-badges">
-                    <span className="instructor-admin-sender-badge">
-                      Sent by {msg.senderName || 'Administrator'}
-                    </span>
-                    {!msg.isReadByInstructor && (
-                      <span className="instructor-admin-unread-pill">New</span>
-                    )}
-                  </div>
-                  <span className="instructor-admin-msg-date">
-                    {new Date(msg.createdAt).toLocaleString()}
-                  </span>
-                </div>
-                {msg.subject && <h3 className="instructor-admin-msg-subject">{msg.subject}</h3>}
-                <p className="instructor-admin-msg-body">{msg.message}</p>
-                {!msg.isReadByInstructor && onMarkMessageRead && (
-                  <div className="instructor-admin-msg-footer">
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      onClick={() => onMarkMessageRead(msg._id)}
-                    >
-                      Mark as Read
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
 
       {/* 2. Key Metrics Grid */}
       <section className="dashboard-metrics-grid">
@@ -338,29 +284,6 @@ export const InstructorDashboardOverview = ({
               </div>
             )}
           </div>
-        </div>
-
-        {/* Right Column: Recent Activity & Quick Tools */}
-        <div className="dashboard-column-side">
-          <div className="section-card">
-            <h2 className="section-card-title" style={{ fontSize: '1.05rem' }}>Recent Studio Activity</h2>
-            <div className="activity-timeline">
-
-              {courses.length > 0 && (
-                <div className="timeline-item">
-                  <div className="timeline-icon info">
-                    <BookOpen size={14} />
-                  </div>
-                  <div className="timeline-info">
-                    <span className="timeline-text">Updated "{courses[0].title}"</span>
-                    <span className="timeline-time">{new Date(courses[0].updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-
         </div>
       </div>
     </div>

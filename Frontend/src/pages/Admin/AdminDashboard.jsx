@@ -41,12 +41,12 @@ import './AdminDashboard.css';
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: LayoutGrid },
   { id: 'applications', label: 'Instructor Applications', icon: UserCheck },
-  { id: 'instructors', label: 'Instructor', icon: GraduationCap },
   { id: 'inactivity', label: 'Inactivity Monitoring', icon: Clock },
   { id: 'instructor-messages', label: 'Instructor Messages', icon: Mail },
+  { id: 'announcements', label: 'Announcements', icon: Megaphone },
+  { id: 'instructors', label: 'Instructor', icon: GraduationCap },
   { id: 'users', label: 'Learner', icon: Users },
   { id: 'courses', label: 'Courses', icon: BookOpen },
-  { id: 'announcements', label: 'Announcements', icon: Megaphone },
   { id: 'activities', label: 'Recent Activities', icon: Activity }
 ];
 
