@@ -17,7 +17,8 @@ const {
   submitApplication,
   getInstructorMessages,
   markInstructorMessageRead,
-  markAllInstructorMessagesRead
+  markAllInstructorMessagesRead,
+  submitPausedInstructorMessage
 } = require('../controller/instructorApplicationController');
 
 // Multer Storage Setup (In-Memory Buffer, Zero Local Disk Storage)
@@ -64,6 +65,9 @@ const certificateUpload = multer({
 
 // Stream/Proxy document for in-app preview (open for approved Cloudinary documents so browser <img> and links can display without 401)
 router.get('/preview-proxy', previewProxy);
+
+// Paused Instructor Contact Admin
+router.post('/contact-admin', protect, requireInstructor, submitPausedInstructorMessage);
 
 // Instructor Admin Messages (approved & active instructors only)
 router.get('/messages', protect, requireSubmittedInstructor, getInstructorMessages);

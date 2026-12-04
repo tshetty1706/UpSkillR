@@ -10,8 +10,9 @@ const instructorMessageSchema = new mongoose.Schema(
     },
     senderRole: {
       type: String,
-      enum: ['admin'],
-      default: 'admin'
+      enum: ['admin', 'instructor'],
+      default: 'admin',
+      index: true
     },
     senderName: {
       type: String,

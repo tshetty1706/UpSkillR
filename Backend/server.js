@@ -128,6 +128,8 @@ if (!MONGO_URL) {
     .then(async () => {
       console.log('Successfully connected to MongoDB Atlas database (UpSkillr)!');
       await runDbMigration();
+      const { startInactivityScheduler } = require('./services/inactivityService');
+      startInactivityScheduler();
     })
     .catch((err) => {
       console.error('MongoDB Atlas Connection Failure:', err.message);

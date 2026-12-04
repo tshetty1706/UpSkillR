@@ -191,6 +191,22 @@ const requireSubmittedInstructor = async (req, res, next) => {
     }
     req.user.applicationStatus = applicationStatus;
     req.user.accountStatus = instructor.accountStatus || 'active';
+
+    // Track course-content mutations (videos, PDFs, resources, lessons, quizzes, assessments)
+    if (
+      ['POST', 'PUT', 'PATCH'].includes(req.method) &&
+      req.baseUrl === '/api/courses' &&
+      !req.originalUrl.includes('/notifications') &&
+      !req.originalUrl.includes('/messages')
+    ) {
+      res.on('finish', () => {
+        if (res.statusCode >= 200 && res.statusCode < 400) {
+          const { recordInstructorContentActivity } = require('../services/inactivityService');
+          recordInstructorContentActivity(req.user.id, req.params?.courseId || req.params?.id || null);
+        }
+      });
+    }
+
     next();
   } catch (error) {
     console.error('requireSubmittedInstructor DB check error:', error);

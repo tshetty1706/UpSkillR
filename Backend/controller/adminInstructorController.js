@@ -14,6 +14,13 @@ const {
   streamDocumentToResponse,
   resolveSafeAvatarUrl
 } = require('../utils/documentProxyHelper');
+const InactivityConfig = require('../model/InactivityConfig');
+const {
+  getInactivityThreshold,
+  computeInstructorInactivitySnapshots,
+  computeTotalThresholdDays,
+  runInactivityCheck
+} = require('../services/inactivityService');
 
 const ACTIVE_APP_STATUSES = ['pending', 'submitted', 'changes_requested'];
 
@@ -912,5 +919,191 @@ exports.proxyAdminDocument = async (req, res) => {
     if (!res.headersSent) {
       return res.status(500).json({ success: false, message: 'Failed to load document.' });
     }
+  }
+};
+
+/**
+ * GET /api/admin/inactivity
+ * Returns paginated inactivity monitoring data using course-content activity and configured thresholds.
+ */
+exports.getInactivityMonitoring = async (req, res) => {
+  try {
+    const threshold = await getInactivityThreshold();
+    const allSnapshots = await computeInstructorInactivitySnapshots(threshold.totalDays);
+
+    // Strictly include ONLY non-paused instructors with >= 1 eligible ongoing enrolled course
+    // who have reached or crossed the configured inactivity threshold
+    const qualifying = allSnapshots.filter(
+      (s) =>
+        s.accountStatus !== 'paused' &&
+        s.eligibleCoursesCount > 0 &&
+        s.inactiveDays >= threshold.totalDays
+    );
+
+    const counts = {
+      all: qualifying.length,
+      warning_1: qualifying.filter((s) => s.warningsSent === 1).length,
+      warning_2: qualifying.filter((s) => s.warningsSent >= 2).length,
+      admin_review: qualifying.filter((s) => s.stage === 'admin_review' || s.warningsSent >= 2).length
+    };
+
+    const statusParam = (req.query.status || 'all').trim();
+    const searchParam = (req.query.search || '').trim().toLowerCase();
+
+    const filtered = qualifying.filter((s) => {
+      const matchesStatus =
+        statusParam === 'all' ||
+        (statusParam === 'warning_2'
+          ? s.warningsSent >= 2
+          : statusParam === 'admin_review'
+            ? s.stage === 'admin_review' || s.warningsSent >= 2
+            : s.stage === statusParam);
+      const matchesSearch =
+        !searchParam ||
+        s.fullName.toLowerCase().includes(searchParam) ||
+        s.email.toLowerCase().includes(searchParam);
+      return matchesStatus && matchesSearch;
+    });
+
+    const currentPage = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const pageSize = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
+    const totalRecords = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
+    const paged = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+    const instructors = await Promise.all(
+      paged.map(async (item) => ({
+        ...item,
+        avatar: await resolveSafeAvatarUrl(item.avatar)
+      }))
+    );
+
+    return res.status(200).json({
+      success: true,
+      threshold,
+      counts,
+      instructors,
+      pagination: { currentPage, pageSize, totalRecords, totalPages }
+    });
+  } catch (error) {
+    console.error('Admin getInactivityMonitoring error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load inactivity monitoring data.' });
+  }
+};
+
+/**
+ * PUT /api/admin/inactivity/config
+ * Updates persistent inactivity threshold (months: 0-12, days: 0-365, combined <= 365 days, not both 0).
+ */
+exports.updateInactivityConfig = async (req, res) => {
+  try {
+    const rawMonths = req.body?.months;
+    const rawDays = req.body?.days;
+
+    if (rawMonths === undefined || rawDays === undefined) {
+      return res.status(400).json({ success: false, message: 'Both months and days are required.' });
+    }
+
+    const months = Number(rawMonths);
+    const days = Number(rawDays);
+
+    if (!Number.isInteger(months) || !Number.isInteger(days)) {
+      return res.status(400).json({ success: false, message: 'Months and days must be whole numbers.' });
+    }
+    if (months < 0 || months > 12) {
+      return res.status(400).json({ success: false, message: 'Months must be between 0 and 12.' });
+    }
+    if (days < 0 || days > 365) {
+      return res.status(400).json({ success: false, message: 'Days must be between 0 and 365.' });
+    }
+    if (months === 0 && days === 0) {
+      return res.status(400).json({ success: false, message: 'Threshold cannot be 0 months and 0 days.' });
+    }
+
+    const combinedDays = months * 30 + days;
+    if (combinedDays > 365) {
+      return res.status(400).json({
+        success: false,
+        message: 'Combined threshold duration must not exceed 365 days (1 year).'
+      });
+    }
+
+    const adminName = req.user?.fullName || 'Administrator';
+    const updated = await InactivityConfig.findOneAndUpdate(
+      { key: 'default' },
+      { $set: { months, days, updatedBy: adminName } },
+      { upsert: true, new: true }
+    ).lean();
+
+    const totalDays = computeTotalThresholdDays(updated.months, updated.days);
+
+    await logAdminActivity({
+      adminName,
+      action: `Updated inactivity threshold (${months}m ${days}d / ${totalDays} days)`,
+      type: 'Configuration',
+      target: 'Inactivity Monitoring'
+    });
+
+    // Immediately evaluate inactivity against the newly saved threshold
+    runInactivityCheck().catch(() => {});
+
+    return res.status(200).json({
+      success: true,
+      message: 'Inactivity threshold updated successfully.',
+      threshold: {
+        months: updated.months,
+        days: updated.days,
+        totalDays,
+        updatedAt: updated.updatedAt
+      }
+    });
+  } catch (error) {
+    console.error('Admin updateInactivityConfig error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update inactivity threshold.' });
+  }
+};
+
+/**
+ * GET /api/admin/instructor-messages
+ * Read-only paginated list of messages submitted by paused instructors.
+ */
+exports.getPausedInstructorMessages = async (req, res) => {
+  try {
+    const currentPage = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const pageSize = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
+    const search = (req.query.search || '').trim();
+
+    const filter = { senderRole: 'instructor' };
+    if (search) {
+      filter.$or = [
+        { senderName: { $regex: search, $options: 'i' } },
+        { senderEmail: { $regex: search, $options: 'i' } },
+        { subject: { $regex: search, $options: 'i' } },
+        { message: { $regex: search, $options: 'i' } }
+      ];
+    }
+
+    const [totalRecords, messages] = await Promise.all([
+      InstructorMessage.countDocuments(filter),
+      InstructorMessage.find(filter)
+        .sort({ createdAt: -1 })
+        .skip((currentPage - 1) * pageSize)
+        .limit(pageSize)
+        .lean()
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      messages,
+      pagination: {
+        currentPage,
+        pageSize,
+        totalRecords,
+        totalPages: Math.max(1, Math.ceil(totalRecords / pageSize))
+      }
+    });
+  } catch (error) {
+    console.error('Admin getPausedInstructorMessages error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load instructor messages.' });
   }
 };

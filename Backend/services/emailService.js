@@ -253,6 +253,49 @@ exports.sendInstructorAdminMessageEmail = async ({ to, fullName, subject = '', m
   return dispatchEmail({ to, subject: emailSubject, text, html });
 };
 
+exports.sendInactivityWarningEmail = async ({ to, fullName, warningNumber, inactiveDays, thresholdDays, scheduledPauseAt = null }) => {
+  const safeName = escapeHtml(fullName || 'Instructor');
+  const isSecond = warningNumber >= 2;
+  const pauseDateStr = scheduledPauseAt
+    ? new Date(scheduledPauseAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    : '5 days from today';
+  const subject = isSecond
+    ? 'Final Inactivity Warning (2/2): Action Required Within 5 Days'
+    : 'Inactivity Warning (1/2): Action Required on Your UpSkillR Instructor Account';
+  const dashboardUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/instructor/dashboard`;
+
+  const text = isSecond
+    ? `Hello ${fullName || 'Instructor'},\n\nThis is your second and final inactivity warning (Warning 2/2) for your ongoing UpSkillR courses (${inactiveDays} days inactive).\n\nYour instructor account will be automatically paused after 5 days (scheduled pause date: ${pauseDateStr}) if you continue to remain inactive.\n\nPlease upload new content to your eligible ongoing courses to restore activity and avoid account pausing:\n${dashboardUrl}\n\nBest regards,\nUpSkillR Administration`
+    : `Hello ${fullName || 'Instructor'},\n\nThis is Warning 1 of 2 regarding inactivity on your ongoing UpSkillR courses (${inactiveDays} days inactive; configured threshold: ${thresholdDays} days).\n\nPlease upload new course content (videos, resources, lessons, quizzes, or assessments) to any ongoing enrolled course to reset your inactivity status and avoid further warnings:\n${dashboardUrl}\n\nBest regards,\nUpSkillR Administration`;
+
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 28px 24px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; color: #0f172a;">
+      <div style="margin-bottom: 16px;">
+        <span style="display: inline-block; padding: 4px 12px; border-radius: 999px; background: ${isSecond ? '#fee2e2' : '#fef3c7'}; color: ${isSecond ? '#991b1b' : '#92400e'}; font-size: 12px; font-weight: 700;">
+          ${isSecond ? 'Warning 2/2 — Final Warning (5-Day Notice)' : 'Warning 1/2 — Inactivity Notice'}
+        </span>
+      </div>
+      <h2 style="margin: 0 0 12px; font-size: 20px; color: #0f172a;">${escapeHtml(subject)}</h2>
+      <p style="margin: 0 0 14px; font-size: 14.5px; line-height: 1.6; color: #334155;">
+        Hello <strong>${safeName}</strong>,
+      </p>
+      <p style="margin: 0 0 14px; font-size: 14.5px; line-height: 1.6; color: #334155;">
+        ${isSecond
+          ? `This is your <strong>second and final inactivity warning</strong>. Your ongoing enrolled courses have remained inactive for <strong>${inactiveDays} days</strong>. Your instructor account will be <strong>automatically paused after 5 days</strong> (scheduled pause date: <strong>${escapeHtml(pauseDateStr)}</strong>) if you continue to remain inactive.`
+          : `We noticed your ongoing enrolled courses have had no new content activity for <strong>${inactiveDays} days</strong> (threshold: ${thresholdDays} days). Please upload new lessons, videos, resources, or assessments to reset your inactivity status.`
+        }
+      </p>
+      ${isSecond ? `<p style="margin: 0 0 14px; font-size: 14px; line-height: 1.55; color: #334155;">Upload new content to any eligible ongoing course before <strong>${escapeHtml(pauseDateStr)}</strong> to restore activity and avoid account pausing.</p>` : ''}
+      <div style="margin: 20px 0;"><a href="${dashboardUrl}" style="display: inline-block; padding: 12px 22px; background: #16a34a; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; border-radius: 8px;">Go to Instructor Studio</a></div>
+      <p style="margin: 0; font-size: 12.5px; color: #64748b;">
+        Best regards,<br/>UpSkillR Administration
+      </p>
+    </div>
+  `;
+
+  return dispatchEmail({ to, subject, text, html });
+};
+
 exports.verifySmtpConnection = async () => {
   const transporter = getEmailTransporter();
   if (!transporter) return { ok: false, error: 'Missing EMAIL_USER or EMAIL_PASS' };

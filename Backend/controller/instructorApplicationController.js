@@ -320,13 +320,13 @@ exports.uploadPhoto = async (req, res) => {
     if (instructor.avatarPublicId || instructor.avatar) {
       const prevTarget = instructor.avatarPublicId || instructor.avatar;
       if (prevTarget && (!photoPublicId || prevTarget !== photoPublicId)) {
-        deleteCloudinaryAsset(prevTarget, 'image').catch(() => {});
+        deleteCloudinaryAsset(prevTarget, 'image').catch(() => { });
       }
       if (instructor.avatar && instructor.avatar.startsWith('/uploads/')) {
         const oldPath = path.resolve(__dirname, '..', instructor.avatar.replace(/^\//, ''));
         const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
         if (oldPath.startsWith(uploadsRoot + path.sep) && fs.existsSync(oldPath)) {
-          try { fs.unlinkSync(oldPath); } catch (_) {}
+          try { fs.unlinkSync(oldPath); } catch (_) { }
         }
       }
     }
@@ -793,5 +793,54 @@ exports.markAllInstructorMessagesRead = async (req, res) => {
   } catch (error) {
     console.error('markAllInstructorMessagesRead error:', error);
     return res.status(500).json({ success: false, message: 'Failed to mark messages as read.' });
+  }
+};
+
+/**
+ * POST /api/instructor/application/contact-admin
+ * Allows a paused instructor to send a message to the administrator.
+ */
+exports.submitPausedInstructorMessage = async (req, res) => {
+  try {
+    const instructorId = req.user.id;
+    const instructor = await Instructor.findById(instructorId).select('fullName email accountStatus');
+    if (!instructor) {
+      return res.status(404).json({ success: false, message: 'Instructor account not found.' });
+    }
+    if (instructor.accountStatus !== 'paused') {
+      return res.status(403).json({
+        success: false,
+        message: 'This contact form is only for paused instructor accounts.'
+      });
+    }
+
+    const subject = typeof req.body?.subject === 'string' ? req.body.subject.trim() : '';
+    const messageText = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+
+    if (!subject) {
+      return res.status(400).json({ success: false, message: 'Subject is required.' });
+    }
+    if (!messageText) {
+      return res.status(400).json({ success: false, message: 'Message content is required.' });
+    }
+
+    const saved = await InstructorMessage.create({
+      instructorId: instructor._id,
+      senderRole: 'instructor',
+      senderName: instructor.fullName || 'Instructor',
+      senderEmail: instructor.email || '',
+      subject,
+      message: messageText,
+      isReadByInstructor: true
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Your message has been sent to the administrator.',
+      submittedMessage: saved
+    });
+  } catch (error) {
+    console.error('submitPausedInstructorMessage error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to send message to administrator.' });
   }
 };

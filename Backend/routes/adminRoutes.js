@@ -24,6 +24,11 @@ router.post('/instructors/:instructorId/messages/:messageId/retry-email', adminI
 router.patch('/instructors/:instructorId/pause', adminInstructorController.pauseInstructorAccount);
 router.patch('/instructors/:instructorId/resume', adminInstructorController.resumeInstructorAccount);
 
+// Inactivity Monitoring & Paused Instructor Messages (Read-Only)
+router.get('/inactivity', adminInstructorController.getInactivityMonitoring);
+router.put('/inactivity/config', adminInstructorController.updateInactivityConfig);
+router.get('/instructor-messages', adminInstructorController.getPausedInstructorMessages);
+
 // Secure Document Proxy for Admin Preview & Download
 router.get('/documents/proxy', adminInstructorController.proxyAdminDocument);
 

@@ -29,7 +29,9 @@ import {
   HelpCircle,
   Plus,
   Trash2,
-  Send
+  Send,
+  Mail,
+  Sliders
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 import { useTheme } from '../../context/ThemeContext';
@@ -41,6 +43,7 @@ const NAV_ITEMS = [
   { id: 'applications', label: 'Instructor Applications', icon: UserCheck },
   { id: 'instructors', label: 'Instructor', icon: GraduationCap },
   { id: 'inactivity', label: 'Inactivity Monitoring', icon: Clock },
+  { id: 'instructor-messages', label: 'Instructor Messages', icon: Mail },
   { id: 'users', label: 'Learner', icon: Users },
   { id: 'courses', label: 'Courses', icon: BookOpen },
   { id: 'announcements', label: 'Announcements', icon: Megaphone },
@@ -154,6 +157,27 @@ export function AdminDashboard({ user, onLogout }) {
   const [annPagination, setAnnPagination] = useState(INITIAL_PAGINATION);
   const [activityPage, setActivityPage] = useState(1);
   const [activityPagination, setActivityPagination] = useState(INITIAL_PAGINATION);
+
+  const [inactivityData, setInactivityData] = useState([]);
+  const [inactivityCounts, setInactivityCounts] = useState({ all: 0, warning_1: 0, warning_2: 0, admin_review: 0 });
+  const [inactivityThreshold, setInactivityThreshold] = useState({ months: 0, days: 30, totalDays: 30 });
+  const [inactivityStatusFilter, setInactivityStatusFilter] = useState('all');
+  const [inactivitySearch, setInactivitySearch] = useState('');
+  const [inactivityPage, setInactivityPage] = useState(1);
+  const [inactivityPagination, setInactivityPagination] = useState(INITIAL_PAGINATION);
+  const [inactivityLoading, setInactivityLoading] = useState(false);
+  const [showThresholdModal, setShowThresholdModal] = useState(false);
+  const [thresholdMonths, setThresholdMonths] = useState(0);
+  const [thresholdDays, setThresholdDays] = useState(30);
+  const [thresholdError, setThresholdError] = useState('');
+  const [thresholdSaving, setThresholdSaving] = useState(false);
+
+  const [pausedMessages, setPausedMessages] = useState([]);
+  const [pausedMsgSearch, setPausedMsgSearch] = useState('');
+  const [pausedMsgPage, setPausedMsgPage] = useState(1);
+  const [pausedMsgPagination, setPausedMsgPagination] = useState(INITIAL_PAGINATION);
+  const [pausedMsgLoading, setPausedMsgLoading] = useState(false);
+  const [selectedPausedMsg, setSelectedPausedMsg] = useState(null);
 
   const [usersData, setUsersData] = useState([]);
   const [userSearch, setUserSearch] = useState('');
@@ -279,6 +303,43 @@ export function AdminDashboard({ user, onLogout }) {
         } finally {
           setActivitiesLoading(false);
         }
+      } else if (tab === 'inactivity') {
+        const page = overrides.page ?? inactivityPage;
+        const status = overrides.status ?? inactivityStatusFilter;
+        const search = overrides.search ?? inactivitySearch;
+        setInactivityLoading(true);
+        try {
+          const qs = new URLSearchParams({ page, limit: DEFAULT_PAGE_SIZE, status, search });
+          const res = await fetch(`${API_BASE}/admin/inactivity?${qs}`, { headers: getAuthHeaders(), credentials: 'include' });
+          const data = await res.json();
+          if (data.success) {
+            setInactivityData(data.instructors || []);
+            if (data.counts) setInactivityCounts(data.counts);
+            if (data.threshold) {
+              setInactivityThreshold(data.threshold);
+              setThresholdMonths(data.threshold.months ?? 0);
+              setThresholdDays(data.threshold.days ?? 30);
+            }
+            if (data.pagination) setInactivityPagination(data.pagination);
+          }
+        } finally {
+          setInactivityLoading(false);
+        }
+      } else if (tab === 'instructor-messages') {
+        const page = overrides.page ?? pausedMsgPage;
+        const search = overrides.search ?? pausedMsgSearch;
+        setPausedMsgLoading(true);
+        try {
+          const qs = new URLSearchParams({ page, limit: DEFAULT_PAGE_SIZE, search });
+          const res = await fetch(`${API_BASE}/admin/instructor-messages?${qs}`, { headers: getAuthHeaders(), credentials: 'include' });
+          const data = await res.json();
+          if (data.success) {
+            setPausedMessages(data.messages || []);
+            if (data.pagination) setPausedMsgPagination(data.pagination);
+          }
+        } finally {
+          setPausedMsgLoading(false);
+        }
       } else if (tab === 'announcements') {
         const page = overrides.page ?? annPage;
         const qs = new URLSearchParams({ page, limit: DEFAULT_PAGE_SIZE });
@@ -292,7 +353,7 @@ export function AdminDashboard({ user, onLogout }) {
     } catch (err) {
       console.error(`Failed to fetch ${tab}:`, err);
     }
-  }, [getAuthHeaders, appPage, appStatusFilter, appSearch, instructorPage, instructorStatusFilter, instructorSearch, userPage, userSearch, coursePage, courseSearch, activityPage, activitySearch, activityTypeFilter, annPage]);
+  }, [getAuthHeaders, appPage, appStatusFilter, appSearch, instructorPage, instructorStatusFilter, instructorSearch, userPage, userSearch, coursePage, courseSearch, activityPage, activitySearch, activityTypeFilter, annPage, inactivityPage, inactivityStatusFilter, inactivitySearch, pausedMsgPage, pausedMsgSearch]);
 
   const openCourseDetails = async (courseId) => {
     setCourseDetailsLoading(true);
@@ -1845,15 +1906,269 @@ export function AdminDashboard({ user, onLogout }) {
             );
           })()}
 
-          {activeTab === 'inactivity' && (
-            <section className="admin-table-card">
-              <h2 className="admin-page-title" style={{ fontSize: '20px', marginBottom: '8px' }}>
-                {activeNav.label}
-              </h2>
-              <p className="admin-page-subtitle">
-                All systems operational. No pending items in {activeNav.label.toLowerCase()}.
-              </p>
-            </section>
+          {activeTab === 'inactivity' && (() => {
+            const getInitials = (name) => {
+              if (!name) return 'IN';
+              const parts = name.trim().split(/\s+/);
+              return parts.length >= 2
+                ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+                : name.slice(0, 2).toUpperCase();
+            };
+            const thresholdLabel = [
+              inactivityThreshold.months > 0 ? `${inactivityThreshold.months}m` : '',
+              inactivityThreshold.days > 0 ? `${inactivityThreshold.days}d` : ''
+            ].filter(Boolean).join(' ') || `${inactivityThreshold.totalDays}d`;
+
+            return (
+              <div className="admin-announcements-wrap">
+                <div className="admin-page-header">
+                  <div>
+                    <h1 className="admin-page-title">Inactivity monitoring</h1>
+                    <p className="admin-page-subtitle">
+                      Automated course-content inactivity tracking and two-warning account pausing.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="admin-btn-secondary-action"
+                    onClick={() => {
+                      setThresholdMonths(inactivityThreshold.months ?? 0);
+                      setThresholdDays(inactivityThreshold.days ?? 30);
+                      setThresholdError('');
+                      setShowThresholdModal(true);
+                    }}
+                  >
+                    <Sliders size={15} />
+                    <span>Configure Thresholds</span>
+                  </button>
+                </div>
+
+                <section className="admin-table-card">
+                  <div className="admin-filter-tabs" role="tablist" aria-label="Filter by inactivity stage">
+                    {[
+                      { id: 'all', label: 'All', count: inactivityCounts.all },
+                      { id: 'warning_1', label: 'Warning 1', count: inactivityCounts.warning_1 },
+                      { id: 'warning_2', label: 'Warning 2', count: inactivityCounts.warning_2 },
+                      { id: 'admin_review', label: 'Admin Review', count: inactivityCounts.admin_review }
+                    ].map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        className={`admin-filter-tab ${inactivityStatusFilter === t.id ? 'active' : ''}`}
+                        onClick={() => {
+                          setInactivityStatusFilter(t.id);
+                          setInactivityPage(1);
+                          fetchTabData('inactivity', { page: 1, status: t.id });
+                        }}
+                      >
+                        <span>{t.label}</span>
+                        <span className="admin-filter-count">{t.count ?? 0}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="admin-users-toolbar" style={{ gap: '12px', flexWrap: 'wrap' }}>
+                    <div className="admin-users-search">
+                      <Search size={15} />
+                      <input
+                        type="text"
+                        placeholder="Search by instructor name or email..."
+                        value={inactivitySearch}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setInactivitySearch(val);
+                          setInactivityPage(1);
+                          fetchTabData('inactivity', { page: 1, search: val });
+                        }}
+                        aria-label="Search inactivity instructors"
+                      />
+                    </div>
+                    <span className="admin-page-subtitle" style={{ margin: 0 }}>
+                      {inactivityPagination.totalRecords} instructors · Threshold: {thresholdLabel} ({inactivityThreshold.totalDays} days)
+                    </span>
+                  </div>
+
+                  {inactivityLoading ? (
+                    <div className="admin-alert-empty">Loading inactivity monitoring...</div>
+                  ) : (
+                    <table className="admin-table">
+                      <thead>
+                        <tr>
+                          <th>Instructor</th>
+                          <th>Last Active</th>
+                          <th>Inactive Days</th>
+                          <th>Warnings Sent</th>
+                          <th>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {inactivityData.length === 0 ? (
+                          <tr>
+                            <td colSpan={5}>No instructors match the selected filter.</td>
+                          </tr>
+                        ) : (
+                          inactivityData.map((inst) => {
+                            const avatarBroken = Boolean(brokenAvatars[inst._id]);
+                            return (
+                              <tr key={inst._id}>
+                                <td>
+                                  <div className="admin-user-cell">
+                                    {inst.avatar && !avatarBroken ? (
+                                      <img
+                                        src={inst.avatar}
+                                        alt={inst.fullName}
+                                        className="admin-user-avatar-img"
+                                        referrerPolicy="no-referrer"
+                                        onError={() => setBrokenAvatars((prev) => ({ ...prev, [inst._id]: true }))}
+                                      />
+                                    ) : (
+                                      <div className="admin-user-avatar-initials">{getInitials(inst.fullName)}</div>
+                                    )}
+                                    <div>
+                                      <div className="admin-user-name">{inst.fullName}</div>
+                                      <div className="admin-user-email">{inst.email}</div>
+                                    </div>
+                                  </div>
+                                </td>
+                                <td>
+                                  {inst.lastActiveAt
+                                    ? new Date(inst.lastActiveAt).toLocaleDateString('en-US', {
+                                      month: 'short',
+                                      day: 'numeric',
+                                      year: 'numeric'
+                                    })
+                                    : '—'}
+                                </td>
+                                <td>{inst.inactiveDays} days</td>
+                                <td>{inst.warningsSent ?? 0}/2</td>
+                                <td>
+                                  <button
+                                    type="button"
+                                    className="admin-view-details-btn"
+                                    onClick={() => {
+                                      setActiveTab('instructors');
+                                      setSelectedInstructorId(inst._id);
+                                    }}
+                                  >
+                                    Review
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  )}
+                  <AdminPagination
+                    pagination={inactivityPagination}
+                    onPageChange={(p) => {
+                      setInactivityPage(p);
+                      fetchTabData('inactivity', { page: p });
+                    }}
+                  />
+                </section>
+              </div>
+            );
+          })()}
+
+          {activeTab === 'instructor-messages' && (
+            <div className="admin-announcements-wrap">
+              <div className="admin-page-header">
+                <div>
+                  <h1 className="admin-page-title">Instructor Messages</h1>
+                  <p className="admin-page-subtitle">Read-only messages submitted by paused instructors.</p>
+                </div>
+              </div>
+
+              <section className="admin-table-card">
+                <div className="admin-users-toolbar" style={{ gap: '12px', flexWrap: 'wrap' }}>
+                  <div className="admin-users-search">
+                    <Search size={15} />
+                    <input
+                      type="text"
+                      placeholder="Search by instructor, email, or subject..."
+                      value={pausedMsgSearch}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPausedMsgSearch(val);
+                        setPausedMsgPage(1);
+                        fetchTabData('instructor-messages', { page: 1, search: val });
+                      }}
+                      aria-label="Search instructor messages"
+                    />
+                  </div>
+                  <span className="admin-page-subtitle" style={{ margin: 0 }}>
+                    {pausedMsgPagination.totalRecords} {pausedMsgPagination.totalRecords === 1 ? 'message' : 'messages'}
+                  </span>
+                </div>
+
+                {pausedMsgLoading ? (
+                  <div className="admin-alert-empty">Loading instructor messages...</div>
+                ) : (
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>Instructor</th>
+                        <th>Subject</th>
+                        <th>Message</th>
+                        <th>Received</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pausedMessages.length === 0 ? (
+                        <tr>
+                          <td colSpan={5}>No messages from paused instructors yet.</td>
+                        </tr>
+                      ) : (
+                        pausedMessages.map((msg) => (
+                          <tr key={msg._id}>
+                            <td>
+                              <div className="admin-user-name">{msg.senderName || 'Instructor'}</div>
+                              <div className="admin-user-email">{msg.senderEmail || '—'}</div>
+                            </td>
+                            <td style={{ fontWeight: 600 }}>{msg.subject || '—'}</td>
+                            <td style={{ maxWidth: '320px' }}>
+                              <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {msg.message}
+                              </div>
+                            </td>
+                            <td>
+                              {msg.createdAt
+                                ? new Date(msg.createdAt).toLocaleString('en-US', {
+                                  month: 'short',
+                                  day: 'numeric',
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit'
+                                })
+                                : '—'}
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="admin-view-details-btn"
+                                onClick={() => setSelectedPausedMsg(msg)}
+                              >
+                                Read
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                )}
+                <AdminPagination
+                  pagination={pausedMsgPagination}
+                  onPageChange={(p) => {
+                    setPausedMsgPage(p);
+                    fetchTabData('instructor-messages', { page: p });
+                  }}
+                />
+              </section>
+            </div>
           )}
         </main>
       </div>
@@ -1941,6 +2256,177 @@ export function AdminDashboard({ user, onLogout }) {
           </div>
         </div>
       )}
+      {/* Configure Inactivity Thresholds Modal */}
+      {showThresholdModal && (
+        <div
+          className="admin-modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-threshold-title"
+          onClick={() => setShowThresholdModal(false)}
+        >
+          <div className="admin-modal-card admin-ann-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="admin-modal-header">
+              <h2 id="admin-threshold-title" className="admin-modal-title">Configure Inactivity Thresholds</h2>
+              <button
+                type="button"
+                className="admin-modal-close"
+                onClick={() => setShowThresholdModal(false)}
+                aria-label="Close threshold modal"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <form
+              className="admin-modal-body"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setThresholdError('');
+                const m = Number(thresholdMonths);
+                const d = Number(thresholdDays);
+                if (!Number.isInteger(m) || !Number.isInteger(d) || m < 0 || d < 0) {
+                  setThresholdError('Months and days must be non-negative whole numbers.');
+                  return;
+                }
+                if (m > 12 || d > 365) {
+                  setThresholdError('Months must be 0–12 and days must be 0–365.');
+                  return;
+                }
+                if (m === 0 && d === 0) {
+                  setThresholdError('Both months and days cannot be 0.');
+                  return;
+                }
+                if (m * 30 + d > 365) {
+                  setThresholdError('Combined threshold duration must not exceed 365 days (1 year).');
+                  return;
+                }
+                setThresholdSaving(true);
+                try {
+                  const res = await fetch(`${API_BASE}/admin/inactivity/config`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+                    credentials: 'include',
+                    body: JSON.stringify({ months: m, days: d })
+                  });
+                  const data = await res.json();
+                  if (!res.ok || !data.success) {
+                    setThresholdError(data.message || 'Failed to update threshold.');
+                    return;
+                  }
+                  setShowThresholdModal(false);
+                  fetchTabData('inactivity');
+                } catch (err) {
+                  setThresholdError('Network error while saving threshold.');
+                } finally {
+                  setThresholdSaving(false);
+                }
+              }}
+            >
+              <p className="admin-dialog-desc">
+                Set the inactivity duration before Warning 1 and Warning 2 (auto-pause) are triggered. Maximum combined duration: 365 days.
+              </p>
+              {thresholdError && (
+                <div className="admin-feedback-banner error" role="alert">
+                  <span>{thresholdError}</span>
+                </div>
+              )}
+              <div className="admin-kv-grid">
+                <div className="admin-form-group">
+                  <label htmlFor="threshold-months" className="admin-form-label">Months (0–12)</label>
+                  <input
+                    id="threshold-months"
+                    type="number"
+                    min={0}
+                    max={12}
+                    className="admin-form-input"
+                    value={thresholdMonths}
+                    onChange={(e) => setThresholdMonths(e.target.value)}
+                  />
+                </div>
+                <div className="admin-form-group">
+                  <label htmlFor="threshold-days" className="admin-form-label">Days (0–365)</label>
+                  <input
+                    id="threshold-days"
+                    type="number"
+                    min={0}
+                    max={365}
+                    className="admin-form-input"
+                    value={thresholdDays}
+                    onChange={(e) => setThresholdDays(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="admin-modal-footer-actions">
+                <button type="button" className="admin-btn-cancel" onClick={() => setShowThresholdModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="admin-btn-approve" disabled={thresholdSaving}>
+                  <span>{thresholdSaving ? 'Saving...' : 'Save Threshold'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Read-Only Paused Instructor Message Modal */}
+      {selectedPausedMsg && (
+        <div
+          className="admin-modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-paused-msg-title"
+          onClick={() => setSelectedPausedMsg(null)}
+        >
+          <div className="admin-modal-card admin-ann-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="admin-modal-header">
+              <h2 id="admin-paused-msg-title" className="admin-modal-title">Instructor Message (Read-Only)</h2>
+              <button
+                type="button"
+                className="admin-modal-close"
+                onClick={() => setSelectedPausedMsg(null)}
+                aria-label="Close message"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="admin-modal-body">
+              <div className="admin-kv-grid">
+                <div className="admin-kv-item">
+                  <span className="admin-kv-label">Instructor Name</span>
+                  <span className="admin-kv-value">{selectedPausedMsg.senderName || 'Instructor'}</span>
+                </div>
+                <div className="admin-kv-item">
+                  <span className="admin-kv-label">Instructor Email</span>
+                  <span className="admin-kv-value">{selectedPausedMsg.senderEmail || '—'}</span>
+                </div>
+                <div className="admin-kv-item full">
+                  <span className="admin-kv-label">Received</span>
+                  <span className="admin-kv-value">
+                    {selectedPausedMsg.createdAt ? new Date(selectedPausedMsg.createdAt).toLocaleString() : '—'}
+                  </span>
+                </div>
+                <div className="admin-kv-item full">
+                  <span className="admin-kv-label">Subject</span>
+                  <span className="admin-kv-value">{selectedPausedMsg.subject || '—'}</span>
+                </div>
+                <div className="admin-kv-item full">
+                  <span className="admin-kv-label">Message</span>
+                  <p className="admin-bio-paragraph" style={{ marginTop: '4px' }}>
+                    {selectedPausedMsg.message}
+                  </p>
+                </div>
+              </div>
+              <div className="admin-modal-footer-actions">
+                <button type="button" className="admin-btn-cancel" onClick={() => setSelectedPausedMsg(null)}>
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showCreateAnnouncement && (
         <div
           className="admin-modal-overlay"
