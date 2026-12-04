@@ -7,7 +7,6 @@ import {
   RotateCcw,
   AlertCircle,
   Loader2,
-  Download,
   FileText
 } from 'lucide-react';
 
@@ -20,7 +19,7 @@ const blobUrlCache = new Map();
 
 const getPersistentBlobUrl = (dataUrl) => {
   if (!dataUrl || !dataUrl.startsWith('data:')) return dataUrl;
-  
+
   if (blobUrlCache.has(dataUrl)) {
     return blobUrlCache.get(dataUrl);
   }

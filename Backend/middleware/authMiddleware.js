@@ -47,10 +47,25 @@ const protect = async (req, res, next) => {
       });
     }
 
+    if (decoded.role === 'admin' && decoded.id === 'admin' && process.env.ADMIN_EMAIL && decoded.email === process.env.ADMIN_EMAIL.toLowerCase().trim()) {
+      req.token = token;
+      req.user = {
+        id: 'admin',
+        _id: 'admin',
+        email: decoded.email,
+        role: 'admin',
+        fullName: 'Administrator',
+        username: process.env.ADMIN_USERNAME || 'UpskillrAdmin',
+        isVerified: true,
+        iat: decoded.iat
+      };
+      return next();
+    }
+
     // Verify user exists and token has not been revoked by password reset or account deletion
     let user = await Learner.findById(decoded.id).select('passwordChangedAt deletionStatus');
     if (!user) {
-      user = await Instructor.findById(decoded.id).select('passwordChangedAt');
+      user = await Instructor.findById(decoded.id).select('passwordChangedAt accountStatus');
     }
 
     if (!user) {
@@ -87,6 +102,7 @@ const protect = async (req, res, next) => {
       fullName: decoded.fullName,
       isVerified: decoded.isVerified,
       applicationStatus: decoded.applicationStatus,
+      accountStatus: decoded.role === 'instructor' ? (user.accountStatus || 'active') : undefined,
       iat: decoded.iat
     };
 
@@ -126,8 +142,14 @@ const requireInstructor = requireRole('instructor');
 const requireLearner = requireRole('learner');
 
 /**
- * Require Submitted Instructor role authorization for Course/Dashboard operations.
- * Validates role === 'instructor' AND verifies in DB that applicationStatus === 'submitted'.
+ * Require Admin role authorization
+ */
+const requireAdmin = requireRole('admin');
+
+/**
+ * Require Approved Active Instructor role authorization for Course/Dashboard operations.
+ * Validates role === 'instructor', verifies in DB that accountStatus !== 'paused',
+ * and verifies applicationStatus === 'approved'.
  */
 const requireSubmittedInstructor = async (req, res, next) => {
   if (!req.user || req.user.role !== 'instructor') {
@@ -138,16 +160,53 @@ const requireSubmittedInstructor = async (req, res, next) => {
   }
 
   try {
-    const application = await InstructorApplication.findOne({ instructorId: req.user.id });
-    const applicationStatus = application ? application.applicationStatus : 'not_started';
-    if (applicationStatus !== 'submitted') {
+    const [instructor, application] = await Promise.all([
+      Instructor.findById(req.user.id).select('accountStatus'),
+      InstructorApplication.findOne({ instructorId: req.user.id }).select('applicationStatus')
+    ]);
+
+    if (!instructor) {
+      return res.status(401).json({
+        success: false,
+        message: 'Instructor account not found.'
+      });
+    }
+
+    if (instructor.accountStatus === 'paused') {
       return res.status(403).json({
         success: false,
-        message: 'Access denied. Instructor application must be submitted before accessing dashboard features.',
+        isPaused: true,
+        accountStatus: 'paused',
+        message: 'Your instructor account has temporarily been paused by the administrator. Please contact the admin for further assistance.'
+      });
+    }
+
+    const applicationStatus = application ? application.applicationStatus : 'not_started';
+    if (applicationStatus !== 'approved') {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied. Your instructor application must be approved by an administrator before accessing dashboard features.',
         applicationStatus
       });
     }
     req.user.applicationStatus = applicationStatus;
+    req.user.accountStatus = instructor.accountStatus || 'active';
+
+    // Track course-content mutations (videos, PDFs, resources, lessons, quizzes, assessments)
+    if (
+      ['POST', 'PUT', 'PATCH'].includes(req.method) &&
+      req.baseUrl === '/api/courses' &&
+      !req.originalUrl.includes('/notifications') &&
+      !req.originalUrl.includes('/messages')
+    ) {
+      res.on('finish', () => {
+        if (res.statusCode >= 200 && res.statusCode < 400) {
+          const { recordInstructorContentActivity } = require('../services/inactivityService');
+          recordInstructorContentActivity(req.user.id, req.params?.courseId || req.params?.id || null);
+        }
+      });
+    }
+
     next();
   } catch (error) {
     console.error('requireSubmittedInstructor DB check error:', error);
@@ -163,5 +222,6 @@ module.exports = {
   requireRole,
   requireInstructor,
   requireLearner,
+  requireAdmin,
   requireSubmittedInstructor
 };

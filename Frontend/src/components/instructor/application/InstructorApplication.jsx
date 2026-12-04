@@ -405,6 +405,15 @@ export const InstructorApplication = ({ user, onLogout }) => {
   const [submitting, setSubmitting] = useState(false);
   const [autoSaveStatus, setAutoSaveStatus] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [appStatus, setAppStatus] = useState(user?.applicationStatus || 'not_started');
+  const [accountStatus, setAccountStatus] = useState(user?.accountStatus || 'active');
+  const [adminFeedback, setAdminFeedback] = useState({
+    changesRequestedReason: '',
+    changesRequestedAt: null,
+    rejectionReason: '',
+    rejectedAt: null,
+    submittedAt: null
+  });
   const [photoLoadError, setPhotoLoadError] = useState(false);
 
   // Native OS file picker refs
@@ -527,9 +536,39 @@ export const InstructorApplication = ({ user, onLogout }) => {
 
       if (data.success && data.application) {
         const app = data.application;
+        const resolvedStatus = data.applicationStatus || app.applicationStatus || 'not_started';
+        const resolvedAccountStatus = data.accountStatus || 'active';
 
-        // If already submitted, redirect to dashboard immediately
-        if (data.applicationStatus === 'submitted' || app.applicationStatus === 'submitted') {
+        setAppStatus(resolvedStatus);
+        setAccountStatus(resolvedAccountStatus);
+        setAdminFeedback({
+          changesRequestedReason: data.changesRequestedReason || app.changesRequestedReason || '',
+          changesRequestedAt: data.changesRequestedAt || app.changesRequestedAt || null,
+          rejectionReason: data.rejectionReason || app.rejectionReason || '',
+          rejectedAt: data.rejectedAt || app.rejectedAt || null,
+          submittedAt: app.submittedAt || null
+        });
+
+        try {
+          const stored = sessionStorage.getItem('upskillr_user');
+          if (stored) {
+            const u = JSON.parse(stored);
+            if (u.applicationStatus !== resolvedStatus || u.accountStatus !== resolvedAccountStatus) {
+              u.applicationStatus = resolvedStatus;
+              u.accountStatus = resolvedAccountStatus;
+              sessionStorage.setItem('upskillr_user', JSON.stringify(u));
+              window.dispatchEvent(new Event('upskillr_user_updated'));
+            }
+          }
+        } catch (_) {}
+
+        if (resolvedAccountStatus === 'paused') {
+          setLoading(false);
+          return;
+        }
+
+        // Only approved, non-paused instructors enter Instructor Dashboard
+        if (resolvedStatus === 'approved') {
           navigate('/instructor/dashboard');
           return;
         }
@@ -1401,10 +1440,12 @@ export const InstructorApplication = ({ user, onLogout }) => {
           sessionStorage.setItem('upskillr_user', JSON.stringify(data.user));
           window.dispatchEvent(new Event('upskillr_user_updated'));
         }
-        toast.success('Application submitted successfully! Redirecting to Instructor Studio...');
-        setTimeout(() => {
-          navigate('/instructor/dashboard');
-        }, 1500);
+        setAppStatus(data.applicationStatus || 'pending');
+        toast.success(
+          data.isResubmission
+            ? 'Updated application resubmitted for administrative review!'
+            : 'Application submitted successfully! It is now awaiting administrative review.'
+        );
       } else {
         toast.error(data.message || 'Failed to submit application.');
       }
@@ -1421,6 +1462,148 @@ export const InstructorApplication = ({ user, onLogout }) => {
       <div className="app-loading-screen">
         <RefreshCw className="spinner-icon" size={36} />
         <span>Loading your application progress...</span>
+      </div>
+    );
+  }
+
+  // Paused Approved Instructor Gate
+  if (accountStatus === 'paused') {
+    return (
+      <div className="instructor-application-page">
+        <header className="app-header-nav">
+          <div className="app-header-container">
+            <a href="/" className="app-brand" onClick={(e) => { e.preventDefault(); navigate('/'); }}>
+              <div className="app-brand-icon-box"><BookOpen size={22} /></div>
+              <span className="app-brand-title">UpSkillr Studio</span>
+            </a>
+            <button type="button" className="btn-save-exit" onClick={() => setShowLogoutModal(true)}>
+              <LogOut size={16} />
+              <span>Log Out</span>
+            </button>
+          </div>
+        </header>
+        <main className="app-status-screen-wrap">
+          <div className="app-status-card paused">
+            <div className="app-status-icon-circle paused">
+              <AlertCircle size={32} />
+            </div>
+            <h1>Instructor Account Temporarily Paused</h1>
+            <p className="app-status-desc">
+              Your instructor account has temporarily been paused by the administrator. Please contact the admin for further assistance.
+            </p>
+            <div className="app-status-actions">
+              <button type="button" className="btn-secondary-prev" onClick={() => navigate('/')}>
+                Back to Home
+              </button>
+              <button type="button" className="btn-primary-next" onClick={() => setShowLogoutModal(true)}>
+                <LogOut size={16} />
+                <span>Log Out</span>
+              </button>
+            </div>
+          </div>
+        </main>
+        <LogoutModal isOpen={showLogoutModal} onClose={() => setShowLogoutModal(false)} onConfirm={onLogout} />
+      </div>
+    );
+  }
+
+  // Pending / Submitted Application Waiting Screen
+  if (appStatus === 'pending' || appStatus === 'submitted') {
+    return (
+      <div className="instructor-application-page">
+        <header className="app-header-nav">
+          <div className="app-header-container">
+            <a href="/" className="app-brand" onClick={(e) => { e.preventDefault(); navigate('/'); }}>
+              <div className="app-brand-icon-box"><BookOpen size={22} /></div>
+              <span className="app-brand-title">UpSkillr Studio</span>
+            </a>
+            <div className="app-header-right">
+              <button type="button" className="btn-save-exit" onClick={fetchApplicationData}>
+                <RefreshCw size={15} />
+                <span>Refresh Status</span>
+              </button>
+              <button type="button" className="btn-save-exit" onClick={() => setShowLogoutModal(true)}>
+                <LogOut size={16} />
+                <span>Log Out</span>
+              </button>
+            </div>
+          </div>
+        </header>
+        <main className="app-status-screen-wrap">
+          <div className="app-status-card pending">
+            <div className="app-status-icon-circle pending">
+              <CheckCircle2 size={32} />
+            </div>
+            <span className="app-status-pill pending">Pending Admin Review</span>
+            <h1>Your Instructor Application Is Under Review</h1>
+            <p className="app-status-desc">
+              Thank you for completing your UpSkillR Instructor Application. Our administration team is currently reviewing your credentials and documents. You will receive an email notification once a decision has been made.
+            </p>
+            {adminFeedback.submittedAt && (
+              <p className="app-status-meta">
+                Submitted on {new Date(adminFeedback.submittedAt).toLocaleString()}
+              </p>
+            )}
+            <div className="app-status-actions">
+              <button type="button" className="btn-secondary-prev" onClick={() => navigate('/')}>
+                Back to Home
+              </button>
+              <button type="button" className="btn-primary-next" onClick={fetchApplicationData}>
+                <RefreshCw size={16} />
+                <span>Check Approval Status</span>
+              </button>
+            </div>
+          </div>
+        </main>
+        <LogoutModal isOpen={showLogoutModal} onClose={() => setShowLogoutModal(false)} onConfirm={onLogout} />
+      </div>
+    );
+  }
+
+  // Rejected Application Status Screen
+  if (appStatus === 'rejected') {
+    return (
+      <div className="instructor-application-page">
+        <header className="app-header-nav">
+          <div className="app-header-container">
+            <a href="/" className="app-brand" onClick={(e) => { e.preventDefault(); navigate('/'); }}>
+              <div className="app-brand-icon-box"><BookOpen size={22} /></div>
+              <span className="app-brand-title">UpSkillr Studio</span>
+            </a>
+            <button type="button" className="btn-save-exit" onClick={() => setShowLogoutModal(true)}>
+              <LogOut size={16} />
+              <span>Log Out</span>
+            </button>
+          </div>
+        </header>
+        <main className="app-status-screen-wrap">
+          <div className="app-status-card rejected">
+            <div className="app-status-icon-circle rejected">
+              <AlertCircle size={32} />
+            </div>
+            <span className="app-status-pill rejected">Application Rejected</span>
+            <h1>Update on Your Instructor Application</h1>
+            <p className="app-status-desc">
+              Unfortunately, your instructor application was not approved at this time.
+            </p>
+            {adminFeedback.rejectionReason && (
+              <div className="app-status-reason-box">
+                <strong>Admin Feedback:</strong>
+                <p>{adminFeedback.rejectionReason}</p>
+              </div>
+            )}
+            <div className="app-status-actions">
+              <button type="button" className="btn-secondary-prev" onClick={() => navigate('/')}>
+                Back to Home
+              </button>
+              <button type="button" className="btn-primary-next" onClick={() => setShowLogoutModal(true)}>
+                <LogOut size={16} />
+                <span>Log Out</span>
+              </button>
+            </div>
+          </div>
+        </main>
+        <LogoutModal isOpen={showLogoutModal} onClose={() => setShowLogoutModal(false)} onConfirm={onLogout} />
       </div>
     );
   }
@@ -1567,6 +1750,20 @@ export const InstructorApplication = ({ user, onLogout }) => {
 
         {/* Right Column: Active Form Workspace Section */}
         <section className="app-form-workspace">
+          {appStatus === 'changes_requested' && (
+            <div className="app-changes-requested-banner" role="alert">
+              <div className="app-changes-banner-title">
+                <AlertCircle size={18} />
+                <span>Action Required — Changes Requested by Administrator</span>
+              </div>
+              {adminFeedback.changesRequestedReason && (
+                <p className="app-changes-banner-body">{adminFeedback.changesRequestedReason}</p>
+              )}
+              <p className="app-changes-banner-hint">
+                Update the relevant sections below and click <strong>Resubmit Application</strong> in Step 7 when ready.
+              </p>
+            </div>
+          )}
           {/* STEP 1: Personal Information */}
           {activeStep === 1 && (
             <div className="form-section-content">
@@ -2691,10 +2888,10 @@ export const InstructorApplication = ({ user, onLogout }) => {
                 title={hasReviewErrors ? 'Please complete all missing required fields above' : ''}
               >
                 {submitting ? (
-                  <span>Submitting Application...</span>
+                  <span>{appStatus === 'changes_requested' ? 'Resubmitting Application...' : 'Submitting Application...'}</span>
                 ) : (
                   <>
-                    <span>Submit Application</span>
+                    <span>{appStatus === 'changes_requested' ? 'Resubmit Application' : 'Submit Application'}</span>
                     <CheckCircle2 size={18} />
                   </>
                 )}

@@ -517,7 +517,12 @@ export const CourseManager = ({
           <div className="header-title-lockup">
             <h1 className="workspace-course-title">{course.title}</h1>
             <span className={`workspace-status-badge ${course.status}`}>
-              {course.status === 'published' ? (
+              {course.status === 'completed' ? (
+                <>
+                  <CheckCircle2 size={13} />
+                  <span>Completed</span>
+                </>
+              ) : course.status === 'published' ? (
                 <>
                   <Globe size={13} />
                   <span>Published & Live</span>
@@ -595,14 +600,14 @@ export const CourseManager = ({
           <span>Announcements</span>
         </button>
 
-        {/* Tab 5: Publish Status */}
+        {/* Tab 5: Course Status */}
         <button
           type="button"
           className={`workspace-tab-btn ${activeTab === 'publish' ? 'active' : ''}`}
           onClick={() => setActiveTab('publish')}
         >
           <Globe size={21} strokeWidth={2.2} />
-          <span>Publish Status</span>
+          <span>Course Status</span>
         </button>
 
         {/* Tab 5: Analytics */}
@@ -1547,9 +1552,9 @@ export const CourseManager = ({
           <section className="workspace-panel-section publish-status-panel">
             <div className="section-toolbar-row">
               <div className="toolbar-info">
-                <h2 className="workspace-section-title">Course Publish Status</h2>
+                <h2 className="workspace-section-title">Course Status</h2>
                 <p className="workspace-section-subtitle">
-                  Control the visibility and live enrollment status of your course.
+                  Manage your course lifecycle across Draft, Published / Ongoing, and Completed states.
                 </p>
               </div>
             </div>
@@ -1557,10 +1562,15 @@ export const CourseManager = ({
             <div className="publish-status-card">
               <div className="publish-hero-row">
                 <div className={`status-display-pill ${course.status}`}>
-                  {course.status === 'published' ? (
+                  {course.status === 'completed' ? (
+                    <>
+                      <CheckCircle2 size={20} />
+                      <span>Status: Completed</span>
+                    </>
+                  ) : course.status === 'published' ? (
                     <>
                       <Globe size={20} />
-                      <span>Status: Published & Live</span>
+                      <span>Status: Published / Ongoing</span>
                     </>
                   ) : (
                     <>
@@ -1570,29 +1580,64 @@ export const CourseManager = ({
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  className={`btn-publish-toggle ${course.status === 'published' ? 'btn-unpublish' : 'btn-publish-live'}`}
-                  onClick={() => onPublishToggle(course._id, course.status)}
-                >
-                  {course.status === 'published' ? (
-                    <>
-                      <Lock size={16} />
-                      <span>Move Back to Draft</span>
-                    </>
-                  ) : (
-                    <>
-                      <Globe size={16} />
-                      <span>Publish Course Live</span>
-                    </>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                  {course.status !== 'completed' && (
+                    <button
+                      type="button"
+                      className={`btn-publish-toggle ${course.status === 'published' ? 'btn-unpublish' : 'btn-publish-live'}`}
+                      onClick={() => onPublishToggle(course._id, course.status)}
+                    >
+                      {course.status === 'published' ? (
+                        <>
+                          <Lock size={16} />
+                          <span>Move Back to Draft</span>
+                        </>
+                      ) : (
+                        <>
+                          <Globe size={16} />
+                          <span>Publish Course</span>
+                        </>
+                      )}
+                    </button>
                   )}
-                </button>
+
+                  {course.status === 'published' && (
+                    <button
+                      type="button"
+                      className="btn-publish-toggle btn-publish-live"
+                      disabled={(course.modules || []).length < 2}
+                      title={(course.modules || []).length < 2 ? 'At least 2 modules are required to complete this course' : 'Mark course as Completed'}
+                      onClick={() => {
+                        if ((course.modules || []).length < 2) return;
+                        const confirmed = window.confirm(
+                          'Mark this course as Completed?\n\nOnce completed, the course will become read-only for content creation and publishing actions. You will still be able to view the course workspace, syllabus, overview, and analytics.'
+                        );
+                        if (confirmed) {
+                          onPublishToggle(course._id, course.status, 'completed');
+                        }
+                      }}
+                    >
+                      <CheckCircle2 size={16} />
+                      <span>Complete Course</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
+              {course.status === 'published' && (course.modules || []).length < 2 && (
+                <p style={{ color: '#f59e0b', fontSize: '0.85rem', marginTop: '10px' }}>
+                  At least 2 modules are required before you can mark this course as Completed (currently {(course.modules || []).length}).
+                </p>
+              )}
+
               <div className="publish-explanation-box">
-                {course.status === 'published' ? (
+                {course.status === 'completed' ? (
                   <p>
-                    Your course is currently <strong>Live</strong> in the UpSkillR catalog. Learners can find your course, view the overview, and enroll in your curriculum.
+                    This course is marked as <strong>Completed</strong>. Its content and publication status are permanently locked in read-only mode, while the overview, syllabus, and analytics remain available.
+                  </p>
+                ) : course.status === 'published' ? (
+                  <p>
+                    Your course is currently <strong>Published / Ongoing</strong> in the UpSkillR catalog. Learners can find your course, view the overview, and enroll in your curriculum.
                   </p>
                 ) : (
                   <p>

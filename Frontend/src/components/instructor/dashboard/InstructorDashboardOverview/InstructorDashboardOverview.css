@@ -446,3 +446,129 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Admin Messages & Paused Gate Styles */
+.instructor-admin-msg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.instructor-admin-msg-card {
+  padding: 14px 16px;
+  border-radius: var(--radius-md, 10px);
+  border: 1px solid var(--border);
+  background-color: var(--surface-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.instructor-admin-msg-card.unread {
+  border-color: var(--brand-primary);
+  background-color: var(--brand-soft);
+}
+
+.instructor-admin-msg-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.instructor-admin-msg-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.instructor-admin-sender-badge {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--brand-accent-text, var(--brand-primary));
+}
+
+.instructor-admin-unread-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: #16a34a;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.instructor-admin-msg-date {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.instructor-admin-msg-subject {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.instructor-admin-msg-body {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  white-space: pre-line;
+}
+
+.instructor-admin-msg-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.instructor-paused-gate {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background-color: var(--background);
+  color: var(--text-primary);
+}
+
+.instructor-paused-card {
+  max-width: 520px;
+  width: 100%;
+  padding: 36px 28px;
+  border-radius: 16px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  box-shadow: var(--shadow-md);
+}
+
+.instructor-paused-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background-color: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.instructor-paused-card h1 {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.instructor-paused-card p {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
