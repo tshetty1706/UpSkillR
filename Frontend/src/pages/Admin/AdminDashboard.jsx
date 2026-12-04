@@ -402,7 +402,18 @@ export function AdminDashboard({ user, onLogout }) {
               </section>
 
               <section className="admin-stats-grid" aria-label="Platform statistics">
-                <div className="admin-stat-card">
+                <div
+                  className="admin-stat-card admin-stat-card-clickable"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setActiveTab('learners')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveTab('learners');
+                    }
+                  }}
+                >
                   <div className="admin-stat-top">
                     <span className="admin-stat-label">TOTAL LEARNERS</span>
                     <Users size={16} className="admin-stat-icon" />
@@ -414,7 +425,18 @@ export function AdminDashboard({ user, onLogout }) {
                   <span className="admin-stat-sub">Your learning community</span>
                 </div>
 
-                <div className="admin-stat-card">
+                <div
+                  className="admin-stat-card admin-stat-card-clickable"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setActiveTab('instructors')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveTab('instructors');
+                    }
+                  }}
+                >
                   <div className="admin-stat-top">
                     <span className="admin-stat-label">INSTRUCTORS</span>
                     <UserCheck size={16} className="admin-stat-icon" />
@@ -426,7 +448,18 @@ export function AdminDashboard({ user, onLogout }) {
                   <span className="admin-stat-sub">{stats.verifiedInstructors} verified educators</span>
                 </div>
 
-                <div className="admin-stat-card">
+                <div
+                  className="admin-stat-card admin-stat-card-clickable"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setActiveTab('courses')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveTab('courses');
+                    }
+                  }}
+                >
                   <div className="admin-stat-top">
                     <span className="admin-stat-label">PUBLISHED COURSES</span>
                     <BookOpen size={16} className="admin-stat-icon" />
@@ -438,7 +471,18 @@ export function AdminDashboard({ user, onLogout }) {
                   <span className="admin-stat-sub">{stats.totalCourses} total in catalog</span>
                 </div>
 
-                <div className="admin-stat-card">
+                <div
+                  className="admin-stat-card admin-stat-card-clickable"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setActiveTab('applications')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveTab('applications');
+                    }
+                  }}
+                >
                   <div className="admin-stat-top">
                     <span className="admin-stat-label">PENDING APPLICATIONS</span>
                     <Clock size={16} className="admin-stat-icon" />
@@ -1179,7 +1223,7 @@ export function AdminDashboard({ user, onLogout }) {
 
                 <h2 className="admin-page-title" style={{ fontSize: '24px' }}>Course Details</h2>
 
-                {/* Course Header + Instructor */}
+                {/* Course Information */}
                 <section className="admin-cd-card admin-cd-hero">
                   <div className="admin-cd-hero-left">
                     {course.thumbnail ? (
@@ -1189,19 +1233,19 @@ export function AdminDashboard({ user, onLogout }) {
                         <BookOpen size={28} />
                       </div>
                     )}
-                    <div>
+                    <div className="admin-cd-course-info">
                       <div className="admin-cd-badges">
                         {course.category && <span className="admin-status-pill">{course.category}</span>}
                         {course.status && <span className="admin-cd-status-tag">{course.status}</span>}
                       </div>
                       <h3 className="admin-cd-title">{course.title}</h3>
-                      <p className="admin-page-subtitle">
-                        Instructor: {instructor?.fullName || 'Unknown Instructor'}
-                      </p>
                     </div>
                   </div>
+                </section>
 
-                  {instructor && (
+                {/* Instructor Information */}
+                {instructor && (
+                  <section className="admin-cd-card admin-cd-instructor-section">
                     <div className="admin-cd-instructor-box">
                       <div className="admin-user-cell">
                         {instructor.avatar ? (
@@ -1211,7 +1255,7 @@ export function AdminDashboard({ user, onLogout }) {
                             {(instructor.fullName || 'I').slice(0, 2).toUpperCase()}
                           </div>
                         )}
-                        <div>
+                        <div className="admin-cd-instructor-meta">
                           <div className="admin-user-name">{instructor.fullName}</div>
                           <div className="admin-user-email">{instructor.designation || instructor.email}</div>
                         </div>
@@ -1235,8 +1279,8 @@ export function AdminDashboard({ user, onLogout }) {
                         </button>
                       )}
                     </div>
-                  )}
-                </section>
+                  </section>
+                )}
 
                 {/* Course Statistics */}
                 <section className="admin-stats-grid">

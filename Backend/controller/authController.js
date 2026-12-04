@@ -403,8 +403,8 @@ const sendVerificationOtpEmail = async (userEmail, otpCode, purpose = 'signup') 
     return { success: true, info };
   } catch (error) {
     console.error(`[SMTP ERROR] Failed to send ${purpose} OTP email to ${userEmail}:`, error.message || error);
-    if (process.env.NODE_ENV === 'test' || (process.env.NODE_ENV !== 'production' && error.code === 'EAUTH')) {
-      console.warn(`[OTP DEV/TEST FALLBACK] Allowing test execution despite SMTP error for ${userEmail}`);
+    if (process.env.NODE_ENV === 'test') {
+      console.warn(`[OTP TEST FALLBACK] Allowing test execution despite SMTP error for ${userEmail}`);
       return { success: true, fallback: true };
     }
     throw error;
