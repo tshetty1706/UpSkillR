@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTheme } from '../../context/ThemeContext';
-import Signin_page from '../../assets/illustrations/Signin_page.svg';
+import Signin_page from '../../assets/illustrations/Signin_Page.svg';
 import {
   User,
   Mail,
