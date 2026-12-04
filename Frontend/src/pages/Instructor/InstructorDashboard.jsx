@@ -525,6 +525,7 @@ export const InstructorDashboard = ({ user, onLogout }) => {
         />
       }
       loading={loading}
+      onNavigate={handleNavigate}
     >
       {renderActiveTabContent()}
     </InstructorLayout>

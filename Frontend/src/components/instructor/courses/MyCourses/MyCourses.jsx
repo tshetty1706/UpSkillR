@@ -151,14 +151,12 @@ export const MyCourses = ({ courses, onNavigate, onPublishToggle }) => {
                     <><Lock size={12} /><span>Draft</span></>
                   )}
                 </span>
-                <span className="level-badge">{course.skillLevel}</span>
               </div>
 
               {/* Card Body */}
               <div className="course-card-body">
                 <span className="course-category">{course.category}</span>
                 <h3 className="course-title">{course.title}</h3>
-                <p className="course-description">{course.description}</p>
 
                 <div className="course-metrics-row">
                   <div className="metric-item">
