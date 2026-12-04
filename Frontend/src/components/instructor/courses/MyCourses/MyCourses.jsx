@@ -143,20 +143,20 @@ export const MyCourses = ({ courses, onNavigate, onPublishToggle }) => {
                   className="course-card-thumb"
                 />
                 <span className={`status-badge ${course.status}`}>
-                  {course.status === 'published' ? (
+                  {course.status === 'completed' ? (
+                    <><CheckCircle2 size={12} /><span>Completed</span></>
+                  ) : course.status === 'published' ? (
                     <><Globe size={12} /><span>Published</span></>
                   ) : (
                     <><Lock size={12} /><span>Draft</span></>
                   )}
                 </span>
-                <span className="level-badge">{course.skillLevel}</span>
               </div>
 
               {/* Card Body */}
               <div className="course-card-body">
                 <span className="course-category">{course.category}</span>
                 <h3 className="course-title">{course.title}</h3>
-                <p className="course-description">{course.description}</p>
 
                 <div className="course-metrics-row">
                   <div className="metric-item">
@@ -188,21 +188,23 @@ export const MyCourses = ({ courses, onNavigate, onPublishToggle }) => {
                   <span>Workspace</span>
                 </button>
 
-                <button
-                  type="button"
-                  className={`btn btn-sm btn-block ${course.status === 'published' ? 'btn-outline' : 'btn-publish'}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onPublishToggle(course._id, course.status);
-                  }}
-                  title={course.status === 'published' ? 'Move back to Draft' : 'Publish Course Live'}
-                >
-                  {course.status === 'published' ? (
-                    <><Lock size={14} /><span>Unpublish</span></>
-                  ) : (
-                    <><Globe size={14} /><span>Publish</span></>
-                  )}
-                </button>
+                {course.status !== 'completed' && (
+                  <button
+                    type="button"
+                    className={`btn btn-sm btn-block ${course.status === 'published' ? 'btn-outline' : 'btn-publish'}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPublishToggle(course._id, course.status);
+                    }}
+                    title={course.status === 'published' ? 'Move back to Draft' : 'Publish Course Live'}
+                  >
+                    {course.status === 'published' ? (
+                      <><Lock size={14} /><span>Unpublish</span></>
+                    ) : (
+                      <><Globe size={14} /><span>Publish</span></>
+                    )}
+                  </button>
+                )}
               </div>
             </div>
           ))}

@@ -10,6 +10,7 @@ import { InstructorQuestionsManager } from '../../components/instructor/question
 import { InstructorProfile } from '../../components/instructor/profile/InstructorProfile/InstructorProfile';
 import { InstructorAnalytics } from '../../components/instructor/analytics/InstructorAnalytics/InstructorAnalytics';
 import { InstructorAssessmentsReview } from '../../components/instructor/assessments/InstructorAssessmentsReview';
+import { Mail, CheckCheck, ShieldAlert, LogOut } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { API_BASE } from '../../config/api';
 
@@ -59,6 +60,9 @@ export const InstructorDashboard = ({ user, onLogout }) => {
     if (path.startsWith('/instructor/learners')) {
       return { tab: 'learners', courseId: null };
     }
+    if (path.startsWith('/instructor/messages')) {
+      return { tab: 'admin-messages', courseId: null };
+    }
     if (path.startsWith('/instructor/profile')) {
       return { tab: 'profile', courseId: null };
     }
@@ -77,9 +81,26 @@ export const InstructorDashboard = ({ user, onLogout }) => {
     averageRating: null
   });
   const [loading, setLoading] = useState(true);
+  const [adminMessages, setAdminMessages] = useState([]);
+  const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
+  const [isPausedAccount, setIsPausedAccount] = useState(user?.accountStatus === 'paused');
+
+  const handlePausedEnforcement = () => {
+    setIsPausedAccount(true);
+    try {
+      const stored = sessionStorage.getItem('upskillr_user');
+      if (stored) {
+        const u = JSON.parse(stored);
+        u.accountStatus = 'paused';
+        sessionStorage.setItem('upskillr_user', JSON.stringify(u));
+        window.dispatchEvent(new Event('upskillr_user_updated'));
+      }
+    } catch (_) {}
+  };
 
   useEffect(() => {
     fetchInstructorData();
+    fetchAdminMessages();
 
     const syncRouteFromPath = () => {
       const route = getInitialRoute();
@@ -103,6 +124,10 @@ export const InstructorDashboard = ({ user, onLogout }) => {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await response.json();
+      if (response.status === 403 && data?.isPaused) {
+        handlePausedEnforcement();
+        return;
+      }
       if (data.success) {
         setCourses(data.courses || []);
         setStats(
@@ -120,6 +145,58 @@ export const InstructorDashboard = ({ user, onLogout }) => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const fetchAdminMessages = async () => {
+    try {
+      const token = sessionStorage.getItem('upskillr_token');
+      const res = await fetch(`${API_BASE}/instructor/application/messages`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (res.status === 403 && data?.isPaused) {
+        handlePausedEnforcement();
+        return;
+      }
+      if (data.success) {
+        setAdminMessages(data.messages || []);
+        setUnreadMessagesCount(data.unreadCount || 0);
+      }
+    } catch (err) {
+      console.error('Failed to fetch admin messages', err);
+    }
+  };
+
+  const handleMarkMessageRead = async (messageId) => {
+    try {
+      const token = sessionStorage.getItem('upskillr_token');
+      const res = await fetch(`${API_BASE}/instructor/application/messages/${messageId}/read`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (data.success) {
+        setAdminMessages((prev) =>
+          prev.map((m) => (m._id === messageId ? { ...m, isReadByInstructor: true } : m))
+        );
+        setUnreadMessagesCount(data.unreadCount ?? 0);
+      }
+    } catch (_) {}
+  };
+
+  const handleMarkAllMessagesRead = async () => {
+    try {
+      const token = sessionStorage.getItem('upskillr_token');
+      const res = await fetch(`${API_BASE}/instructor/application/messages/read-all`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (data.success) {
+        setAdminMessages((prev) => prev.map((m) => ({ ...m, isReadByInstructor: true })));
+        setUnreadMessagesCount(0);
+      }
+    } catch (_) {}
   };
 
   const handleNavigate = (tab, courseId = null, options = null) => {
@@ -159,6 +236,8 @@ export const InstructorDashboard = ({ user, onLogout }) => {
       nextPath = courseId ? `/instructor/inquiries?courseId=${courseId}` : '/instructor/inquiries';
     } else if (tab === 'learners') {
       nextPath = '/instructor/learners';
+    } else if (tab === 'admin-messages') {
+      nextPath = '/instructor/messages';
     } else if (tab === 'profile') {
       nextPath = '/instructor/profile';
     } else if (tab === 'dashboard') {
@@ -215,6 +294,10 @@ export const InstructorDashboard = ({ user, onLogout }) => {
         body: JSON.stringify({ status: targetStatus })
       });
       const data = await response.json();
+      if (response.status === 403 && data?.isPaused) {
+        handlePausedEnforcement();
+        return;
+      }
       if (data.success) {
         toast.success(data.message);
         handleUpdateCourse(data.course);
@@ -235,6 +318,9 @@ export const InstructorDashboard = ({ user, onLogout }) => {
             user={user}
             stats={stats}
             courses={courses}
+            adminMessages={adminMessages}
+            unreadMessagesCount={unreadMessagesCount}
+            onMarkMessageRead={handleMarkMessageRead}
             onNavigate={handleNavigate}
           />
         );
@@ -282,6 +368,84 @@ export const InstructorDashboard = ({ user, onLogout }) => {
       case 'learners':
         return <InstructorAnalytics stats={stats} courses={courses} />;
 
+      case 'admin-messages':
+        return (
+          <div className="instructor-admin-messages-page">
+            <div className="section-card">
+              <div className="section-card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
+                <div>
+                  <h1 className="section-card-title" style={{ fontSize: '1.35rem', margin: 0 }}>
+                    Messages from Administrator
+                  </h1>
+                  <p className="section-card-subtitle" style={{ marginTop: '4px' }}>
+                    Official communications and feedback sent by UpSkillR Admins.
+                  </p>
+                </div>
+                {unreadMessagesCount > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={handleMarkAllMessagesRead}
+                  >
+                    <CheckCheck size={15} />
+                    <span>Mark All as Read</span>
+                  </button>
+                )}
+              </div>
+
+              {adminMessages.length === 0 ? (
+                <div className="empty-dashboard-state">
+                  <div className="empty-icon-box">
+                    <Mail size={26} />
+                  </div>
+                  <h3>No Messages Yet</h3>
+                  <p>Messages sent to you by the UpSkillR administrator will appear here.</p>
+                </div>
+              ) : (
+                <div className="instructor-admin-msg-list">
+                  {adminMessages.map((msg) => (
+                    <div
+                      key={msg._id}
+                      className={`instructor-admin-msg-card ${msg.isReadByInstructor ? 'read' : 'unread'}`}
+                    >
+                      <div className="instructor-admin-msg-top">
+                        <div className="instructor-admin-msg-badges">
+                          <span className="instructor-admin-sender-badge">
+                            Sent by {msg.senderName || 'Administrator'}
+                          </span>
+                          {!msg.isReadByInstructor && (
+                            <span className="instructor-admin-unread-pill">New</span>
+                          )}
+                        </div>
+                        <span className="instructor-admin-msg-date">
+                          {new Date(msg.createdAt).toLocaleString()}
+                        </span>
+                      </div>
+
+                      {msg.subject && (
+                        <h3 className="instructor-admin-msg-subject">{msg.subject}</h3>
+                      )}
+                      <p className="instructor-admin-msg-body">{msg.message}</p>
+
+                      {!msg.isReadByInstructor && (
+                        <div className="instructor-admin-msg-footer">
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => handleMarkMessageRead(msg._id)}
+                          >
+                            Mark as Read
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+
       case 'profile':
         return <InstructorProfile user={user} />;
 
@@ -291,11 +455,34 @@ export const InstructorDashboard = ({ user, onLogout }) => {
             user={user}
             stats={stats}
             courses={courses}
+            adminMessages={adminMessages}
+            unreadMessagesCount={unreadMessagesCount}
+            onMarkMessageRead={handleMarkMessageRead}
             onNavigate={handleNavigate}
           />
         );
     }
   };
+
+  if (isPausedAccount) {
+    return (
+      <div className="instructor-paused-gate">
+        <div className="instructor-paused-card">
+          <div className="instructor-paused-icon">
+            <ShieldAlert size={32} />
+          </div>
+          <h1>Instructor Account Temporarily Paused</h1>
+          <p>
+            Your instructor account has temporarily been paused by the administrator. Please contact the admin for further assistance.
+          </p>
+          <button type="button" className="btn btn-primary" onClick={onLogout}>
+            <LogOut size={16} />
+            <span>Log Out</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (activeTab === 'create-course') {
     return (
@@ -333,10 +520,12 @@ export const InstructorDashboard = ({ user, onLogout }) => {
           activeTab={activeTab}
           setActiveTab={(tab) => handleNavigate(tab)}
           user={user}
+          unreadAdminMessagesCount={unreadMessagesCount}
           onLogout={onLogout}
         />
       }
       loading={loading}
+      onNavigate={handleNavigate}
     >
       {renderActiveTabContent()}
     </InstructorLayout>

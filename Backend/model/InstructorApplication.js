@@ -3,11 +3,37 @@ const mongoose = require('mongoose');
 const certificateFileSchema = new mongoose.Schema(
   {
     url: { type: String, default: '' },
+    publicId: { type: String, default: '' },
     originalName: { type: String, default: '' },
     size: { type: Number, default: 0 },
     mimeType: { type: String, default: '' }
   },
   { _id: false }
+);
+
+const activityLogEntrySchema = new mongoose.Schema(
+  {
+    action: { type: String, required: true, trim: true },
+    details: { type: String, default: '', trim: true },
+    actorName: { type: String, default: 'System', trim: true },
+    actorRole: { type: String, default: 'system', trim: true },
+    statusAfter: { type: String, default: '', trim: true },
+    createdAt: { type: Date, default: Date.now }
+  },
+  { _id: true }
+);
+
+const emailNotificationEntrySchema = new mongoose.Schema(
+  {
+    type: { type: String, required: true, trim: true },
+    recipient: { type: String, default: '', trim: true },
+    subject: { type: String, default: '', trim: true },
+    status: { type: String, enum: ['sent', 'failed'], required: true },
+    error: { type: String, default: '' },
+    messageId: { type: String, default: '' },
+    sentAt: { type: Date, default: Date.now }
+  },
+  { _id: true }
 );
 
 const certificationSchema = new mongoose.Schema(
@@ -34,7 +60,7 @@ const instructorApplicationSchema = new mongoose.Schema(
     },
     applicationStatus: {
       type: String,
-      enum: ['not_started', 'draft', 'submitted'],
+      enum: ['not_started', 'draft', 'submitted', 'pending', 'changes_requested', 'approved', 'rejected'],
       default: 'not_started'
     },
     currentSection: {
@@ -48,7 +74,8 @@ const instructorApplicationSchema = new mongoose.Schema(
       countryCode: { type: String, default: '+91' },
       professionalTitle: { type: String, default: '' },
       professionalTitleOther: { type: String, default: '' },
-      location: { type: String, default: '' }
+      location: { type: String, default: '' },
+      languagesKnown: { type: [String], default: [] }
     },
     // 2. Professional Information (Application-specific background details)
     professionalInfo: {
@@ -93,6 +120,7 @@ const instructorApplicationSchema = new mongoose.Schema(
       idDocumentRef: { type: String, default: '' },
       resume: {
         url: { type: String, default: '' },
+        publicId: { type: String, default: '' },
         originalName: { type: String, default: '' },
         size: { type: Number, default: 0 },
         mimeType: { type: String, default: '' }
@@ -102,6 +130,54 @@ const instructorApplicationSchema = new mongoose.Schema(
     submittedAt: {
       type: Date,
       default: null
+    },
+    resubmittedAt: {
+      type: Date,
+      default: null
+    },
+    reviewNotes: {
+      type: String,
+      default: ''
+    },
+    rejectionReason: {
+      type: String,
+      default: ''
+    },
+    rejectedAt: {
+      type: Date,
+      default: null
+    },
+    rejectedBy: {
+      type: String,
+      default: ''
+    },
+    changesRequestedReason: {
+      type: String,
+      default: ''
+    },
+    changesRequestedAt: {
+      type: Date,
+      default: null
+    },
+    changesRequestedBy: {
+      type: String,
+      default: ''
+    },
+    approvedAt: {
+      type: Date,
+      default: null
+    },
+    approvedBy: {
+      type: String,
+      default: ''
+    },
+    activityLog: {
+      type: [activityLogEntrySchema],
+      default: []
+    },
+    emailNotifications: {
+      type: [emailNotificationEntrySchema],
+      default: []
     }
   },
   { timestamps: true }

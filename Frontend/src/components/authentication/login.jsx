@@ -99,6 +99,14 @@ export default function Login() {
         actionPath: null
       };
     }
+    if (errorParam === 'account_paused') {
+      return {
+        type: 'error',
+        message: 'Your instructor account has temporarily been paused by the administrator. Please contact the admin for further assistance.',
+        actionText: null,
+        actionPath: null
+      };
+    }
     if (errorParam === 'google_oauth_failed') {
       return {
         type: 'error',
@@ -157,7 +165,9 @@ export default function Login() {
           sessionStorage.removeItem('upskillr_redirect_after_login');
           navigate(redirectPath);
         } else if (user.role === 'instructor') {
-          if (user.applicationStatus === 'submitted') {
+          if (user.accountStatus === 'paused') {
+            navigate('/instructor/paused');
+          } else if (user.applicationStatus === 'approved') {
             navigate('/instructor/dashboard');
           } else {
             navigate('/instructor/application');
@@ -347,13 +357,18 @@ export default function Login() {
       }
       showDailyLoginToastOnce(data.user, toast);
 
+      const isAdmin = data.user?.role === 'admin';
       const isInstructor = data.user?.role === 'instructor';
       const redirectPath = sessionStorage.getItem('upskillr_redirect_after_login');
       if (redirectPath) {
         sessionStorage.removeItem('upskillr_redirect_after_login');
         navigate(redirectPath);
+      } else if (isAdmin) {
+        navigate('/admin');
       } else if (isInstructor) {
-        if (data.user?.applicationStatus === 'submitted') {
+        if (data.user?.accountStatus === 'paused') {
+          navigate('/instructor/paused');
+        } else if (data.user?.applicationStatus === 'approved') {
           navigate('/instructor/dashboard');
         } else {
           navigate('/instructor/application');
@@ -411,13 +426,18 @@ export default function Login() {
       }
       showDailyLoginToastOnce(data.user, toast);
 
+      const isAdmin = data.user?.role === 'admin';
       const isInstructor = data.user?.role === 'instructor';
       const redirectPath = sessionStorage.getItem('upskillr_redirect_after_login');
       if (redirectPath) {
         sessionStorage.removeItem('upskillr_redirect_after_login');
         navigate(redirectPath);
+      } else if (isAdmin) {
+        navigate('/admin');
       } else if (isInstructor) {
-        if (data.user?.applicationStatus === 'submitted') {
+        if (data.user?.accountStatus === 'paused') {
+          navigate('/instructor/paused');
+        } else if (data.user?.applicationStatus === 'approved') {
           navigate('/instructor/dashboard');
         } else {
           navigate('/instructor/application');

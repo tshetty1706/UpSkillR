@@ -225,12 +225,12 @@ const courseSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['draft', 'published'],
+    enum: ['draft', 'published', 'completed'],
     default: 'draft'
   },
   state: {
     type: String,
-    enum: ['draft', 'published'],
+    enum: ['draft', 'published', 'completed'],
     default: 'draft'
   },
   effective_visible: {

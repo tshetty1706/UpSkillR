@@ -10,6 +10,7 @@ const instructorApplicationRoutes = require('./routes/instructorApplicationRoute
 const learnerRoutes = require('./routes/learnerRoutes');
 const mediaRoutes = require('./routes/mediaRoutes');
 const certificateRoutes = require('./routes/certificateRoutes');
+const adminRoutes = require('./routes/adminRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -38,6 +39,7 @@ app.use('/api/learners', learnerRoutes);
 app.use('/api/instructor/application', instructorApplicationRoutes);
 app.use('/api/media', mediaRoutes);
 app.use('/api/certificates', certificateRoutes);
+app.use('/api/admin', adminRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {
@@ -126,6 +128,8 @@ if (!MONGO_URL) {
     .then(async () => {
       console.log('Successfully connected to MongoDB Atlas database (UpSkillr)!');
       await runDbMigration();
+      const { startInactivityScheduler } = require('./services/inactivityService');
+      startInactivityScheduler();
     })
     .catch((err) => {
       console.error('MongoDB Atlas Connection Failure:', err.message);

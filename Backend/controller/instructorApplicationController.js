@@ -1,8 +1,11 @@
 const fs = require('fs');
 const path = require('path');
+const mongoose = require('mongoose');
 const InstructorApplication = require('../model/InstructorApplication');
 const Instructor = require('../model/Instructor');
+const InstructorMessage = require('../model/InstructorMessage');
 const { uploadBufferToCloudinary, deleteCloudinaryAsset } = require('./mediaController');
+const { streamDocumentToResponse } = require('../utils/documentProxyHelper');
 
 /**
  * Helper to hydrate an application document with canonical instructor identity fields.
@@ -69,6 +72,13 @@ exports.getApplication = async (req, res) => {
     return res.status(200).json({
       success: true,
       applicationStatus: application.applicationStatus,
+      accountStatus: instructor.accountStatus || 'active',
+      pauseReason: instructor.pauseReason || '',
+      changesRequestedReason: application.changesRequestedReason || '',
+      changesRequestedAt: application.changesRequestedAt || null,
+      rejectionReason: application.rejectionReason || '',
+      rejectedAt: application.rejectedAt || null,
+      approvedAt: application.approvedAt || null,
       application: hydratedApplication
     });
   } catch (error) {
@@ -101,6 +111,14 @@ exports.updateApplication = async (req, res) => {
     if (!instructor) {
       return res.status(404).json({ success: false, message: 'Instructor account not found.' });
     }
+    if (instructor.accountStatus === 'paused') {
+      return res.status(403).json({
+        success: false,
+        isPaused: true,
+        accountStatus: 'paused',
+        message: 'Your instructor account has temporarily been paused by the administrator. Please contact the admin for further assistance.'
+      });
+    }
 
     let application = await InstructorApplication.findOne({ instructorId });
 
@@ -109,6 +127,14 @@ exports.updateApplication = async (req, res) => {
         instructorId,
         applicationStatus: 'draft',
         currentSection: currentSection || 1
+      });
+    }
+
+    if (['pending', 'submitted', 'approved', 'rejected'].includes(application.applicationStatus)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Your application cannot be modified in its current status.',
+        applicationStatus: application.applicationStatus
       });
     }
 
@@ -257,6 +283,7 @@ exports.uploadPhoto = async (req, res) => {
     }
 
     let photoUrl = '';
+    let photoPublicId = '';
 
     // Direct Cloudinary upload
     try {
@@ -268,6 +295,7 @@ exports.uploadPhoto = async (req, res) => {
       );
       if (uploadResult && uploadResult.secure_url && !uploadResult.secure_url.startsWith('data:')) {
         photoUrl = uploadResult.secure_url;
+        photoPublicId = uploadResult.public_id || '';
       }
     } catch (cErr) {
       console.warn('Cloudinary upload warning:', cErr.message);
@@ -289,7 +317,21 @@ exports.uploadPhoto = async (req, res) => {
     if (!instructor) {
       return res.status(404).json({ success: false, message: 'Instructor not found.' });
     }
+    if (instructor.avatarPublicId || instructor.avatar) {
+      const prevTarget = instructor.avatarPublicId || instructor.avatar;
+      if (prevTarget && (!photoPublicId || prevTarget !== photoPublicId)) {
+        deleteCloudinaryAsset(prevTarget, 'image').catch(() => { });
+      }
+      if (instructor.avatar && instructor.avatar.startsWith('/uploads/')) {
+        const oldPath = path.resolve(__dirname, '..', instructor.avatar.replace(/^\//, ''));
+        const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
+        if (oldPath.startsWith(uploadsRoot + path.sep) && fs.existsSync(oldPath)) {
+          try { fs.unlinkSync(oldPath); } catch (_) { }
+        }
+      }
+    }
     instructor.avatar = photoUrl;
+    instructor.avatarPublicId = photoPublicId;
     await instructor.save();
 
     let application = await InstructorApplication.findOne({ instructorId });
@@ -326,15 +368,16 @@ exports.removePhoto = async (req, res) => {
 
     const instructor = await Instructor.findById(instructorId);
     if (instructor) {
-      if (instructor.avatar && !instructor.avatar.startsWith('/uploads/')) {
-        await deleteCloudinaryAsset(instructor.avatar);
+      if (instructor.avatarPublicId || (instructor.avatar && !instructor.avatar.startsWith('/uploads/'))) {
+        await deleteCloudinaryAsset(instructor.avatarPublicId || instructor.avatar);
       } else if (instructor.avatar && instructor.avatar.startsWith('/uploads/')) {
         const localPath = path.join(__dirname, '..', instructor.avatar);
         if (fs.existsSync(localPath)) {
-          try { fs.unlinkSync(localPath); } catch (e) {}
+          try { fs.unlinkSync(localPath); } catch (e) { }
         }
       }
       instructor.avatar = '';
+      instructor.avatarPublicId = '';
       await instructor.save();
     }
 
@@ -482,12 +525,12 @@ exports.removeCertificate = async (req, res) => {
 
     if (publicId || (targetUrl && targetUrl.includes('cloudinary.com'))) {
       const isPdf = typeof targetUrl === 'string' && targetUrl.endsWith('.pdf');
-      deleteCloudinaryAsset(publicId || targetUrl, isPdf ? 'raw' : 'image').catch(() => {});
+      deleteCloudinaryAsset(publicId || targetUrl, isPdf ? 'raw' : 'image').catch(() => { });
     } else if (targetUrl && targetUrl.startsWith('/uploads/')) {
       try {
         const filePath = path.join(__dirname, '..', targetUrl);
         if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-      } catch (fErr) {}
+      } catch (fErr) { }
     }
 
     return res.status(200).json({
@@ -513,12 +556,28 @@ exports.submitApplication = async (req, res) => {
     if (!instructor) {
       return res.status(404).json({ success: false, message: 'Instructor account not found.' });
     }
+    if (instructor.accountStatus === 'paused') {
+      return res.status(403).json({
+        success: false,
+        isPaused: true,
+        accountStatus: 'paused',
+        message: 'Your instructor account has temporarily been paused by the administrator. Please contact the admin for further assistance.'
+      });
+    }
 
     let application = await InstructorApplication.findOne({ instructorId });
     if (!application) {
       return res.status(400).json({
         success: false,
         message: 'Please complete all required application sections before submitting.'
+      });
+    }
+
+    if (['pending', 'submitted', 'approved', 'rejected'].includes(application.applicationStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: `Application has already been ${application.applicationStatus === 'submitted' ? 'submitted' : application.applicationStatus}.`,
+        applicationStatus: application.applicationStatus
       });
     }
 
@@ -591,9 +650,26 @@ exports.submitApplication = async (req, res) => {
       });
     }
 
-    // Update canonical application status to submitted
-    application.applicationStatus = 'submitted';
-    application.submittedAt = new Date();
+    // Update canonical application status to pending for Admin review
+    const isResubmission = application.applicationStatus === 'changes_requested';
+    application.applicationStatus = 'pending';
+    if (!application.submittedAt) {
+      application.submittedAt = new Date();
+    }
+    if (isResubmission) {
+      application.resubmittedAt = new Date();
+    }
+    application.activityLog = Array.isArray(application.activityLog) ? application.activityLog : [];
+    application.activityLog.push({
+      action: isResubmission ? 'Application Resubmitted' : 'Application Submitted',
+      details: isResubmission
+        ? 'Applicant updated their application and resubmitted for administrative review.'
+        : 'Applicant completed and submitted the instructor application for administrative review.',
+      actorName: instructor.fullName || 'Applicant',
+      actorRole: 'instructor',
+      statusAfter: 'pending',
+      createdAt: new Date()
+    });
     await application.save();
 
     // Ensure designation is aligned with the submitted title
@@ -607,8 +683,11 @@ exports.submitApplication = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: 'Congratulations! Your Instructor Application has been submitted successfully.',
-      applicationStatus: 'submitted',
+      isResubmission,
+      message: isResubmission
+        ? 'Your updated application has been resubmitted for administrative review.'
+        : 'Your Instructor Application has been submitted and is now pending administrative review.',
+      applicationStatus: 'pending',
       user: {
         id: instructor._id,
         fullName: instructor.fullName,
@@ -619,7 +698,8 @@ exports.submitApplication = async (req, res) => {
         designation: instructor.designation,
         bio: instructor.bio,
         keySkills: instructor.keySkills,
-        applicationStatus: 'submitted'
+        applicationStatus: 'pending',
+        accountStatus: instructor.accountStatus || 'active'
       }
     });
   } catch (error) {
@@ -632,90 +712,135 @@ exports.submitApplication = async (req, res) => {
 };
 
 /**
- * Stream/Proxy PDF or document for in-app inline preview (avoids CORS and forces inline header)
+ * Stream/Proxy PDF or document for in-app inline preview (avoids CORS and Cloudinary PDF ACL 401s)
  * GET /api/instructor/application/preview-proxy?url=...
  */
 exports.previewProxy = async (req, res) => {
   try {
-    const fileUrl = req.query.url;
-    if (!fileUrl) {
-      return res.status(400).json({ success: false, message: 'File URL is required.' });
-    }
-
-    // 1. Handle base64 Data URLs
-    if (fileUrl.startsWith('data:')) {
-      const matches = fileUrl.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
-      if (matches && matches.length === 3) {
-        const mimeType = matches[1];
-        const buffer = Buffer.from(matches[2], 'base64');
-        const isPdf = mimeType.toLowerCase().includes('pdf');
-        res.setHeader('Content-Type', mimeType);
-        res.setHeader('Content-Disposition', `inline; filename="preview.${isPdf ? 'pdf' : 'bin'}"`);
-        res.setHeader('Cache-Control', 'public, max-age=86400');
-        return res.send(buffer);
-      }
-    }
-
-    // 2. Handle local uploads
-    if (fileUrl.startsWith('/uploads/') || fileUrl.includes('/uploads/')) {
-      const fs = require('fs');
-      const cleanPath = fileUrl.startsWith('http') ? new URL(fileUrl).pathname : fileUrl;
-      const relativeUploadPath = cleanPath.substring(cleanPath.indexOf('/uploads/'));
-      const filePath = path.join(__dirname, '..', relativeUploadPath);
-
-      if (fs.existsSync(filePath)) {
-        const ext = path.extname(filePath).toLowerCase();
-        let mimeType = 'application/octet-stream';
-        if (ext === '.pdf') mimeType = 'application/pdf';
-        else if (ext === '.png') mimeType = 'image/png';
-        else if (ext === '.jpg' || ext === '.jpeg') mimeType = 'image/jpeg';
-        else if (ext === '.webp') mimeType = 'image/webp';
-
-        res.setHeader('Content-Type', mimeType);
-        res.setHeader('Content-Disposition', `inline; filename="preview${ext}"`);
-        return fs.createReadStream(filePath).pipe(res);
-      }
-    }
-
-    // 3. Handle Cloudinary or remote URLs
-    const isCloudinary = fileUrl.startsWith('https://res.cloudinary.com/') ||
-                         fileUrl.startsWith('http://res.cloudinary.com/') ||
-                         fileUrl.includes('cloudinary.com');
-
-    if (!isCloudinary && !fileUrl.startsWith('http://') && !fileUrl.startsWith('https://')) {
-      return res.status(403).json({ success: false, message: 'Invalid or unauthorized document source.' });
-    }
-
-    const axios = require('axios');
-    const isPdf = /\.pdf(\?.*)?$/i.test(fileUrl);
-    const isImage = /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(fileUrl);
-
-    // Fetch the original file buffer directly from storage
-    const response = await axios.get(fileUrl, {
-      responseType: 'arraybuffer',
-      timeout: 30000,
-      headers: {
-        'Accept': isPdf ? 'application/pdf,*/*' : '*/*'
-      }
+    return await streamDocumentToResponse({
+      fileUrl: req.query.url,
+      filename: req.query.filename || '',
+      download: req.query.download === '1' || req.query.download === 'true',
+      res
     });
-
-    let contentType = response.headers['content-type'];
-    if (!contentType || contentType === 'application/octet-stream') {
-      if (isPdf) contentType = 'application/pdf';
-      else if (isImage) {
-        if (fileUrl.match(/\.png(\?.*)?$/i)) contentType = 'image/png';
-        else if (fileUrl.match(/\.jpe?g(\?.*)?$/i)) contentType = 'image/jpeg';
-        else if (fileUrl.match(/\.webp(\?.*)?$/i)) contentType = 'image/webp';
-      }
-    }
-
-    const filename = isPdf ? 'document.pdf' : 'preview';
-    res.setHeader('Content-Type', contentType || (isPdf ? 'application/pdf' : 'application/octet-stream'));
-    res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
-    res.setHeader('Cache-Control', 'public, max-age=86400');
-    return res.send(Buffer.from(response.data));
   } catch (error) {
     console.error('Error in previewProxy:', error.message);
-    return res.status(500).json({ success: false, message: 'Could not load document preview.' });
+    if (!res.headersSent) {
+      return res.status(500).json({ success: false, message: 'Could not load document preview.' });
+    }
+  }
+};
+
+/**
+ * GET /api/instructor/application/messages
+ * Fetches admin messages strictly belonging to the logged-in approved active instructor.
+ */
+exports.getInstructorMessages = async (req, res) => {
+  try {
+    const instructorId = req.user.id;
+    const [messages, unreadCount] = await Promise.all([
+      InstructorMessage.find({ instructorId }).sort({ createdAt: -1 }).lean(),
+      InstructorMessage.countDocuments({ instructorId, isReadByInstructor: false })
+    ]);
+    return res.status(200).json({
+      success: true,
+      unreadCount,
+      messages
+    });
+  } catch (error) {
+    console.error('getInstructorMessages error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load admin messages.' });
+  }
+};
+
+/**
+ * PATCH /api/instructor/application/messages/:id/read
+ */
+exports.markInstructorMessageRead = async (req, res) => {
+  try {
+    const instructorId = req.user.id;
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid message ID.' });
+    }
+    const msg = await InstructorMessage.findOneAndUpdate(
+      { _id: id, instructorId },
+      { $set: { isReadByInstructor: true, readAt: new Date() } },
+      { new: true }
+    );
+    if (!msg) {
+      return res.status(404).json({ success: false, message: 'Message not found.' });
+    }
+    const unreadCount = await InstructorMessage.countDocuments({ instructorId, isReadByInstructor: false });
+    return res.status(200).json({ success: true, unreadCount, messageRecord: msg });
+  } catch (error) {
+    console.error('markInstructorMessageRead error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update message status.' });
+  }
+};
+
+/**
+ * PATCH /api/instructor/application/messages/read-all
+ */
+exports.markAllInstructorMessagesRead = async (req, res) => {
+  try {
+    const instructorId = req.user.id;
+    await InstructorMessage.updateMany(
+      { instructorId, isReadByInstructor: false },
+      { $set: { isReadByInstructor: true, readAt: new Date() } }
+    );
+    return res.status(200).json({ success: true, unreadCount: 0 });
+  } catch (error) {
+    console.error('markAllInstructorMessagesRead error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to mark messages as read.' });
+  }
+};
+
+/**
+ * POST /api/instructor/application/contact-admin
+ * Allows a paused instructor to send a message to the administrator.
+ */
+exports.submitPausedInstructorMessage = async (req, res) => {
+  try {
+    const instructorId = req.user.id;
+    const instructor = await Instructor.findById(instructorId).select('fullName email accountStatus');
+    if (!instructor) {
+      return res.status(404).json({ success: false, message: 'Instructor account not found.' });
+    }
+    if (instructor.accountStatus !== 'paused') {
+      return res.status(403).json({
+        success: false,
+        message: 'This contact form is only for paused instructor accounts.'
+      });
+    }
+
+    const subject = typeof req.body?.subject === 'string' ? req.body.subject.trim() : '';
+    const messageText = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+
+    if (!subject) {
+      return res.status(400).json({ success: false, message: 'Subject is required.' });
+    }
+    if (!messageText) {
+      return res.status(400).json({ success: false, message: 'Message content is required.' });
+    }
+
+    const saved = await InstructorMessage.create({
+      instructorId: instructor._id,
+      senderRole: 'instructor',
+      senderName: instructor.fullName || 'Instructor',
+      senderEmail: instructor.email || '',
+      subject,
+      message: messageText,
+      isReadByInstructor: true
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Your message has been sent to the administrator.',
+      submittedMessage: saved
+    });
+  } catch (error) {
+    console.error('submitPausedInstructorMessage error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to send message to administrator.' });
   }
 };

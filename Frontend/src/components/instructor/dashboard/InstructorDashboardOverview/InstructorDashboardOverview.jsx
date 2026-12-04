@@ -1,4 +1,5 @@
 import React from 'react';
+import { InstructorNotifications } from '../../common/InstructorNotifications/InstructorNotifications';
 import {
   BookOpen,
   CheckCircle2,
@@ -11,18 +12,30 @@ import {
   Sparkles,
   Award,
   Layers,
-  Users
+  Users,
+  Mail
 } from 'lucide-react';
 import './InstructorDashboardOverview.css';
 import { CourseThumbnail } from '../../../common/CourseThumbnail';
 
-export const InstructorDashboardOverview = ({ user, stats, courses, onNavigate }) => {
+export const InstructorDashboardOverview = ({
+  user,
+  stats,
+  courses,
+  adminMessages = [],
+  unreadMessagesCount = 0,
+  onMarkMessageRead,
+  onNavigate
+}) => {
   const recentCourses = courses.slice(0, 4);
 
   return (
     <div className="instructor-dashboard">
       {/* 1. Welcome Banner */}
-      <section className="dashboard-welcome-card">
+      <section className="dashboard-welcome-card" style={{ position: 'relative' }}>
+        <div style={{ position: 'absolute', top: '20px', right: '24px', zIndex: 20 }}>
+          <InstructorNotifications onNavigate={onNavigate} />
+        </div>
         <div className="welcome-content">
           <div className="welcome-badge">
             <Sparkles size={14} />
@@ -243,7 +256,7 @@ export const InstructorDashboardOverview = ({ user, stats, courses, onNavigate }
                     <div className="course-row-info">
                       <div className="course-row-meta">
                         <span className={`status-pill ${course.status}`}>
-                          {course.status === 'published' ? 'Published' : 'Draft'}
+                          {course.status === 'completed' ? 'Completed' : course.status === 'published' ? 'Published' : 'Draft'}
                         </span>
                         <span className="category-pill">{course.category}</span>
                       </div>
@@ -271,29 +284,6 @@ export const InstructorDashboardOverview = ({ user, stats, courses, onNavigate }
               </div>
             )}
           </div>
-        </div>
-
-        {/* Right Column: Recent Activity & Quick Tools */}
-        <div className="dashboard-column-side">
-          <div className="section-card">
-            <h2 className="section-card-title" style={{ fontSize: '1.05rem' }}>Recent Studio Activity</h2>
-            <div className="activity-timeline">
-
-              {courses.length > 0 && (
-                <div className="timeline-item">
-                  <div className="timeline-icon info">
-                    <BookOpen size={14} />
-                  </div>
-                  <div className="timeline-info">
-                    <span className="timeline-text">Updated "{courses[0].title}"</span>
-                    <span className="timeline-time">{new Date(courses[0].updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-
         </div>
       </div>
     </div>

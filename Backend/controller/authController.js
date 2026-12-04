@@ -168,8 +168,8 @@ const recordResetAttempt = (ip, email) => {
 let sharedTransporter = null;
 
 const getMailTransporter = () => {
-  const emailUser = process.env.EMAIL_USER;
-  const emailPass = process.env.EMAIL_PASS;
+  const emailUser = (process.env.EMAIL_USER || '').trim();
+  const emailPass = (process.env.EMAIL_PASS || '').replace(/\s+/g, '');
 
   if (!emailUser || !emailPass) {
     return null;
@@ -403,8 +403,8 @@ const sendVerificationOtpEmail = async (userEmail, otpCode, purpose = 'signup') 
     return { success: true, info };
   } catch (error) {
     console.error(`[SMTP ERROR] Failed to send ${purpose} OTP email to ${userEmail}:`, error.message || error);
-    if (process.env.NODE_ENV === 'test' || (process.env.NODE_ENV !== 'production' && error.code === 'EAUTH')) {
-      console.warn(`[OTP DEV/TEST FALLBACK] Allowing test execution despite SMTP error for ${userEmail}`);
+    if (process.env.NODE_ENV === 'test') {
+      console.warn(`[OTP TEST FALLBACK] Allowing test execution despite SMTP error for ${userEmail}`);
       return { success: true, fallback: true };
     }
     throw error;
@@ -714,7 +714,16 @@ exports.verifyOtp = async (req, res) => {
       }
     }
 
-    // Instructor application remains 'not_started' — email verification never grants admin approval
+    // Create initial draft application for newly registered instructor
+    if (newUser.role === 'instructor') {
+      await InstructorApplication.findOneAndUpdate(
+        { instructorId: newUser._id },
+        { $setOnInsert: { instructorId: newUser._id, applicationStatus: 'draft', currentSection: 1 } },
+        { upsert: true, new: true }
+      );
+    }
+
+    // Instructor application remains 'draft' — email verification never grants admin approval
     const applicationStatus = newUser.role === 'instructor'
       ? await getInstructorApplicationStatus(newUser._id)
       : undefined;
@@ -771,6 +780,50 @@ exports.manualLogin = async (req, res) => {
     if (rateCheck.limited) {
       res.setHeader('Retry-After', rateCheck.retryAfter);
       return res.status(429).json({ success: false, retryAfter: rateCheck.retryAfter, message: rateCheck.reason });
+    }
+
+    // Check configured .env Admin credentials
+    const adminEmail = (process.env.ADMIN_EMAIL || '').toLowerCase().trim();
+    const adminUsername = (process.env.ADMIN_USERNAME || '').toLowerCase().trim();
+    const adminPassword = process.env.ADMIN_PASSWORD || '';
+    const isAdminIdentifier =
+      (adminEmail && normalizedEmail === adminEmail) ||
+      (adminUsername && normalizedEmail === adminUsername);
+
+    if (isAdminIdentifier) {
+      if (!adminPassword || password !== adminPassword) {
+        recordOtpAttempt(clientIp, normalizedEmail);
+        return res.status(400).json({ success: false, message: 'Invalid email or password.' });
+      }
+      const adminUser = {
+        _id: 'admin',
+        id: 'admin',
+        fullName: 'Administrator',
+        email: adminEmail,
+        role: 'admin',
+        isVerified: true,
+        username: process.env.ADMIN_USERNAME || 'UpskillrAdmin'
+      };
+      const token = generateToken(adminUser);
+      res.cookie('token', token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/'
+      });
+      return res.status(200).json({
+        success: true,
+        message: 'Logged in successfully!',
+        token,
+        user: {
+          id: 'admin',
+          fullName: 'Administrator',
+          email: adminEmail,
+          role: 'admin',
+          isVerified: true,
+          username: adminUser.username
+        }
+      });
     }
 
     const user = await findUserByEmail(normalizedEmail);
@@ -851,7 +904,8 @@ exports.manualLogin = async (req, res) => {
         points: user.role === 'learner' ? (user.points || 0) : undefined,
         currentStreak: user.role === 'learner' ? (user.currentStreak || 0) : undefined,
         longestStreak: user.role === 'learner' ? (user.longestStreak || 0) : undefined,
-        applicationStatus
+        applicationStatus,
+        accountStatus: user.role === 'instructor' ? (user.accountStatus || 'active') : undefined
       }
     });
   } catch (error) {
@@ -1018,7 +1072,8 @@ exports.verifyLoginOtp = async (req, res) => {
         points: user.role === 'learner' ? (user.points || 0) : undefined,
         currentStreak: user.role === 'learner' ? (user.currentStreak || 0) : undefined,
         longestStreak: user.role === 'learner' ? (user.longestStreak || 0) : undefined,
-        applicationStatus
+        applicationStatus,
+        accountStatus: user.role === 'instructor' ? (user.accountStatus || 'active') : undefined
       }
     });
   } catch (error) {
@@ -1561,6 +1616,13 @@ exports.googleOAuthCallback = async (req, res) => {
         avatar: picture || ''
       });
       await user.save();
+      if (user.role === 'instructor') {
+        await InstructorApplication.findOneAndUpdate(
+          { instructorId: user._id },
+          { $setOnInsert: { instructorId: user._id, applicationStatus: 'draft', currentSection: 1 } },
+          { upsert: true, new: true }
+        );
+      }
     }
 
     if (user.role === 'learner') {
@@ -1751,6 +1813,13 @@ exports.githubOAuthCallback = async (req, res) => {
         avatar: avatar_url || ''
       });
       await user.save();
+      if (user.role === 'instructor') {
+        await InstructorApplication.findOneAndUpdate(
+          { instructorId: user._id },
+          { $setOnInsert: { instructorId: user._id, applicationStatus: 'draft', currentSection: 1 } },
+          { upsert: true, new: true }
+        );
+      }
     }
 
     if (user.role === 'learner') {
@@ -1784,6 +1853,14 @@ exports.githubOAuthCallback = async (req, res) => {
 // 9. Get Current User Profile (Protected by AuthN middleware)
 exports.getCurrentUser = async (req, res) => {
   try {
+    if (req.user && req.user.role === 'admin') {
+      return res.status(200).json({
+        success: true,
+        user: req.user,
+        token: req.token
+      });
+    }
+
     const userId = req.user.id;
 
     let user = await Learner.findById(userId).select('-password');
@@ -1804,6 +1881,10 @@ exports.getCurrentUser = async (req, res) => {
       delete userObj.lastCheckInDate;
       const application = await InstructorApplication.findOne({ instructorId: user._id });
       userObj.applicationStatus = application ? application.applicationStatus : 'not_started';
+      userObj.accountStatus = user.accountStatus || 'active';
+      userObj.pauseReason = user.pauseReason || '';
+      userObj.changesRequestedReason = application?.changesRequestedReason || '';
+      userObj.rejectionReason = application?.rejectionReason || '';
       userObj.designation = user.designation || '';
       userObj.specialization = userObj.designation; // maintain backward compatibility
       userObj.bio = user.bio || '';
@@ -1828,13 +1909,13 @@ exports.getInstructors = async (req, res) => {
       {},
       'fullName email avatar isVerified designation bio keySkills'
     );
-    
+
     const Course = require('../model/Course');
     const Enrolment = require('../model/Enrolment');
-    
+
     // Fetch all published courses
     const courses = await Course.find({ status: 'published' });
-    
+
     // Aggregate unique learner IDs per courseId in a single query
     const enrolmentsGrouped = await Enrolment.aggregate([
       {
@@ -1844,7 +1925,7 @@ exports.getInstructors = async (req, res) => {
         }
       }
     ]);
-    
+
     // Map courseId to distinct learner IDs array
     const enrolmentsLearnersMap = {};
     enrolmentsGrouped.forEach((item) => {
@@ -1852,18 +1933,18 @@ exports.getInstructors = async (req, res) => {
         enrolmentsLearnersMap[item._id.toString()] = item.learners || [];
       }
     });
-    
+
     const instructorsWithStats = instructors.map((inst) => {
       // Filter courses belonging to this instructor
       const instCourses = courses.filter(
         (c) => c.instructorId && c.instructorId.toString() === inst._id.toString()
       );
-      
+
       const uniqueLearnerIds = new Set();
       let totalRatingsSum = 0;
       let ratedCoursesCount = 0;
       let ratingsCount = 0;
-      
+
       instCourses.forEach((c) => {
         const learners = enrolmentsLearnersMap[c._id.toString()] || [];
         learners.forEach((lid) => {
@@ -1876,17 +1957,17 @@ exports.getInstructors = async (req, res) => {
         ratingsCount += (c.reviewCount || 0);
       });
       const learnersCount = uniqueLearnerIds.size;
-      
+
       const averageRating = ratedCoursesCount > 0
         ? Math.round((totalRatingsSum / ratedCoursesCount) * 10) / 10
         : null;
-        
+
       // For expertise, use the instructor's keySkills if populated,
       // fallback to course categories if keySkills is empty
       let expertise = inst.keySkills && inst.keySkills.length > 0
         ? inst.keySkills
         : instCourses.map(c => c.category).filter((v, i, a) => a.indexOf(v) === i);
-        
+
       return {
         _id: inst._id,
         fullName: inst.fullName,
@@ -1902,7 +1983,7 @@ exports.getInstructors = async (req, res) => {
         ratingsCount
       };
     });
-    
+
     return res.status(200).json({ success: true, instructors: instructorsWithStats });
   } catch (error) {
     console.error('Get Instructors Error:', error);
@@ -2105,7 +2186,7 @@ exports.uploadProfilePhoto = async (req, res) => {
     if (existingUser.avatarPublicId || existingUser.avatar) {
       const oldTarget = existingUser.avatarPublicId || existingUser.avatar;
       if (!photoPublicId || oldTarget !== photoPublicId) {
-        await deleteCloudinaryAsset(oldTarget, 'image').catch(() => {});
+        await deleteCloudinaryAsset(oldTarget, 'image').catch(() => { });
       }
       if (existingUser.avatar && existingUser.avatar.startsWith('/uploads/')) {
         const fs = require('fs');
@@ -2113,7 +2194,7 @@ exports.uploadProfilePhoto = async (req, res) => {
         const oldPath = path.resolve(__dirname, '..', existingUser.avatar.replace(/^\//, ''));
         const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
         if (oldPath.startsWith(uploadsRoot + path.sep) && fs.existsSync(oldPath)) {
-          try { fs.unlinkSync(oldPath); } catch (_) {}
+          try { fs.unlinkSync(oldPath); } catch (_) { }
         }
       }
     }
@@ -2175,7 +2256,7 @@ exports.removeProfilePhoto = async (req, res) => {
         const oldPath = path.resolve(__dirname, '..', existingUser.avatar.replace(/^\//, ''));
         const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
         if (oldPath.startsWith(uploadsRoot + path.sep) && fs.existsSync(oldPath)) {
-          try { fs.unlinkSync(oldPath); } catch (_) {}
+          try { fs.unlinkSync(oldPath); } catch (_) { }
         }
       }
     }
@@ -2267,6 +2348,7 @@ exports.getInstructorProfileAndApplication = async (req, res) => {
       authProvider: instructor.authProvider,
       isVerified: instructor.isVerified,
       applicationStatus: appStatus,
+      accountStatus: instructor.accountStatus || 'active',
       passwordChangedAt: instructor.passwordChangedAt,
       createdAt: instructor.createdAt
     };
