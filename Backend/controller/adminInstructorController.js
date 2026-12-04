@@ -154,10 +154,28 @@ exports.getApplications = async (req, res) => {
       changes_requested: applications.filter((a) => a.normalizedStatus === 'changes_requested').length
     };
 
+    const statusParam = (req.query.status || 'all').trim();
+    const searchParam = (req.query.search || '').trim().toLowerCase();
+    const filtered = applications.filter((a) => {
+      const matchesStatus = statusParam === 'all' || a.normalizedStatus === statusParam;
+      const matchesSearch =
+        !searchParam ||
+        (a.instructorId?.fullName || '').toLowerCase().includes(searchParam) ||
+        (a.instructorId?.email || '').toLowerCase().includes(searchParam);
+      return matchesStatus && matchesSearch;
+    });
+
+    const currentPage = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const pageSize = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
+    const totalRecords = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
+    const pagedApplications = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
     return res.status(200).json({
       success: true,
       counts,
-      applications
+      applications: pagedApplications,
+      pagination: { currentPage, pageSize, totalRecords, totalPages }
     });
   } catch (error) {
     console.error('Admin getApplications error:', error);
@@ -520,10 +538,29 @@ exports.getApprovedInstructors = async (req, res) => {
       paused: instructors.filter((i) => i.accountStatus === 'paused').length
     };
 
+    const statusParam = (req.query.status || 'all').trim();
+    const searchParam = (req.query.search || '').trim().toLowerCase();
+    const filtered = instructors.filter((i) => {
+      const acctStatus = i.accountStatus === 'paused' ? 'paused' : 'active';
+      const matchesStatus = statusParam === 'all' || acctStatus === statusParam;
+      const matchesSearch =
+        !searchParam ||
+        (i.fullName || '').toLowerCase().includes(searchParam) ||
+        (i.email || '').toLowerCase().includes(searchParam);
+      return matchesStatus && matchesSearch;
+    });
+
+    const currentPage = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const pageSize = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
+    const totalRecords = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
+    const pagedInstructors = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
     return res.status(200).json({
       success: true,
       counts,
-      instructors
+      instructors: pagedInstructors,
+      pagination: { currentPage, pageSize, totalRecords, totalPages }
     });
   } catch (error) {
     console.error('Admin getApprovedInstructors error:', error);

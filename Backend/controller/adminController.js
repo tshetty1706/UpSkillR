@@ -167,18 +167,47 @@ exports.getApplications = async (req, res) => {
   }
 };
 
+const parsePagination = (query) => {
+  const currentPage = Math.max(1, parseInt(query?.page, 10) || 1);
+  const pageSize = Math.min(50, Math.max(1, parseInt(query?.limit, 10) || 10));
+  return { currentPage, pageSize, skip: (currentPage - 1) * pageSize };
+};
+
+const buildPaginationMeta = (currentPage, pageSize, totalRecords) => ({
+  currentPage,
+  pageSize,
+  totalRecords,
+  totalPages: Math.max(1, Math.ceil(totalRecords / pageSize))
+});
+
 /**
  * GET /api/admin/users
- * Returns the 10 most recent learners sorted by lastCheckInDate (closest existing login/activity field) then createdAt,
+ * Returns paginated learners sorted by lastCheckInDate then createdAt,
  * along with their enrolled courses from Enrolment.
  */
 exports.getUsers = async (req, res) => {
   try {
-    const learners = await Learner.find({})
-      .select('fullName email username role authProvider isVerified deletionStatus avatar createdAt lastCheckInDate')
-      .sort({ lastCheckInDate: -1, createdAt: -1 })
-      .limit(10)
-      .lean();
+    const { currentPage, pageSize, skip } = parsePagination(req.query);
+    const search = (req.query.search || '').trim();
+    const filter = search
+      ? {
+          $or: [
+            { fullName: { $regex: search, $options: 'i' } },
+            { email: { $regex: search, $options: 'i' } },
+            { username: { $regex: search, $options: 'i' } }
+          ]
+        }
+      : {};
+
+    const [totalRecords, learners] = await Promise.all([
+      Learner.countDocuments(filter),
+      Learner.find(filter)
+        .select('fullName email username role authProvider isVerified deletionStatus avatar createdAt lastCheckInDate')
+        .sort({ lastCheckInDate: -1, createdAt: -1 })
+        .skip(skip)
+        .limit(pageSize)
+        .lean()
+    ]);
 
     const learnerIds = learners.map((l) => l._id);
     const enrollments = await Enrollment.find({ learnerId: { $in: learnerIds } })
@@ -205,7 +234,11 @@ exports.getUsers = async (req, res) => {
       enrolledCourses: coursesByLearner.get(String(l._id)) || []
     }));
 
-    return res.status(200).json({ success: true, learners: enrichedLearners });
+    return res.status(200).json({
+      success: true,
+      learners: enrichedLearners,
+      pagination: buildPaginationMeta(currentPage, pageSize, totalRecords)
+    });
   } catch (error) {
     console.error('Admin getUsers error:', error);
     return res.status(500).json({ success: false, message: 'Failed to load users.' });
@@ -214,24 +247,45 @@ exports.getUsers = async (req, res) => {
 
 /**
  * GET /api/admin/courses
- * Returns all courses with real instructor, enrollment count, and rating/review stats.
+ * Returns paginated courses with real instructor, enrollment count, and rating/review stats.
  */
 exports.getCourses = async (req, res) => {
   try {
-    const [courses, enrollmentCounts, reviewStats] = await Promise.all([
-      Course.find({})
+    const { currentPage, pageSize, skip } = parsePagination(req.query);
+    const search = (req.query.search || '').trim();
+    const filter = search
+      ? {
+          $or: [
+            { title: { $regex: search, $options: 'i' } },
+            { category: { $regex: search, $options: 'i' } }
+          ]
+        }
+      : {};
+
+    const [totalRecords, courses] = await Promise.all([
+      Course.countDocuments(filter),
+      Course.find(filter)
         .populate('instructorId', 'fullName email avatar designation')
         .select('title category level status price thumbnail certificate updatedAt createdAt instructorId')
         .sort({ updatedAt: -1, createdAt: -1 })
-        .limit(100)
-        .lean(),
-      Enrollment.aggregate([
-        { $group: { _id: '$courseId', count: { $sum: 1 } } }
-      ]),
-      CourseReview.aggregate([
-        { $group: { _id: '$courseId', avgRating: { $avg: '$rating' }, reviewCount: { $sum: 1 } } }
-      ])
+        .skip(skip)
+        .limit(pageSize)
+        .lean()
     ]);
+
+    const courseIds = courses.map((c) => c._id);
+    const [enrollmentCounts, reviewStats] = courseIds.length > 0
+      ? await Promise.all([
+          Enrollment.aggregate([
+            { $match: { courseId: { $in: courseIds } } },
+            { $group: { _id: '$courseId', count: { $sum: 1 } } }
+          ]),
+          CourseReview.aggregate([
+            { $match: { courseId: { $in: courseIds } } },
+            { $group: { _id: '$courseId', avgRating: { $avg: '$rating' }, reviewCount: { $sum: 1 } } }
+          ])
+        ])
+      : [[], []];
 
     const enrMap = new Map(enrollmentCounts.map((e) => [String(e._id), e.count]));
     const revMap = new Map(reviewStats.map((r) => [String(r._id), { avgRating: r.avgRating, reviewCount: r.reviewCount }]));
@@ -246,7 +300,11 @@ exports.getCourses = async (req, res) => {
       };
     });
 
-    return res.status(200).json({ success: true, courses: enrichedCourses });
+    return res.status(200).json({
+      success: true,
+      courses: enrichedCourses,
+      pagination: buildPaginationMeta(currentPage, pageSize, totalRecords)
+    });
   } catch (error) {
     console.error('Admin getCourses error:', error);
     return res.status(500).json({ success: false, message: 'Failed to load courses.' });
@@ -321,18 +379,41 @@ exports.logAdminActivity = async ({ adminName = 'Administrator', action, type = 
 
 /**
  * GET /api/admin/activities
- * Returns the latest 10 admin activities sorted newest first, plus total recorded count.
+ * Returns paginated admin activities sorted newest first.
  */
 exports.getActivities = async (req, res) => {
   try {
-    const [totalCount, activities] = await Promise.all([
+    const { currentPage, pageSize, skip } = parsePagination(req.query);
+    const search = (req.query.search || '').trim();
+    const typeFilter = (req.query.type || '').trim();
+    const filter = {};
+    if (typeFilter && typeFilter !== 'All') {
+      filter.type = typeFilter;
+    }
+    if (search) {
+      filter.$or = [
+        { action: { $regex: search, $options: 'i' } },
+        { adminName: { $regex: search, $options: 'i' } },
+        { target: { $regex: search, $options: 'i' } },
+        { type: { $regex: search, $options: 'i' } }
+      ];
+    }
+
+    const [totalCount, filteredCount, activities] = await Promise.all([
       AdminActivity.countDocuments({}),
-      AdminActivity.find({})
+      AdminActivity.countDocuments(filter),
+      AdminActivity.find(filter)
         .sort({ createdAt: -1 })
-        .limit(10)
+        .skip(skip)
+        .limit(pageSize)
         .lean()
     ]);
-    return res.status(200).json({ success: true, totalCount, activities });
+    return res.status(200).json({
+      success: true,
+      totalCount,
+      activities,
+      pagination: buildPaginationMeta(currentPage, pageSize, filteredCount)
+    });
   } catch (error) {
     console.error('Admin getActivities error:', error);
     return res.status(500).json({ success: false, message: 'Failed to load recent activities.' });
@@ -341,14 +422,24 @@ exports.getActivities = async (req, res) => {
 
 /**
  * GET /api/admin/announcements
- * Returns all admin announcements from admin_announcements collection.
+ * Returns paginated admin announcements from admin_announcements collection.
  */
 exports.getAnnouncements = async (req, res) => {
   try {
-    const announcements = await AdminAnnouncement.find({})
-      .sort({ createdAt: -1 })
-      .lean();
-    return res.status(200).json({ success: true, announcements });
+    const { currentPage, pageSize, skip } = parsePagination(req.query);
+    const [totalRecords, announcements] = await Promise.all([
+      AdminAnnouncement.countDocuments({}),
+      AdminAnnouncement.find({})
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(pageSize)
+        .lean()
+    ]);
+    return res.status(200).json({
+      success: true,
+      announcements,
+      pagination: buildPaginationMeta(currentPage, pageSize, totalRecords)
+    });
   } catch (error) {
     console.error('Admin getAnnouncements error:', error);
     return res.status(500).json({ success: false, message: 'Failed to load announcements.' });

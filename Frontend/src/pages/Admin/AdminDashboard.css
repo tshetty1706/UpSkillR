@@ -462,6 +462,15 @@
   outline-offset: 2px;
 }
 
+.admin-stat-card-clickable {
+  cursor: pointer;
+}
+
+.admin-stat-card-clickable:focus-visible {
+  outline: 2px solid #22c55e;
+  outline-offset: 2px;
+}
+
 .admin-stat-top {
   display: flex;
   align-items: flex-start;
@@ -1477,14 +1486,16 @@
 }
 
 .admin-cd-module {
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 10px;
   overflow: hidden;
+  background: rgba(255, 255, 255, 0.015);
 }
 
 .admin-cd-module-header {
   width: 100%;
-  padding: 14px 16px;
+  min-height: 46px;
+  padding: 12px 16px;
   background: rgba(255, 255, 255, 0.03);
   border: none;
   color: #f3f6f4;
@@ -1493,8 +1504,25 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   cursor: pointer;
   text-align: left;
+  transition: background-color 0.15s ease;
+}
+
+.admin-cd-module-header:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.admin-cd-module-header span {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.admin-cd-module-header svg {
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
 }
 
 .admin-cd-module-header svg.rotated {
@@ -1502,7 +1530,8 @@
 }
 
 .admin-cd-module-body {
-  padding: 8px 16px 14px;
+  padding: 10px 16px 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1513,8 +1542,14 @@
   align-items: center;
   gap: 10px;
   font-size: 13.5px;
-  color: #9aa9a0;
-  padding: 4px 0;
+  color: #cbd5cf;
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+
+.admin-cd-lesson-row svg {
+  flex-shrink: 0;
+  color: #86968d;
 }
 
 [data-theme="light"] .admin-cd-card {
@@ -1526,6 +1561,31 @@
 [data-theme="light"] .admin-cd-rating-big,
 [data-theme="light"] .admin-cd-module-header {
   color: #111827;
+}
+
+[data-theme="light"] .admin-cd-module {
+  border-color: #e5e7eb;
+  background: #ffffff;
+}
+
+[data-theme="light"] .admin-cd-module-header {
+  background: #f9fafb;
+}
+
+[data-theme="light"] .admin-cd-module-header:hover {
+  background: #f3f4f6;
+}
+
+[data-theme="light"] .admin-cd-module-body {
+  border-top-color: #e5e7eb;
+}
+
+[data-theme="light"] .admin-cd-lesson-row {
+  color: #374151;
+}
+
+[data-theme="light"] .admin-cd-lesson-row svg {
+  color: #6b7280;
 }
 
 [data-theme="light"] .admin-cd-review-text {
@@ -2977,4 +3037,80 @@
     padding-left: 16px;
     padding-right: 16px;
   }
+}
+
+/* Pagination Bar */
+.admin-pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.admin-pagination-info {
+  font-size: 13px;
+  color: #86968d;
+}
+
+.admin-pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.admin-page-btn {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: #d7e0db;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.admin-page-btn:hover:not(:disabled) {
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #4ade80;
+}
+
+.admin-page-btn.active {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #4ade80;
+  font-weight: 600;
+}
+
+.admin-page-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+[data-theme="light"] .admin-pagination-bar {
+  border-top-color: #e5e7eb;
+}
+
+[data-theme="light"] .admin-page-btn {
+  border-color: #d1d5db;
+  color: #374151;
+  background: #ffffff;
+}
+
+[data-theme="light"] .admin-page-btn:hover:not(:disabled) {
+  border-color: #16a34a;
+  color: #15803d;
+}
+
+[data-theme="light"] .admin-page-btn.active {
+  background: rgba(22, 163, 74, 0.12);
+  border-color: #16a34a;
+  color: #15803d;
 }

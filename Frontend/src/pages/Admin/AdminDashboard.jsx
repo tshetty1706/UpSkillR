@@ -48,6 +48,60 @@ const NAV_ITEMS = [
 ];
 
 const TIMEFRAMES = ['7D', '30D', '3M', '6M', '1Y'];
+const DEFAULT_PAGE_SIZE = 10;
+const INITIAL_PAGINATION = { currentPage: 1, pageSize: DEFAULT_PAGE_SIZE, totalRecords: 0, totalPages: 1 };
+
+function AdminPagination({ pagination, onPageChange }) {
+  if (!pagination || pagination.totalRecords === 0) return null;
+  const { currentPage, totalPages, totalRecords, pageSize } = pagination;
+  const start = (currentPage - 1) * pageSize + 1;
+  const end = Math.min(totalRecords, currentPage * pageSize);
+
+  const pages = [];
+  const maxVisible = 5;
+  let pStart = Math.max(1, currentPage - 2);
+  let pEnd = Math.min(totalPages, pStart + maxVisible - 1);
+  if (pEnd - pStart + 1 < maxVisible) {
+    pStart = Math.max(1, pEnd - maxVisible + 1);
+  }
+  for (let p = pStart; p <= pEnd; p++) pages.push(p);
+
+  return (
+    <div className="admin-pagination-bar" role="navigation" aria-label="Pagination">
+      <span className="admin-pagination-info">
+        Showing {start}–{end} of {totalRecords}
+      </span>
+      <div className="admin-pagination-controls">
+        <button
+          type="button"
+          className="admin-page-btn"
+          disabled={currentPage <= 1}
+          onClick={() => onPageChange(currentPage - 1)}
+        >
+          Previous
+        </button>
+        {pages.map((p) => (
+          <button
+            key={p}
+            type="button"
+            className={`admin-page-btn ${p === currentPage ? 'active' : ''}`}
+            onClick={() => onPageChange(p)}
+          >
+            {p}
+          </button>
+        ))}
+        <button
+          type="button"
+          className="admin-page-btn"
+          disabled={currentPage >= totalPages}
+          onClick={() => onPageChange(currentPage + 1)}
+        >
+          Next
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export function AdminDashboard({ user, onLogout }) {
   const { theme, toggleTheme } = useTheme();
@@ -88,6 +142,19 @@ export function AdminDashboard({ user, onLogout }) {
   const [selectedInstructorId, setSelectedInstructorId] = useState(null);
   const [brokenAvatars, setBrokenAvatars] = useState({});
 
+  const [appPage, setAppPage] = useState(1);
+  const [appPagination, setAppPagination] = useState(INITIAL_PAGINATION);
+  const [instructorPage, setInstructorPage] = useState(1);
+  const [instructorPagination, setInstructorPagination] = useState(INITIAL_PAGINATION);
+  const [userPage, setUserPage] = useState(1);
+  const [userPagination, setUserPagination] = useState(INITIAL_PAGINATION);
+  const [coursePage, setCoursePage] = useState(1);
+  const [coursePagination, setCoursePagination] = useState(INITIAL_PAGINATION);
+  const [annPage, setAnnPage] = useState(1);
+  const [annPagination, setAnnPagination] = useState(INITIAL_PAGINATION);
+  const [activityPage, setActivityPage] = useState(1);
+  const [activityPagination, setActivityPagination] = useState(INITIAL_PAGINATION);
+
   const [usersData, setUsersData] = useState([]);
   const [userSearch, setUserSearch] = useState('');
   const [selectedUser, setSelectedUser] = useState(null);
@@ -96,24 +163,7 @@ export function AdminDashboard({ user, onLogout }) {
   const [selectedCourseDetails, setSelectedCourseDetails] = useState(null);
   const [courseDetailsLoading, setCourseDetailsLoading] = useState(false);
   const [expandedModules, setExpandedModules] = useState({});
-  const [announcements, setAnnouncements] = useState([
-    {
-      id: 'ann-1',
-      title: 'Welcome to the Updated UpSkillR Platform',
-      message: 'New verified courses and completion certificates are now live across all learning tracks. Explore the catalog and track your progress!',
-      audience: 'All users',
-      expiry: 'No expiry',
-      expired: false
-    },
-    {
-      id: 'ann-2',
-      title: 'Instructor Application & Course Review Guidelines',
-      message: 'Submitted instructor applications are reviewed within 48 hours. Ensure your résumé and credentials are uploaded for faster approval.',
-      audience: 'Instructors',
-      expiry: 'No expiry',
-      expired: false
-    }
-  ]);
+  const [announcements, setAnnouncements] = useState([]);
   const [showCreateAnnouncement, setShowCreateAnnouncement] = useState(false);
   const [newAnnouncementTitle, setNewAnnouncementTitle] = useState('');
   const [newAnnouncementMessage, setNewAnnouncementMessage] = useState('');
@@ -153,49 +203,76 @@ export function AdminDashboard({ user, onLogout }) {
     }
   }, [timeframe]);
 
-  const fetchTabData = useCallback(async (tab) => {
+  const fetchTabData = useCallback(async (tab, overrides = {}) => {
     try {
       if (tab === 'applications') {
+        const page = overrides.page ?? appPage;
+        const status = overrides.status ?? appStatusFilter;
+        const search = overrides.search ?? appSearch;
         setApplicationsLoading(true);
         try {
-          const res = await fetch(`${API_BASE}/admin/applications`, { headers: getAuthHeaders(), credentials: 'include' });
+          const qs = new URLSearchParams({ page, limit: DEFAULT_PAGE_SIZE, status, search });
+          const res = await fetch(`${API_BASE}/admin/applications?${qs}`, { headers: getAuthHeaders(), credentials: 'include' });
           const data = await res.json();
           if (data.success) {
             setApplications(data.applications || []);
             setApplicationsCounts(data.counts || { all: (data.applications || []).length, pending: 0, changes_requested: 0 });
+            if (data.pagination) setAppPagination(data.pagination);
           }
         } finally {
           setApplicationsLoading(false);
         }
       } else if (tab === 'instructors') {
+        const page = overrides.page ?? instructorPage;
+        const status = overrides.status ?? instructorStatusFilter;
+        const search = overrides.search ?? instructorSearch;
         setInstructorsLoading(true);
         try {
-          const res = await fetch(`${API_BASE}/admin/instructors`, { headers: getAuthHeaders(), credentials: 'include' });
+          const qs = new URLSearchParams({ page, limit: DEFAULT_PAGE_SIZE, status, search });
+          const res = await fetch(`${API_BASE}/admin/instructors?${qs}`, { headers: getAuthHeaders(), credentials: 'include' });
           const data = await res.json();
           if (data.success) {
             setInstructorsData(data.instructors || []);
             setInstructorsCounts(data.counts || { all: (data.instructors || []).length, active: 0, paused: 0 });
+            if (data.pagination) setInstructorPagination(data.pagination);
           }
         } finally {
           setInstructorsLoading(false);
         }
       } else if (tab === 'users') {
-        const res = await fetch(`${API_BASE}/admin/users`, { headers: getAuthHeaders(), credentials: 'include' });
+        const page = overrides.page ?? userPage;
+        const search = overrides.search ?? userSearch;
+        const qs = new URLSearchParams({ page, limit: DEFAULT_PAGE_SIZE, search });
+        const res = await fetch(`${API_BASE}/admin/users?${qs}`, { headers: getAuthHeaders(), credentials: 'include' });
         const data = await res.json();
-        if (data.success) setUsersData(data.learners || []);
+        if (data.success) {
+          setUsersData(data.learners || []);
+          if (data.pagination) setUserPagination(data.pagination);
+        }
       } else if (tab === 'courses') {
-        const res = await fetch(`${API_BASE}/admin/courses`, { headers: getAuthHeaders(), credentials: 'include' });
+        const page = overrides.page ?? coursePage;
+        const search = overrides.search ?? courseSearch;
+        const qs = new URLSearchParams({ page, limit: DEFAULT_PAGE_SIZE, search });
+        const res = await fetch(`${API_BASE}/admin/courses?${qs}`, { headers: getAuthHeaders(), credentials: 'include' });
         const data = await res.json();
-        if (data.success) setCoursesData(data.courses || []);
+        if (data.success) {
+          setCoursesData(data.courses || []);
+          if (data.pagination) setCoursePagination(data.pagination);
+        }
       } else if (tab === 'activities') {
+        const page = overrides.page ?? activityPage;
+        const search = overrides.search ?? activitySearch;
+        const type = overrides.type ?? activityTypeFilter;
         setActivitiesLoading(true);
         setActivitiesError('');
         try {
-          const res = await fetch(`${API_BASE}/admin/activities`, { headers: getAuthHeaders(), credentials: 'include' });
+          const qs = new URLSearchParams({ page, limit: DEFAULT_PAGE_SIZE, search, type });
+          const res = await fetch(`${API_BASE}/admin/activities?${qs}`, { headers: getAuthHeaders(), credentials: 'include' });
           const data = await res.json();
           if (data.success) {
             setActivitiesData(data.activities || []);
             setActivitiesTotalCount(data.totalCount ?? (data.activities || []).length);
+            if (data.pagination) setActivityPagination(data.pagination);
           } else {
             setActivitiesError(data.message || 'Failed to load recent activities.');
           }
@@ -203,16 +280,19 @@ export function AdminDashboard({ user, onLogout }) {
           setActivitiesLoading(false);
         }
       } else if (tab === 'announcements') {
-        const res = await fetch(`${API_BASE}/admin/announcements`, { headers: getAuthHeaders(), credentials: 'include' });
+        const page = overrides.page ?? annPage;
+        const qs = new URLSearchParams({ page, limit: DEFAULT_PAGE_SIZE });
+        const res = await fetch(`${API_BASE}/admin/announcements?${qs}`, { headers: getAuthHeaders(), credentials: 'include' });
         const data = await res.json();
-        if (data.success && Array.isArray(data.announcements) && data.announcements.length > 0) {
+        if (data.success && Array.isArray(data.announcements)) {
           setAnnouncements(data.announcements.map((a) => ({ ...a, id: a._id || a.id })));
+          if (data.pagination) setAnnPagination(data.pagination);
         }
       }
     } catch (err) {
       console.error(`Failed to fetch ${tab}:`, err);
     }
-  }, []);
+  }, [getAuthHeaders, appPage, appStatusFilter, appSearch, instructorPage, instructorStatusFilter, instructorSearch, userPage, userSearch, coursePage, courseSearch, activityPage, activitySearch, activityTypeFilter, annPage]);
 
   const openCourseDetails = async (courseId) => {
     setCourseDetailsLoading(true);
@@ -406,11 +486,11 @@ export function AdminDashboard({ user, onLogout }) {
                   className="admin-stat-card admin-stat-card-clickable"
                   role="button"
                   tabIndex={0}
-                  onClick={() => setActiveTab('learners')}
+                  onClick={() => setActiveTab('users')}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      setActiveTab('learners');
+                      setActiveTab('users');
                     }
                   }}
                 >
@@ -721,7 +801,11 @@ export function AdminDashboard({ user, onLogout }) {
                     <button
                       type="button"
                       className={`admin-filter-tab ${appStatusFilter === 'all' ? 'active' : ''}`}
-                      onClick={() => setAppStatusFilter('all')}
+                      onClick={() => {
+                        setAppStatusFilter('all');
+                        setAppPage(1);
+                        fetchTabData('applications', { page: 1, status: 'all' });
+                      }}
                     >
                       <span>All</span>
                       <span className="admin-filter-count">{applicationsCounts.all}</span>
@@ -729,7 +813,11 @@ export function AdminDashboard({ user, onLogout }) {
                     <button
                       type="button"
                       className={`admin-filter-tab ${appStatusFilter === 'pending' ? 'active' : ''}`}
-                      onClick={() => setAppStatusFilter('pending')}
+                      onClick={() => {
+                        setAppStatusFilter('pending');
+                        setAppPage(1);
+                        fetchTabData('applications', { page: 1, status: 'pending' });
+                      }}
                     >
                       <span>Pending</span>
                       <span className="admin-filter-count">{applicationsCounts.pending}</span>
@@ -737,7 +825,11 @@ export function AdminDashboard({ user, onLogout }) {
                     <button
                       type="button"
                       className={`admin-filter-tab ${appStatusFilter === 'changes_requested' ? 'active' : ''}`}
-                      onClick={() => setAppStatusFilter('changes_requested')}
+                      onClick={() => {
+                        setAppStatusFilter('changes_requested');
+                        setAppPage(1);
+                        fetchTabData('applications', { page: 1, status: 'changes_requested' });
+                      }}
                     >
                       <span>Changes Requested</span>
                       <span className="admin-filter-count">{applicationsCounts.changes_requested}</span>
@@ -751,12 +843,17 @@ export function AdminDashboard({ user, onLogout }) {
                         type="text"
                         placeholder="Search by name or email..."
                         value={appSearch}
-                        onChange={(e) => setAppSearch(e.target.value)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setAppSearch(val);
+                          setAppPage(1);
+                          fetchTabData('applications', { page: 1, search: val });
+                        }}
                         aria-label="Search applications"
                       />
                     </div>
                     <span className="admin-page-subtitle" style={{ margin: 0 }}>
-                      {filteredApps.length} {filteredApps.length === 1 ? 'application' : 'applications'}
+                      {appPagination.totalRecords} {appPagination.totalRecords === 1 ? 'application' : 'applications'}
                     </span>
                   </div>
 
@@ -844,6 +941,13 @@ export function AdminDashboard({ user, onLogout }) {
                       </tbody>
                     </table>
                   )}
+                  <AdminPagination
+                    pagination={appPagination}
+                    onPageChange={(p) => {
+                      setAppPage(p);
+                      fetchTabData('applications', { page: p });
+                    }}
+                  />
                 </section>
               </div>
             );
@@ -894,7 +998,11 @@ export function AdminDashboard({ user, onLogout }) {
                     <button
                       type="button"
                       className={`admin-filter-tab ${instructorStatusFilter === 'all' ? 'active' : ''}`}
-                      onClick={() => setInstructorStatusFilter('all')}
+                      onClick={() => {
+                        setInstructorStatusFilter('all');
+                        setInstructorPage(1);
+                        fetchTabData('instructors', { page: 1, status: 'all' });
+                      }}
                     >
                       <span>All</span>
                       <span className="admin-filter-count">{instructorsCounts.all}</span>
@@ -902,7 +1010,11 @@ export function AdminDashboard({ user, onLogout }) {
                     <button
                       type="button"
                       className={`admin-filter-tab ${instructorStatusFilter === 'active' ? 'active' : ''}`}
-                      onClick={() => setInstructorStatusFilter('active')}
+                      onClick={() => {
+                        setInstructorStatusFilter('active');
+                        setInstructorPage(1);
+                        fetchTabData('instructors', { page: 1, status: 'active' });
+                      }}
                     >
                       <span>Active</span>
                       <span className="admin-filter-count">{instructorsCounts.active}</span>
@@ -910,7 +1022,11 @@ export function AdminDashboard({ user, onLogout }) {
                     <button
                       type="button"
                       className={`admin-filter-tab ${instructorStatusFilter === 'paused' ? 'active' : ''}`}
-                      onClick={() => setInstructorStatusFilter('paused')}
+                      onClick={() => {
+                        setInstructorStatusFilter('paused');
+                        setInstructorPage(1);
+                        fetchTabData('instructors', { page: 1, status: 'paused' });
+                      }}
                     >
                       <span>Paused</span>
                       <span className="admin-filter-count">{instructorsCounts.paused}</span>
@@ -924,12 +1040,17 @@ export function AdminDashboard({ user, onLogout }) {
                         type="text"
                         placeholder="Search approved instructors..."
                         value={instructorSearch}
-                        onChange={(e) => setInstructorSearch(e.target.value)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setInstructorSearch(val);
+                          setInstructorPage(1);
+                          fetchTabData('instructors', { page: 1, search: val });
+                        }}
                         aria-label="Search approved instructors"
                       />
                     </div>
                     <span className="admin-page-subtitle" style={{ margin: 0 }}>
-                      {filteredInstructors.length} {filteredInstructors.length === 1 ? 'instructor' : 'instructors'}
+                      {instructorPagination.totalRecords} {instructorPagination.totalRecords === 1 ? 'instructor' : 'instructors'}
                     </span>
                   </div>
 
@@ -1019,6 +1140,13 @@ export function AdminDashboard({ user, onLogout }) {
                       </tbody>
                     </table>
                   )}
+                  <AdminPagination
+                    pagination={instructorPagination}
+                    onPageChange={(p) => {
+                      setInstructorPage(p);
+                      fetchTabData('instructors', { page: p });
+                    }}
+                  />
                 </section>
               </div>
             );
@@ -1052,7 +1180,12 @@ export function AdminDashboard({ user, onLogout }) {
                       type="text"
                       placeholder="Search users..."
                       value={userSearch}
-                      onChange={(e) => setUserSearch(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setUserSearch(val);
+                        setUserPage(1);
+                        fetchTabData('users', { page: 1, search: val });
+                      }}
                       aria-label="Search users"
                     />
                   </div>
@@ -1105,6 +1238,13 @@ export function AdminDashboard({ user, onLogout }) {
                     )}
                   </tbody>
                 </table>
+                <AdminPagination
+                  pagination={userPagination}
+                  onPageChange={(p) => {
+                    setUserPage(p);
+                    fetchTabData('users', { page: p });
+                  }}
+                />
               </section>
             );
           })()}
@@ -1126,12 +1266,17 @@ export function AdminDashboard({ user, onLogout }) {
                       type="text"
                       placeholder="Search courses or instructors..."
                       value={courseSearch}
-                      onChange={(e) => setCourseSearch(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setCourseSearch(val);
+                        setCoursePage(1);
+                        fetchTabData('courses', { page: 1, search: val });
+                      }}
                       aria-label="Search courses"
                     />
                   </div>
                   <span className="admin-page-subtitle" style={{ margin: 0 }}>
-                    {filteredCourses.length} courses
+                    {coursePagination.totalRecords} courses
                   </span>
                 </div>
                 <table className="admin-table">
@@ -1202,6 +1347,13 @@ export function AdminDashboard({ user, onLogout }) {
                     )}
                   </tbody>
                 </table>
+                <AdminPagination
+                  pagination={coursePagination}
+                  onPageChange={(p) => {
+                    setCoursePage(p);
+                    fetchTabData('courses', { page: p });
+                  }}
+                />
               </section>
             );
           })()}
@@ -1558,6 +1710,13 @@ export function AdminDashboard({ user, onLogout }) {
                     </div>
                   ))}
                 </div>
+                <AdminPagination
+                  pagination={annPagination}
+                  onPageChange={(p) => {
+                    setAnnPage(p);
+                    fetchTabData('announcements', { page: p });
+                  }}
+                />
               </section>
             </div>
           )}
@@ -1595,14 +1754,24 @@ export function AdminDashboard({ user, onLogout }) {
                         type="text"
                         placeholder="Search actions, people, or targets..."
                         value={activitySearch}
-                        onChange={(e) => setActivitySearch(e.target.value)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setActivitySearch(val);
+                          setActivityPage(1);
+                          fetchTabData('activities', { page: 1, search: val });
+                        }}
                         aria-label="Search activities"
                       />
                     </div>
                     <select
                       className="admin-activity-filter-select"
                       value={activityTypeFilter}
-                      onChange={(e) => setActivityTypeFilter(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setActivityTypeFilter(val);
+                        setActivityPage(1);
+                        fetchTabData('activities', { page: 1, type: val });
+                      }}
                       aria-label="Filter by action type"
                     >
                       <option value="All">All actions</option>
@@ -1664,6 +1833,13 @@ export function AdminDashboard({ user, onLogout }) {
                       </tbody>
                     </table>
                   )}
+                  <AdminPagination
+                    pagination={activityPagination}
+                    onPageChange={(p) => {
+                      setActivityPage(p);
+                      fetchTabData('activities', { page: p });
+                    }}
+                  />
                 </section>
               </div>
             );

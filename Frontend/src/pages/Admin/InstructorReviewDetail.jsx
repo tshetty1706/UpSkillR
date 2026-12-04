@@ -33,8 +33,7 @@ const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'qualifications', label: 'Qualifications' },
   { id: 'experience', label: 'Experience & Expertise' },
-  { id: 'documents', label: 'Documents' },
-  { id: 'activity', label: 'Activity Log' }
+  { id: 'documents', label: 'Documents' }
 ];
 
 const getInitials = (name) => {
@@ -1329,66 +1328,6 @@ export function InstructorReviewDetail({
             </div>
           )}
 
-          {/* TAB 5: ACTIVITY LOG */}
-          {activeTab === 'activity' && (
-            <div className="admin-overview-stack">
-              <div className="admin-info-card">
-                <div className="admin-info-card-title">
-                  <Clock size={16} className="admin-info-icon" />
-                  <span>Application &amp; Account Activity Log</span>
-                </div>
-                {(!application?.activityLog || application.activityLog.length === 0) ? (
-                  <p className="admin-muted-empty">No activity entries recorded yet.</p>
-                ) : (
-                  <div className="admin-timeline-list">
-                    {application.activityLog.map((entry, idx) => (
-                      <div key={entry._id || idx} className="admin-timeline-row">
-                        <div className="admin-timeline-dot" />
-                        <div className="admin-timeline-content">
-                          <div className="admin-timeline-top">
-                            <span className="admin-timeline-action">{entry.action}</span>
-                            <span className="admin-timeline-time">{formatDateTime(entry.createdAt)}</span>
-                          </div>
-                          {entry.details && <div className="admin-timeline-details">{entry.details}</div>}
-                          <div className="admin-timeline-actor">By {entry.actorName || 'System'}</div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {Array.isArray(application?.emailNotifications) && application.emailNotifications.length > 0 && (
-                <div className="admin-info-card">
-                  <div className="admin-info-card-title">
-                    <Mail size={16} className="admin-info-icon" />
-                    <span>Email Notification History</span>
-                  </div>
-                  <div className="admin-timeline-list">
-                    {application.emailNotifications.map((item, idx) => (
-                      <div key={item._id || idx} className="admin-timeline-row">
-                        <div className={`admin-timeline-dot ${item.status === 'sent' ? 'success' : 'error'}`} />
-                        <div className="admin-timeline-content">
-                          <div className="admin-timeline-top">
-                            <span className="admin-timeline-action">{item.subject}</span>
-                            <span className={`admin-email-status-pill ${item.status}`}>
-                              {item.status === 'sent' ? 'Delivered' : 'Failed'}
-                            </span>
-                          </div>
-                          <div className="admin-timeline-details">
-                            To: {item.recipient} · {formatDateTime(item.sentAt)}
-                          </div>
-                          {item.error && (
-                            <div className="admin-email-error-text">{item.error}</div>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
         </div>
 
         {/* Bottom Decision Action Footer (Instructor Applications Review Only) */}

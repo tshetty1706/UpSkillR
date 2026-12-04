@@ -168,8 +168,8 @@ const recordResetAttempt = (ip, email) => {
 let sharedTransporter = null;
 
 const getMailTransporter = () => {
-  const emailUser = process.env.EMAIL_USER;
-  const emailPass = process.env.EMAIL_PASS;
+  const emailUser = (process.env.EMAIL_USER || '').trim();
+  const emailPass = (process.env.EMAIL_PASS || '').replace(/\s+/g, '');
 
   if (!emailUser || !emailPass) {
     return null;
