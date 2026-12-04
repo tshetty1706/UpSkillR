@@ -230,7 +230,7 @@ export function InstructorReviewDetail({
         try {
           const errJson = await res.json();
           if (errJson?.message) errText = errJson.message;
-        } catch (_) {}
+        } catch (_) { }
         throw new Error(errText);
       }
       const contentType = res.headers.get('content-type') || fileObj.mimeType || 'application/pdf';
@@ -674,11 +674,6 @@ export function InstructorReviewDetail({
               onClick={() => setActiveTab(tab.id)}
             >
               <span>{tab.label}</span>
-              {tab.id === 'documents' && (hasResume || certDocuments.length > 0) && (
-                <span className="admin-tab-mini-count">
-                  {(hasResume ? 1 : 0) + certDocuments.length}
-                </span>
-              )}
             </button>
           ))}
         </div>
