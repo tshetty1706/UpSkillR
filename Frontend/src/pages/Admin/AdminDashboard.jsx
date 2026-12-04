@@ -773,10 +773,10 @@ export function AdminDashboard({ user, onLogout }) {
                                 <td>
                                   {(app.submittedAt || app.createdAt)
                                     ? new Date(app.submittedAt || app.createdAt).toLocaleDateString('en-US', {
-                                        month: 'short',
-                                        day: 'numeric',
-                                        year: 'numeric'
-                                      })
+                                      month: 'short',
+                                      day: 'numeric',
+                                      year: 'numeric'
+                                    })
                                     : '—'}
                                 </td>
                                 <td>
@@ -947,10 +947,10 @@ export function AdminDashboard({ user, onLogout }) {
                                 <td>
                                   {inst.joinedDate
                                     ? new Date(inst.joinedDate).toLocaleDateString('en-US', {
-                                        month: 'short',
-                                        day: 'numeric',
-                                        year: 'numeric'
-                                      })
+                                      month: 'short',
+                                      day: 'numeric',
+                                      year: 'numeric'
+                                    })
                                     : '—'}
                                 </td>
                                 <td>
@@ -1231,7 +1231,7 @@ export function AdminDashboard({ user, onLogout }) {
                             }
                           }}
                         >
-                          View Instructor Profile & Review Application
+                          View Instructor Profile
                         </button>
                       )}
                     </div>

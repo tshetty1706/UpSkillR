@@ -493,27 +493,26 @@ export default function SignUp() {
                     authAlert.type === 'error'
                       ? 'rgba(239, 68, 68, 0.12)'
                       : authAlert.type === 'warning'
-                      ? 'rgba(245, 158, 11, 0.12)'
-                      : authAlert.type === 'success'
-                      ? 'rgba(16, 185, 129, 0.12)'
-                      : 'rgba(59, 130, 246, 0.12)',
-                  border: `1px solid ${
-                    authAlert.type === 'error'
-                      ? 'var(--color-error-border)'
-                      : authAlert.type === 'warning'
+                        ? 'rgba(245, 158, 11, 0.12)'
+                        : authAlert.type === 'success'
+                          ? 'rgba(16, 185, 129, 0.12)'
+                          : 'rgba(59, 130, 246, 0.12)',
+                  border: `1px solid ${authAlert.type === 'error'
+                    ? 'var(--color-error-border)'
+                    : authAlert.type === 'warning'
                       ? 'var(--color-warning)'
                       : authAlert.type === 'success'
-                      ? 'var(--stats-border)'
-                      : 'var(--color-info)'
-                  }`,
+                        ? 'var(--stats-border)'
+                        : 'var(--color-info)'
+                    }`,
                   color:
                     authAlert.type === 'error'
                       ? 'var(--color-error)'
                       : authAlert.type === 'warning'
-                      ? 'var(--color-warning)'
-                      : authAlert.type === 'success'
-                      ? 'var(--brand-primary)'
-                      : 'var(--color-info)'
+                        ? 'var(--color-warning)'
+                        : authAlert.type === 'success'
+                          ? 'var(--brand-primary)'
+                          : 'var(--color-info)'
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px' }}>
@@ -584,12 +583,16 @@ export default function SignUp() {
                   />
 
                   {/* 30-Second Countdown Timer Display */}
-                  <div style={{ marginTop: '0.4rem', fontSize: '0.85rem', color: countdown > 0 ? 'var(--text-secondary)' : 'var(--color-error)', fontWeight: 500 }}>
-                    {countdown > 0 ? (
-                      <span>Code expires in <strong style={{ color: 'var(--brand-primary)' }}>00:{countdown < 10 ? `0${countdown}` : countdown}</strong></span>
-                    ) : (
-                      <span>Code expired. Please request a new code.</span>
-                    )}
+                  <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '0.4rem' }}>
+                    <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Didn't receive code?</span>
+                    <button
+                      type="button"
+                      className="resend-btn"
+                      onClick={handleResendOtp}
+                      disabled={!canResend || resendLoading}
+                    >
+                      {resendLoading ? 'Sending...' : (canResend ? 'Resend Code' : `Resend in ${countdown}s`)}
+                    </button>
                   </div>
 
                   <button type="submit" className="submit-btn" disabled={otpLoading} style={{ marginTop: '0.65rem' }}>
@@ -603,18 +606,6 @@ export default function SignUp() {
                     )}
                   </button>
                 </form>
-
-                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '0.4rem' }}>
-                  <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Didn't receive code?</span>
-                  <button
-                    type="button"
-                    className="resend-btn"
-                    onClick={handleResendOtp}
-                    disabled={!canResend || resendLoading}
-                  >
-                    {resendLoading ? 'Sending...' : (canResend ? 'Resend Code' : `Resend in ${countdown}s`)}
-                  </button>
-                </div>
 
                 <div style={{ marginTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.35rem', alignItems: 'center' }}>
                   <button
