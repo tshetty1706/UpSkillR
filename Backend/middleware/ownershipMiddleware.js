@@ -199,9 +199,20 @@ const verifyAssessmentBelongsToCourse = (req, res, next) => {
   });
 };
 
+const requireCourseNotCompleted = (req, res, next) => {
+  if (req.course && (req.course.status === 'completed' || req.course.state === 'completed')) {
+    return res.status(403).json({
+      success: false,
+      message: 'This course is marked as Completed and is read-only. Content and publication status cannot be modified.'
+    });
+  }
+  next();
+};
+
 module.exports = {
   verifyCourseOwnership,
   verifyLessonBelongsToCourse,
   verifyResourceBelongsToCourse,
-  verifyAssessmentBelongsToCourse
+  verifyAssessmentBelongsToCourse,
+  requireCourseNotCompleted
 };

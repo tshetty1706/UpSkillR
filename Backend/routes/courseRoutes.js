@@ -22,7 +22,8 @@ const {
   verifyCourseOwnership,
   verifyLessonBelongsToCourse,
   verifyResourceBelongsToCourse,
-  verifyAssessmentBelongsToCourse
+  verifyAssessmentBelongsToCourse,
+  requireCourseNotCompleted
 } = require('../middleware/ownershipMiddleware');
 
 // ─── Multer Storage Configurations (In-Memory Buffer, Zero Local Disk Storage) ───
@@ -182,8 +183,8 @@ router.patch('/:courseId/curriculum/assessments/:assessmentId', protect, require
 router.delete('/:courseId/curriculum/assessments/:assessmentId', protect, requireSubmittedInstructor, courseContentController.deleteAssessment);
 router.patch('/:courseId/curriculum/assessments/:assessmentId/toggle-state', protect, requireSubmittedInstructor, courseContentController.toggleAssessmentState);
 router.get('/:courseId/curriculum/assessments/:assessmentId/view', protect, courseContentController.getAssessmentForLearner);
-router.post('/:courseId/curriculum/upload/video', protect, requireSubmittedInstructor, verifyCourseOwnership, videoUpload.single('video'), courseContentController.uploadVideoFromDevice);
-router.post('/:courseId/curriculum/upload/resource', protect, requireSubmittedInstructor, verifyCourseOwnership, resourceUpload.single('file'), courseContentController.uploadResourceFromDevice);
+router.post('/:courseId/curriculum/upload/video', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, videoUpload.single('video'), courseContentController.uploadVideoFromDevice);
+router.post('/:courseId/curriculum/upload/resource', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, resourceUpload.single('file'), courseContentController.uploadResourceFromDevice);
 
 // ─── 4. Parameterized Course Routes ───
 router.get('/:id/questions', courseController.getCourseQuestions);
@@ -192,49 +193,49 @@ router.post('/:id/questions', protect, requireLearner, courseController.askCours
 // ─── 4. Course Details & Instructor Scoped Routes ───
 router.get('/:id', courseController.getCourseUniversal);
 router.get('/:id/overview', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.getCourseOverview);
-router.put('/:id', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.updateCourse);
-router.put('/:id/basic-info', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.updateCourseBasicInfo);
-router.put('/:id/thumbnail', protect, requireSubmittedInstructor, verifyCourseOwnership, thumbnailUpload.single('thumbnail'), courseController.updateCourseThumbnail);
-router.put('/:id/overview', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.updateCourseOverview);
+router.put('/:id', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.updateCourse);
+router.put('/:id/basic-info', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.updateCourseBasicInfo);
+router.put('/:id/thumbnail', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, thumbnailUpload.single('thumbnail'), courseController.updateCourseThumbnail);
+router.put('/:id/overview', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.updateCourseOverview);
 router.post('/:id/questions/:questionId/reply', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.replyCourseQuestion);
-router.delete('/:id', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.deleteCourse);
+router.delete('/:id', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.deleteCourse);
 router.post('/:id/publish', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.publishCourse);
 
 // ─── 5. Modules Management ───
-router.post('/:id/modules', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.addModule);
-router.put('/:id/modules/:moduleIndex', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.updateModule);
-router.delete('/:id/modules/:moduleIndex', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.deleteModule);
-router.post('/:id/modules/reorder', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.reorderModules);
+router.post('/:id/modules', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.addModule);
+router.put('/:id/modules/:moduleIndex', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.updateModule);
+router.delete('/:id/modules/:moduleIndex', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.deleteModule);
+router.post('/:id/modules/reorder', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.reorderModules);
 
 // ─── 6. Nested Course Lessons ───
 router.get('/:id/lessons', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.getCourseLessons);
-router.post('/:id/lessons', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.addLesson);
+router.post('/:id/lessons', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.addLesson);
 router.get('/:id/lessons/:lessonIndex', protect, requireSubmittedInstructor, verifyCourseOwnership, verifyLessonBelongsToCourse, courseController.getLesson);
-router.put('/:id/lessons/:lessonIndex', protect, requireSubmittedInstructor, verifyCourseOwnership, verifyLessonBelongsToCourse, courseController.updateLesson);
-router.delete('/:id/lessons/:lessonIndex', protect, requireSubmittedInstructor, verifyCourseOwnership, verifyLessonBelongsToCourse, courseController.deleteLesson);
+router.put('/:id/lessons/:lessonIndex', protect, requireSubmittedInstructor, verifyCourseOwnership, verifyLessonBelongsToCourse, requireCourseNotCompleted, courseController.updateLesson);
+router.delete('/:id/lessons/:lessonIndex', protect, requireSubmittedInstructor, verifyCourseOwnership, verifyLessonBelongsToCourse, requireCourseNotCompleted, courseController.deleteLesson);
 
 // ─── 7. Lesson Resources Upload & Management ───
 router.get('/:id/resources', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.getCourseResources);
-router.post('/:id/resources', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.addResource);
-router.post('/:id/lessons/:lessonIndex/resources/upload', protect, requireSubmittedInstructor, verifyCourseOwnership, resourceUpload.single('file'), courseController.uploadLessonResource);
-router.delete('/:id/lessons/:lessonIndex/resources/:resourceId', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.deleteLessonResource);
+router.post('/:id/resources', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.addResource);
+router.post('/:id/lessons/:lessonIndex/resources/upload', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, resourceUpload.single('file'), courseController.uploadLessonResource);
+router.delete('/:id/lessons/:lessonIndex/resources/:resourceId', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.deleteLessonResource);
 router.get('/:id/resources/:resourceIndex', protect, requireSubmittedInstructor, verifyCourseOwnership, verifyResourceBelongsToCourse, courseController.getResource);
-router.put('/:id/resources/:resourceIndex', protect, requireSubmittedInstructor, verifyCourseOwnership, verifyResourceBelongsToCourse, courseController.updateResource);
-router.delete('/:id/resources/:resourceIndex', protect, requireSubmittedInstructor, verifyCourseOwnership, verifyResourceBelongsToCourse, courseController.deleteResource);
+router.put('/:id/resources/:resourceIndex', protect, requireSubmittedInstructor, verifyCourseOwnership, verifyResourceBelongsToCourse, requireCourseNotCompleted, courseController.updateResource);
+router.delete('/:id/resources/:resourceIndex', protect, requireSubmittedInstructor, verifyCourseOwnership, verifyResourceBelongsToCourse, requireCourseNotCompleted, courseController.deleteResource);
 
 // ─── 8. Lesson Assessments & Question Authoring ───
 router.get('/:id/assessments', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.getCourseAssessments);
-router.post('/:id/assessments', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.addAssessment);
-router.post('/:id/lessons/:lessonIndex/assessments', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.createLessonAssessment);
-router.put('/:id/lessons/:lessonIndex/assessments/:assessmentId', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.updateLessonAssessment);
-router.delete('/:id/lessons/:lessonIndex/assessments/:assessmentId', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.deleteLessonAssessment);
-router.post('/:id/lessons/:lessonIndex/assessments/:assessmentId/publish', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.publishLessonAssessment);
+router.post('/:id/assessments', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.addAssessment);
+router.post('/:id/lessons/:lessonIndex/assessments', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.createLessonAssessment);
+router.put('/:id/lessons/:lessonIndex/assessments/:assessmentId', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.updateLessonAssessment);
+router.delete('/:id/lessons/:lessonIndex/assessments/:assessmentId', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.deleteLessonAssessment);
+router.post('/:id/lessons/:lessonIndex/assessments/:assessmentId/publish', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.publishLessonAssessment);
 
 // ─── 9. Question Authoring ───
-router.post('/:id/lessons/:lessonIndex/assessments/:assessmentId/questions', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.addQuestion);
-router.put('/:id/lessons/:lessonIndex/assessments/:assessmentId/questions/:questionId', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.updateQuestion);
-router.delete('/:id/lessons/:lessonIndex/assessments/:assessmentId/questions/:questionId', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.deleteQuestion);
-router.post('/:id/lessons/:lessonIndex/assessments/:assessmentId/questions/reorder', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.reorderQuestions);
+router.post('/:id/lessons/:lessonIndex/assessments/:assessmentId/questions', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.addQuestion);
+router.put('/:id/lessons/:lessonIndex/assessments/:assessmentId/questions/:questionId', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.updateQuestion);
+router.delete('/:id/lessons/:lessonIndex/assessments/:assessmentId/questions/:questionId', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.deleteQuestion);
+router.post('/:id/lessons/:lessonIndex/assessments/:assessmentId/questions/reorder', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.reorderQuestions);
 
 // ─── 10. Instructor Submissions & Auditable Grading ───
 router.get('/:id/assessments/:assessmentId/submissions', protect, requireSubmittedInstructor, verifyCourseOwnership, courseController.getAssessmentSubmissions);

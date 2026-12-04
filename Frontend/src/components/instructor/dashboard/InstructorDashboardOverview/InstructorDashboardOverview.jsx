@@ -310,7 +310,7 @@ export const InstructorDashboardOverview = ({
                     <div className="course-row-info">
                       <div className="course-row-meta">
                         <span className={`status-pill ${course.status}`}>
-                          {course.status === 'published' ? 'Published' : 'Draft'}
+                          {course.status === 'completed' ? 'Completed' : course.status === 'published' ? 'Published' : 'Draft'}
                         </span>
                         <span className="category-pill">{course.category}</span>
                       </div>

@@ -750,11 +750,34 @@ exports.deleteCourse = async (req, res) => {
   }
 };
 
-// 6. Toggle / Set Publish Status
+// 6. Toggle / Set Publish Status (Draft <-> Published -> Completed)
 exports.publishCourse = async (req, res) => {
   try {
     const course = req.course;
-    const targetStatus = req.body.status || (course.status === 'published' ? 'draft' : 'published');
+    const currentStatus = course.status || 'draft';
+
+    if (currentStatus === 'completed') {
+      return res.status(400).json({
+        success: false,
+        message: 'This course is already marked as Completed and cannot be published or moved back to Draft.'
+      });
+    }
+
+    const targetStatus = req.body.status || (currentStatus === 'published' ? 'draft' : 'published');
+
+    if (!['draft', 'published', 'completed'].includes(targetStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid target course status.'
+      });
+    }
+
+    if (currentStatus === 'draft' && targetStatus === 'completed') {
+      return res.status(400).json({
+        success: false,
+        message: 'A Draft course must be published before it can be marked as Completed.'
+      });
+    }
 
     const totalLessons = (course.lessons?.length || 0) + (course.modules || []).reduce((acc, m) => acc + (m.lessons?.length || 0), 0);
 
@@ -765,9 +788,16 @@ exports.publishCourse = async (req, res) => {
       });
     }
 
+    if (targetStatus === 'completed' && (course.modules || []).length < 2) {
+      return res.status(400).json({
+        success: false,
+        message: 'At least two modules are required before marking a course as Completed.'
+      });
+    }
+
     course.status = targetStatus;
     course.state = targetStatus;
-    course.effective_visible = (targetStatus === 'published');
+    course.effective_visible = (targetStatus === 'published' || targetStatus === 'completed');
 
     // When publishing, cascade published state to all modules, lessons, and items
     if (targetStatus === 'published') {
