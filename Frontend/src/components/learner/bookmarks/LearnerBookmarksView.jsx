@@ -895,6 +895,9 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
           return fId === String(selectedFolderId);
         });
       }
+    } else {
+      // Main Bookmarks screen: hide folder-assigned items until the folder is opened
+      rawItems = rawItems.filter((it) => !(it.folderId?._id || it.folderId));
     }
 
     // 3. Search Query
@@ -1376,11 +1379,9 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
           )
         ) : (
           /* ─── RESOURCE CARDS GRID ─── */
-          <>
-            {activeTab === 'all' && !selectedFolderId && folders.length > 0 && (
-              <div className="folders-grid" style={{ marginBottom: filteredList.length > 0 ? '20px' : 0 }}>
-                {folders.map((folder) => (
-                  <div key={folder._id} className="folder-card-item">
+          <div className="library-items-grid">
+            {activeTab === 'all' && !selectedFolderId && folders.map((folder) => (
+              <div key={`folder-${folder._id}`} className="folder-card-item">
                     <div className="folder-card-top">
                       <div
                         className="folder-icon-box"
@@ -1419,7 +1420,12 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
                     )}
                     <div className="folder-card-meta">
                       <span className="folder-count">
-                        {folder.itemCount || 0} {(folder.itemCount || 0) === 1 ? 'item' : 'items'}
+                        {(() => {
+                          const cnt =
+                            bookmarks.filter((b) => String(b.folderId?._id || b.folderId || '') === String(folder._id)).length +
+                            notes.filter((n) => String(n.folderId?._id || n.folderId || '') === String(folder._id)).length;
+                          return `${cnt} ${cnt === 1 ? 'item' : 'items'}`;
+                        })()}
                       </span>
                       <span className="folder-date">
                         {new Date(folder.updatedAt || folder.createdAt).toLocaleDateString(undefined, {
@@ -1441,9 +1447,6 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
                     </button>
                   </div>
                 ))}
-              </div>
-            )}
-            <div className="library-items-grid">
             {filteredList.map((item) => {
               const isPersonalNote = item.itemKind === 'personal_note';
               const resType = (item.resourceType || 'lesson').toLowerCase();
@@ -1818,7 +1821,6 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
               );
             })}
           </div>
-          </>
         )}
       </main>
 
