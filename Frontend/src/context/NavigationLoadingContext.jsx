@@ -11,10 +11,14 @@ import {
   shouldShowTransitionLoaderForPath
 } from './useNavigationLoading';
 
+const LOADER_DELAY_MS = 300;
+
 export const NavigationLoadingProvider = ({ children }) => {
   const [activeSources, setActiveSources] = useState(() => new Set());
+  const [visibleLoading, setVisibleLoading] = useState(false);
   const routeTimerRef = useRef(null);
   const watchdogTimerRef = useRef(null);
+  const delayTimerRef = useRef(null);
 
   const setSourceLoading = useCallback((sourceKey, isLoading) => {
     if (!sourceKey) return;
@@ -76,10 +80,28 @@ export const NavigationLoadingProvider = ({ children }) => {
     return () => {
       if (routeTimerRef.current) clearTimeout(routeTimerRef.current);
       if (watchdogTimerRef.current) clearTimeout(watchdogTimerRef.current);
+      if (delayTimerRef.current) clearTimeout(delayTimerRef.current);
     };
   }, []);
 
   const isLoading = activeSources.size > 0;
+
+  useEffect(() => {
+    if (isLoading) {
+      if (!delayTimerRef.current && !visibleLoading) {
+        delayTimerRef.current = setTimeout(() => {
+          delayTimerRef.current = null;
+          setVisibleLoading(true);
+        }, LOADER_DELAY_MS);
+      }
+    } else {
+      if (delayTimerRef.current) {
+        clearTimeout(delayTimerRef.current);
+        delayTimerRef.current = null;
+      }
+      setVisibleLoading(false);
+    }
+  }, [isLoading, visibleLoading]);
 
   const value = useMemo(
     () => ({
@@ -94,7 +116,7 @@ export const NavigationLoadingProvider = ({ children }) => {
   return (
     <NavigationLoadingContext.Provider value={value}>
       {children}
-      <FullScreenLoader isVisible={isLoading} />
+      <FullScreenLoader isVisible={visibleLoading} />
     </NavigationLoadingContext.Provider>
   );
 };
