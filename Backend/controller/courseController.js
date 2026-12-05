@@ -210,7 +210,7 @@ const sanitizeCourseForLearner = (course) => {
       const modDirectNotes = (modObj.notes || []).filter(n => isCoursePublished || n.state === 'published' || n.status === 'published');
       const modAttachedNotes = publishedCourseNotes.filter(
         n => (n.scope === 'module' || n.attachableType === 'module') &&
-             String(n.moduleId || n.attachableId) === String(modObj._id)
+          String(n.moduleId || n.attachableId) === String(modObj._id)
       );
       const modNotesMap = new Map();
       [...modDirectNotes, ...modAttachedNotes].forEach(n => modNotesMap.set(String(n._id || n.title), n));
@@ -234,7 +234,7 @@ const sanitizeCourseForLearner = (course) => {
           const lesDirectNotes = (lesObj.notes || []).filter(n => isCoursePublished || n.state === 'published' || n.status === 'published');
           const lesAttachedNotes = publishedCourseNotes.filter(
             n => (n.scope === 'lesson' || n.attachableType === 'lesson') &&
-                 String(n.lessonId || n.attachableId) === String(lesObj._id)
+              String(n.lessonId || n.attachableId) === String(lesObj._id)
           );
           const lesNotesMap = new Map();
           [...lesDirectNotes, ...lesAttachedNotes].forEach(n => lesNotesMap.set(String(n._id || n.title), n));
@@ -636,7 +636,7 @@ exports.updateCourse = async (req, res) => {
       await CourseOverview.updateOne(
         { courseId: course._id },
         { $set: { certificate: enabled, updatedAt: Date.now() } }
-      ).catch(() => {});
+      ).catch(() => { });
     }
 
     if (skills !== undefined) {
@@ -690,7 +690,7 @@ exports.deleteCourse = async (req, res) => {
         const thumbName = path.basename(course.thumbnail);
         const thumbPath = path.join(__dirname, '../uploads/thumbnails', thumbName);
         if (fs.existsSync(thumbPath)) fs.unlinkSync(thumbPath);
-      } catch (fErr) {}
+      } catch (fErr) { }
     }
 
     // 2. Clean up Course / Module / Lesson Notes & Attached Resources
@@ -703,12 +703,12 @@ exports.deleteCourse = async (req, res) => {
     for (const note of allNotes) {
       if (note.cloudinaryPublicId || (note.fileUrl && note.fileUrl.includes('cloudinary.com'))) {
         const resType = (note.fileType === 'pdf' || (note.fileName && note.fileName.endsWith('.pdf'))) ? 'raw' : 'image';
-        deleteCloudinaryAsset(note.cloudinaryPublicId || note.fileUrl, resType).catch(() => {});
+        deleteCloudinaryAsset(note.cloudinaryPublicId || note.fileUrl, resType).catch(() => { });
       } else if (note.fileUrl && note.fileUrl.includes('/uploads/resources/')) {
         try {
           const resPath = path.join(__dirname, '../uploads/resources', path.basename(note.fileUrl));
           if (fs.existsSync(resPath)) fs.unlinkSync(resPath);
-        } catch (fErr) {}
+        } catch (fErr) { }
       }
     }
 
@@ -719,15 +719,15 @@ exports.deleteCourse = async (req, res) => {
           const vUrl = item.video?.videoUrl || item.video?.url || item.video?.fileUrl || item.fileUrl || '';
           const mAssetId = item.video?.muxAssetId || '';
           if (mAssetId && !mAssetId.startsWith('mock_') && !mAssetId.startsWith('mux_mock_') && !mAssetId.startsWith('local_') && !mAssetId.includes('/')) {
-            deleteMuxAsset(mAssetId).catch(() => {});
+            deleteMuxAsset(mAssetId).catch(() => { });
           }
           if (vUrl && vUrl.includes('cloudinary.com')) {
-            deleteCloudinaryAsset(vUrl, 'video').catch(() => {});
+            deleteCloudinaryAsset(vUrl, 'video').catch(() => { });
           } else if (vUrl && vUrl.includes('/uploads/videos/')) {
             try {
               const vidPath = path.join(__dirname, '../uploads/videos', path.basename(vUrl.split(/[?#]/)[0]));
               if (fs.existsSync(vidPath)) fs.unlinkSync(vidPath);
-            } catch (fErr) {}
+            } catch (fErr) { }
           }
         }
       }
@@ -1637,17 +1637,17 @@ exports.getAssessmentSubmissions = async (req, res) => {
 
     const submissions = assessmentRows.length > 0
       ? assessmentRows.map((a) => ({
-          ...a,
-          totalScore: a.obtainedMarks ?? 0,
-          maxScore: a.totalMarks ?? 0,
-          gradeResult: a.resultStatus === 'PASS' ? 'passed' : a.resultStatus === 'FAIL' ? 'failed' : 'pending',
-          status: 'graded'
-        }))
+        ...a,
+        totalScore: a.obtainedMarks ?? 0,
+        maxScore: a.totalMarks ?? 0,
+        gradeResult: a.resultStatus === 'PASS' ? 'passed' : a.resultStatus === 'FAIL' ? 'failed' : 'pending',
+        status: 'graded'
+      }))
       : quizRows.map((q) => ({
-          ...q,
-          assessmentId: q.quizId,
-          assessmentTitle: q.quizTitle
-        }));
+        ...q,
+        assessmentId: q.quizId,
+        assessmentTitle: q.quizTitle
+      }));
 
     return res.status(200).json({
       success: true,
@@ -1819,23 +1819,36 @@ exports.getPublishedCourses = async (req, res) => {
       }
     }
 
-    // 1. Fetch courses using .lean() with field projection for fast JSON serialization
-    const courses = await Course.find(filter)
-      .select('title category skillLevel language price description shortDescription certificate thumbnail instructorId instructorName rating reviewCount overviewViews createdAt updatedAt')
-      .populate('instructorId', 'fullName avatar designation bio')
-      .sort({ createdAt: -1 })
-      .lean();
-
-    // 2. Single aggregation to count all enrollments at once (avoids N+1 queries)
-    const enrolmentsGrouped = await Enrolment.aggregate([
-      { $group: { _id: '$courseId', count: { $sum: 1 } } }
+    // 1 & 2. Fetch courses, module counts, and enrollment counts concurrently
+    const [courses, moduleCounts, enrolmentsGrouped] = await Promise.all([
+      Course.find(filter)
+        .select('title category skillLevel language price description shortDescription certificate thumbnail instructorId instructorName rating reviewCount overviewViews createdAt updatedAt')
+        .populate('instructorId', 'fullName avatar designation bio')
+        .sort({ createdAt: -1 })
+        .lean(),
+      Course.aggregate([
+        { $match: filter },
+        { $project: { moduleCount: { $size: { $ifNull: ['$modules', []] } } } }
+      ]),
+      Enrolment.aggregate([
+        { $group: { _id: '$courseId', count: { $sum: 1 } } }
+      ])
     ]);
+
+    const moduleCountMap = {};
+    moduleCounts.forEach(item => {
+      if (item._id) moduleCountMap[item._id.toString()] = item.moduleCount || 0;
+    });
+
     const enrolmentsCountMap = {};
     enrolmentsGrouped.forEach(item => {
       if (item._id) enrolmentsCountMap[item._id.toString()] = item.count;
     });
 
     const courseList = courses.map((c) => {
+      const mCount = moduleCountMap[c._id.toString()] || 0;
+      c.moduleCount = mCount;
+      c.modulesCount = mCount;
       c.learnersCount = enrolmentsCountMap[c._id.toString()] || 0;
       if (c.instructorId && typeof c.instructorId === 'object') {
         const inst = c.instructorId;
@@ -2002,8 +2015,8 @@ exports.enrolInCourse = async (req, res) => {
         referenceId: `enrol_${enrolment._id}`,
         points: 0,
         createdAt: new Date()
-      }).catch(() => {});
-    } catch (_) {}
+      }).catch(() => { });
+    } catch (_) { }
 
     return res.status(201).json({
       success: true,
@@ -2386,7 +2399,7 @@ const getQuizDetailsForLesson = (course, targetIdentifier, explicitLessonId = nu
       return false;
     }
     const hasQuestions = (Array.isArray(it.quiz?.questions) && it.quiz.questions.length > 0) ||
-                         (Array.isArray(it.questions) && it.questions.length > 0);
+      (Array.isArray(it.questions) && it.questions.length > 0);
     return rawType === 'quiz' || rawType.includes('quiz') || rawType === 'assessment' || hasQuestions;
   };
 
@@ -2399,7 +2412,7 @@ const getQuizDetailsForLesson = (course, targetIdentifier, explicitLessonId = nu
       return false;
     }
     const hasQuestions = (Array.isArray(les.quiz?.questions) && les.quiz.questions.length > 0) ||
-                         (Array.isArray(les.questions) && les.questions.length > 0);
+      (Array.isArray(les.questions) && les.questions.length > 0);
     return lesType === 'quiz' || lesType.includes('quiz') || hasQuestions;
   };
 
@@ -3102,7 +3115,7 @@ exports.updateLessonProgress = async (req, res) => {
           referenceId: `${isVideo ? 'video' : 'lesson'}_${enrolment._id}_${lessonKey}`,
           points: pointsAwarded > 0 ? pointsAwarded : 0,
           createdAt: new Date()
-        }).catch(() => {});
+        }).catch(() => { });
 
         if (newPercentage === 100) {
           logLearnerActivity(req.user.id, {
@@ -3114,7 +3127,7 @@ exports.updateLessonProgress = async (req, res) => {
             referenceId: `course_comp_${enrolment._id}`,
             points: 50,
             createdAt: new Date()
-          }).catch(() => {});
+          }).catch(() => { });
 
           try {
             const { evaluateAndAwardCourseCompletionBadges } = require('../services/badgeService');
@@ -3127,7 +3140,7 @@ exports.updateLessonProgress = async (req, res) => {
             console.warn('Knowledge Seeker auto-evaluation warning:', bErr.message);
           }
         }
-      } catch (_) {}
+      } catch (_) { }
 
 
     }
@@ -3382,9 +3395,9 @@ exports.getVideoWatchProgress = async (req, res) => {
     const maxWatchedTime = isCompleted
       ? totalDuration
       : Math.max(
-          Number(watchRecord?.maxWatchedTime) || 0,
-          Number(watchRecord?.lastWatchedPosition) || 0
-        );
+        Number(watchRecord?.maxWatchedTime) || 0,
+        Number(watchRecord?.lastWatchedPosition) || 0
+      );
 
     return res.status(200).json({
       success: true,
@@ -3621,8 +3634,8 @@ exports.getPublicCourseOverview = async (req, res) => {
         prerequisites: Array.isArray(course.prerequisites)
           ? course.prerequisites
           : course.prerequisites
-          ? [course.prerequisites]
-          : [],
+            ? [course.prerequisites]
+            : [],
         learningOutcomes: course.whatYouWillLearn || [],
         skills: course.skills || [],
         techStack: course.techStack || [],
@@ -3682,7 +3695,7 @@ exports.getPublicCourseOverview = async (req, res) => {
           await CourseView.create({ courseId: id, viewerHash });
           await Course.findByIdAndUpdate(id, { $inc: { overviewViews: 1 } });
         }
-      } catch (e) {}
+      } catch (e) { }
     });
 
     const courseObj = sanitizeCourseForPublicOverview(course);
@@ -3825,13 +3838,13 @@ exports.updateCourseThumbnail = async (req, res) => {
     // Clean up previous thumbnail asset if replaced
     if (course.thumbnail && course.thumbnail !== thumbnailUrl) {
       if (course.thumbnail_public_id || course.thumbnail.includes('cloudinary.com')) {
-        deleteCloudinaryAsset(course.thumbnail_public_id || course.thumbnail, 'image').catch(() => {});
+        deleteCloudinaryAsset(course.thumbnail_public_id || course.thumbnail, 'image').catch(() => { });
       } else if (course.thumbnail.includes('/uploads/thumbnails/')) {
         try {
           const oldFile = path.basename(course.thumbnail);
           const oldPath = path.join(__dirname, '../uploads/thumbnails', oldFile);
           if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
-        } catch (fErr) {}
+        } catch (fErr) { }
       }
     }
 
