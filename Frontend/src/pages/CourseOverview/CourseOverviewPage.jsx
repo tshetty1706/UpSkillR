@@ -40,6 +40,7 @@ export const CourseOverviewPage = ({ courseId, user = null }) => {
   };
 
   const checkEnrollmentStatus = async () => {
+    setIsEnrolled(false);
     const token = sessionStorage.getItem('upskillr_token');
     if (!token) return;
     try {

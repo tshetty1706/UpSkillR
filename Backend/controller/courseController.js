@@ -1819,8 +1819,8 @@ exports.getPublishedCourses = async (req, res) => {
       }
     }
 
-    // 1 & 2. Fetch courses, module counts, and enrollment counts concurrently
-    const [courses, moduleCounts, enrolmentsGrouped] = await Promise.all([
+    // 1 & 2. Fetch courses, module counts, enrollment counts, and canonical review stats concurrently
+    const [courses, moduleCounts, enrolmentsGrouped, reviewsGrouped] = await Promise.all([
       Course.find(filter)
         .select('title category skillLevel language price description shortDescription certificate thumbnail instructorId instructorName rating reviewCount overviewViews createdAt updatedAt')
         .populate('instructorId', 'fullName avatar designation bio')
@@ -1832,6 +1832,9 @@ exports.getPublishedCourses = async (req, res) => {
       ]),
       Enrolment.aggregate([
         { $group: { _id: '$courseId', count: { $sum: 1 } } }
+      ]),
+      CourseReview.aggregate([
+        { $group: { _id: '$courseId', avgRating: { $avg: '$rating' }, count: { $sum: 1 } } }
       ])
     ]);
 
@@ -1845,11 +1848,25 @@ exports.getPublishedCourses = async (req, res) => {
       if (item._id) enrolmentsCountMap[item._id.toString()] = item.count;
     });
 
+    const reviewStatsMap = {};
+    reviewsGrouped.forEach(item => {
+      if (item._id) {
+        reviewStatsMap[item._id.toString()] = {
+          rating: item.count > 0 && item.avgRating !== null ? Number(item.avgRating.toFixed(1)) : null,
+          reviewCount: item.count || 0
+        };
+      }
+    });
+
     const courseList = courses.map((c) => {
-      const mCount = moduleCountMap[c._id.toString()] || 0;
+      const idKey = c._id.toString();
+      const mCount = moduleCountMap[idKey] || 0;
       c.moduleCount = mCount;
       c.modulesCount = mCount;
-      c.learnersCount = enrolmentsCountMap[c._id.toString()] || 0;
+      c.learnersCount = enrolmentsCountMap[idKey] || 0;
+      const revStats = reviewStatsMap[idKey];
+      c.rating = revStats ? revStats.rating : null;
+      c.reviewCount = revStats ? revStats.reviewCount : 0;
       if (c.instructorId && typeof c.instructorId === 'object') {
         const inst = c.instructorId;
         c.instructorAvatar = inst.avatar;
@@ -1879,11 +1896,15 @@ exports.getPublishedCourses = async (req, res) => {
       // Explicit certificate boolean synchronized with Course settings
       syncCourseCertificateFields(c, isCourseCertificateEnabled(c));
 
-      // Published modules count
-      const publishedModules = (c.modules || []).filter(m => m.state === 'published' || m.status === 'published');
-      c.modules = publishedModules;
-      c.moduleCount = publishedModules.length;
-      c.modulesCount = publishedModules.length;
+      // Published modules count (preserve aggregated mCount when modules array is not projected)
+      const publishedModules = Array.isArray(c.modules)
+        ? c.modules.filter(m => m.state === 'published' || m.status === 'published')
+        : [];
+      if (Array.isArray(c.modules)) {
+        c.modules = publishedModules;
+        c.moduleCount = publishedModules.length;
+        c.modulesCount = publishedModules.length;
+      }
 
       // Assessment count
       c.assessmentCount = (c.courseAssessments || []).length;
@@ -3647,7 +3668,11 @@ exports.getPublicCourseOverview = async (req, res) => {
         faqs: []
       };
     } else {
-      overview = { ...overview, certificate: certEnabled };
+      overview = {
+        ...overview,
+        certificate: certEnabled,
+        faqs: Array.isArray(overview.faqs) ? overview.faqs.slice(0, 5) : []
+      };
     }
 
     let instructorProfile = null;
@@ -3665,19 +3690,14 @@ exports.getPublicCourseOverview = async (req, res) => {
     const totalEnrolments = enrolments.length;
     const reviews = await fetchAndFormatCourseReviews(id, {
       CourseReview,
-      Enrolment,
-      Learner,
-      preloadedEnrolments: enrolments
+      Learner
     });
 
-    const ratedEnrolments = enrolments.filter((e) => e.rating !== null && e.rating !== undefined);
     const averageRating =
       reviews.length > 0
         ? Math.round((reviews.reduce((sum, r) => sum + Number(r.rating || 0), 0) / reviews.length) * 10) / 10
-        : ratedEnrolments.length > 0
-          ? Math.round((ratedEnrolments.reduce((sum, e) => sum + e.rating, 0) / ratedEnrolments.length) * 10) / 10
-          : null;
-    const reviewCount = Math.max(reviews.length, ratedEnrolments.length);
+        : null;
+    const reviewCount = reviews.length;
 
     // Non-blocking view tracking in background
     setImmediate(async () => {
@@ -3736,7 +3756,7 @@ exports.getCourseOverview = async (req, res) => {
     const certEnabled = isCourseCertificateEnabled(course);
     let [overviewDoc, reviews] = await Promise.all([
       CourseOverview.findOne({ courseId: id }).lean(),
-      fetchAndFormatCourseReviews(id, { CourseReview, Enrolment, Learner })
+      fetchAndFormatCourseReviews(id, { CourseReview, Learner })
     ]);
     let overview;
     if (!overviewDoc) {
@@ -3924,7 +3944,38 @@ exports.updateCourseOverview = async (req, res) => {
     }
     if (instructorMessage !== undefined) overview.instructorMessage = (instructorMessage || '').trim();
     if (optionalLinks !== undefined) overview.optionalLinks = Array.isArray(optionalLinks) ? optionalLinks : [];
-    if (faqs !== undefined) overview.faqs = Array.isArray(faqs) ? faqs : [];
+    if (faqs !== undefined) {
+      if (!Array.isArray(faqs)) {
+        return res.status(400).json({ success: false, message: 'FAQs must be an array.' });
+      }
+      const cleanedFaqs = [];
+      for (const item of faqs) {
+        const q = typeof item?.question === 'string' ? item.question.trim() : '';
+        const a = typeof item?.answer === 'string' ? item.answer.trim() : '';
+        if (!q && !a) continue;
+        if (!q || !a) {
+          return res.status(400).json({
+            success: false,
+            message: 'Each FAQ must include both a question and an answer.'
+          });
+        }
+        if (q.length > 300 || a.length > 2000) {
+          return res.status(400).json({
+            success: false,
+            message: 'FAQ question (max 300 chars) or answer (max 2000 chars) is too long.'
+          });
+        }
+        cleanedFaqs.push({ question: q, answer: a });
+      }
+      if (cleanedFaqs.length > 5) {
+        return res.status(400).json({
+          success: false,
+          code: 'MAX_FAQS_EXCEEDED',
+          message: 'You can add a maximum of 5 FAQs per course.'
+        });
+      }
+      overview.faqs = cleanedFaqs;
+    }
 
     await overview.save();
     await course.save();
@@ -3939,11 +3990,194 @@ exports.updateCourseOverview = async (req, res) => {
   }
 };
 
-// ─── Learner Pre-Enrollment Doubt / Question ───
+// ─── Course-Specific FAQs Management (Max 5 per Course) ───
+const MAX_COURSE_FAQS = 5;
+
+const validateFaqFields = (question, answer) => {
+  const cleanQ = typeof question === 'string' ? question.trim() : '';
+  const cleanA = typeof answer === 'string' ? answer.trim() : '';
+  if (!cleanQ || !cleanA) {
+    return { error: 'Both FAQ question and answer are required.' };
+  }
+  if (cleanQ.length > 300) {
+    return { error: 'FAQ question cannot exceed 300 characters.' };
+  }
+  if (cleanA.length > 2000) {
+    return { error: 'FAQ answer cannot exceed 2000 characters.' };
+  }
+  return { question: cleanQ, answer: cleanA };
+};
+
+// Public: GET /api/courses/:id/faqs
+exports.getCourseFaqs = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid course ID format.' });
+    }
+    const [courseExists, overview] = await Promise.all([
+      Course.exists({ _id: id }),
+      CourseOverview.findOne({ courseId: id }).select('faqs').lean()
+    ]);
+    if (!courseExists) {
+      return res.status(404).json({ success: false, message: 'Course not found.' });
+    }
+    const faqs = Array.isArray(overview?.faqs) ? overview.faqs.slice(0, MAX_COURSE_FAQS) : [];
+    return res.status(200).json({ success: true, faqs, maxFaqs: MAX_COURSE_FAQS });
+  } catch (error) {
+    console.error('getCourseFaqs error:', error);
+    return res.status(500).json({ success: false, message: 'Server error fetching course FAQs.' });
+  }
+};
+
+// Instructor Owner: POST /api/courses/:id/faqs (Atomic max 5 enforcement)
+exports.addCourseFaq = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { error, question, answer } = validateFaqFields(req.body?.question, req.body?.answer);
+    if (error) {
+      return res.status(400).json({ success: false, message: error });
+    }
+
+    const course = await Course.findById(id).select('title description').lean();
+    if (!course) {
+      return res.status(404).json({ success: false, message: 'Course not found.' });
+    }
+
+    // Ensure CourseOverview record exists safely even under concurrent first writes
+    try {
+      await CourseOverview.updateOne(
+        { courseId: id },
+        {
+          $setOnInsert: {
+            courseId: id,
+            fullDescription: (course.description || course.title || 'Course overview').trim(),
+            faqs: []
+          }
+        },
+        { upsert: true }
+      );
+    } catch (upsertErr) {
+      if (upsertErr.code !== 11000) throw upsertErr;
+    }
+
+    // Atomic conditional push so concurrent requests can NEVER exceed 5 FAQs
+    const updatedOverview = await CourseOverview.findOneAndUpdate(
+      {
+        courseId: id,
+        $expr: { $lt: [{ $size: { $ifNull: ['$faqs', []] } }, MAX_COURSE_FAQS] }
+      },
+      {
+        $push: { faqs: { question, answer } },
+        $set: { updatedAt: new Date() }
+      },
+      { new: true }
+    );
+
+    if (!updatedOverview) {
+      return res.status(400).json({
+        success: false,
+        code: 'MAX_FAQS_EXCEEDED',
+        message: 'You can add a maximum of 5 FAQs per course.'
+      });
+    }
+
+    if (courseCache && courseCache.invalidateCourse) {
+      courseCache.invalidateCourse(id);
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: 'FAQ added successfully.',
+      faqs: updatedOverview.faqs,
+      overview: updatedOverview
+    });
+  } catch (error) {
+    console.error('addCourseFaq error:', error);
+    return res.status(500).json({ success: false, message: 'Server error adding FAQ.' });
+  }
+};
+
+// Instructor Owner: PUT /api/courses/:id/faqs/:faqIndex
+exports.updateCourseFaq = async (req, res) => {
+  try {
+    const { id, faqIndex } = req.params;
+    const idx = Number(faqIndex);
+    if (!Number.isInteger(idx) || idx < 0) {
+      return res.status(400).json({ success: false, message: 'Invalid FAQ index.' });
+    }
+
+    const { error, question, answer } = validateFaqFields(req.body?.question, req.body?.answer);
+    if (error) {
+      return res.status(400).json({ success: false, message: error });
+    }
+
+    const overview = await CourseOverview.findOne({ courseId: id });
+    if (!overview || !Array.isArray(overview.faqs) || idx >= overview.faqs.length) {
+      return res.status(404).json({ success: false, message: 'FAQ not found.' });
+    }
+
+    overview.faqs[idx] = { question, answer };
+    await overview.save();
+
+    if (courseCache && courseCache.invalidateCourse) {
+      courseCache.invalidateCourse(id);
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'FAQ updated successfully.',
+      faqs: overview.faqs,
+      overview
+    });
+  } catch (error) {
+    console.error('updateCourseFaq error:', error);
+    return res.status(500).json({ success: false, message: 'Server error updating FAQ.' });
+  }
+};
+
+// Instructor Owner: DELETE /api/courses/:id/faqs/:faqIndex
+exports.deleteCourseFaq = async (req, res) => {
+  try {
+    const { id, faqIndex } = req.params;
+    const idx = Number(faqIndex);
+    if (!Number.isInteger(idx) || idx < 0) {
+      return res.status(400).json({ success: false, message: 'Invalid FAQ index.' });
+    }
+
+    const overview = await CourseOverview.findOne({ courseId: id });
+    if (!overview || !Array.isArray(overview.faqs) || idx >= overview.faqs.length) {
+      return res.status(404).json({ success: false, message: 'FAQ not found.' });
+    }
+
+    overview.faqs.splice(idx, 1);
+    await overview.save();
+
+    if (courseCache && courseCache.invalidateCourse) {
+      courseCache.invalidateCourse(id);
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'FAQ deleted successfully.',
+      faqs: overview.faqs,
+      overview
+    });
+  } catch (error) {
+    console.error('deleteCourseFaq error:', error);
+    return res.status(500).json({ success: false, message: 'Server error deleting FAQ.' });
+  }
+};
+
+// ─── Learner Enrolled Course Q&A Question ───
 exports.askCourseQuestion = async (req, res) => {
   try {
     const { id } = req.params;
     const { question } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid course ID format.' });
+    }
 
     if (!question || !question.trim()) {
       return res.status(400).json({ success: false, message: 'Question content is required.' });
@@ -3952,6 +4186,22 @@ exports.askCourseQuestion = async (req, res) => {
     const course = await Course.findById(id).select('title instructorId');
     if (!course) {
       return res.status(404).json({ success: false, message: 'Course not found.' });
+    }
+
+    // Mandatory backend enrollment verification scoped strictly to this course
+    const enrolment = await Enrolment.findOne({
+      learnerId: req.user.id,
+      courseId: id
+    })
+      .select('_id')
+      .lean();
+
+    if (!enrolment) {
+      return res.status(403).json({
+        success: false,
+        code: 'ENROLLMENT_REQUIRED',
+        message: 'Enroll in this course to ask questions and interact with the instructor.'
+      });
     }
 
     const newQuestion = new CourseQuestion({

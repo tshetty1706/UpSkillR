@@ -89,6 +89,7 @@ export const Step3Overview = ({
 
   const handleAddFaq = () => {
     const faqs = overviewData.faqs || [];
+    if (faqs.length >= 5) return;
     onChange({
       ...overviewData,
       faqs: [...faqs, { question: '', answer: '' }]
@@ -349,16 +350,25 @@ export const Step3Overview = ({
                 {/* FAQs */}
                 <div className="form-group">
                   <div className="label-row">
-                    <label className="form-label">Frequently Asked Questions (FAQs)</label>
+                    <label className="form-label">
+                      Frequently Asked Questions (FAQs) ({(overviewData.faqs || []).length}/5)
+                    </label>
                     <button
                       type="button"
                       className="add-faq-btn"
                       onClick={handleAddFaq}
+                      disabled={(overviewData.faqs || []).length >= 5}
+                      title={(overviewData.faqs || []).length >= 5 ? 'Maximum 5 FAQs allowed' : 'Add FAQ'}
                     >
                       <Plus size={14} />
                       <span>Add FAQ</span>
                     </button>
                   </div>
+                  {(overviewData.faqs || []).length >= 5 && (
+                    <p className="field-subnote" role="status">
+                      You can add a maximum of 5 FAQs per course.
+                    </p>
+                  )}
                   {(overviewData.faqs || []).map((faq, fIdx) => (
                     <div key={fIdx} className="faq-edit-row">
                       <div className="faq-question-header-row">

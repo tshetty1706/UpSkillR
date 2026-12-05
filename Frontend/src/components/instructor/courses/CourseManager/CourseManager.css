@@ -1364,6 +1364,59 @@ input:checked + .slider-round:before {
   line-height: 1.45;
 }
 
+.faq-edit-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.faq-view-manage-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.faq-inline-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.faq-limit-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--brand-soft, rgba(17, 104, 48, 0.1));
+  border: 1px solid var(--stats-border, rgba(17, 104, 48, 0.25));
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.btn-faq-edit {
+  background: transparent;
+  border: none;
+  color: var(--brand-primary, #116830);
+  padding: 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  min-height: 40px;
+  min-width: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-faq-edit:hover {
+  background-color: var(--brand-soft, rgba(17, 104, 48, 0.12));
+}
+
 .btn-faq-delete {
   background: transparent;
   border: none;
@@ -1372,8 +1425,8 @@ input:checked + .slider-round:before {
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.2s ease;
-  min-height: 36px;
-  min-width: 36px;
+  min-height: 40px;
+  min-width: 40px;
   display: flex;
   align-items: center;
   justify-content: center;

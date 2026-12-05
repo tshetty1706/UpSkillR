@@ -71,39 +71,31 @@ const formatPublicReview = (review, learnerOverride = null) => {
 };
 
 /**
- * Fetches course reviews cleanly from `CourseReview` (plus any unrepresented legacy rated
- * `Enrolment` records with feedback), resolves registered names in a single batch `Learner`
- * lookup, and returns sanitized review payloads.
+ * Fetches course reviews strictly from the canonical `CourseReview` (`course_reviews`) collection,
+ * resolves registered names in a single batch `Learner` lookup, and returns sanitized review payloads.
+ * Does not synthesize reviews from orphaned `Enrolment` records when no `CourseReview` exists.
  */
 const fetchAndFormatCourseReviews = async (
   courseId,
-  { CourseReview, Enrolment, Learner, preloadedEnrolments = null }
+  { CourseReview, Learner }
 ) => {
-  const [courseReviews, rawEnrolments] = await Promise.all([
-    CourseReview.find({ courseId }).sort({ createdAt: -1 }).lean(),
-    preloadedEnrolments !== null
-      ? Promise.resolve(preloadedEnrolments)
-      : Enrolment.find(
-          { courseId, rating: { $ne: null } },
-          { rating: 1, feedback: 1, feedbackTags: 1, ratedAt: 1, learnerId: 1, courseId: 1 }
-        ).lean()
-  ]);
+  const courseReviews = await CourseReview.find({ courseId })
+    .sort({ createdAt: -1 })
+    .lean();
 
-  const ratedEnrolments = (rawEnrolments || []).filter(
-    (e) => e.rating !== null && e.rating !== undefined && e.feedback && e.feedback.trim().length > 0
-  );
+  if (!Array.isArray(courseReviews) || courseReviews.length === 0) {
+    return [];
+  }
 
   // Batch lookup referenced Learner records for registered `fullName` & `avatar` (never select `username`/`email`)
   const idMap = new Map();
-  const collectId = (ref) => {
-    if (!ref) return;
-    const rawId = isPopulatedUserObject(ref) ? ref._id : ref;
+  for (const r of courseReviews) {
+    if (!r?.learnerId) continue;
+    const rawId = isPopulatedUserObject(r.learnerId) ? r.learnerId._id : r.learnerId;
     if (rawId && mongoose.Types.ObjectId.isValid(rawId)) {
       idMap.set(String(rawId), rawId);
     }
-  };
-  courseReviews.forEach((r) => collectId(r.learnerId));
-  ratedEnrolments.forEach((e) => collectId(e.learnerId));
+  }
 
   const learnerIds = Array.from(idMap.values());
   const learners =
@@ -115,26 +107,12 @@ const fetchAndFormatCourseReviews = async (
 
   const learnerById = new Map(learners.map((l) => [String(l._id), l]));
 
-  const seenLearnerIds = new Set();
-  const results = [];
-
-  for (const r of courseReviews) {
+  return courseReviews.map((r) => {
     const rawId = isPopulatedUserObject(r.learnerId) ? r.learnerId._id : r.learnerId;
     const lid = rawId ? String(rawId) : '';
-    if (lid) seenLearnerIds.add(lid);
     const learnerDoc = lid ? learnerById.get(lid) || null : null;
-    results.push(formatPublicReview(r, learnerDoc));
-  }
-
-  for (const e of ratedEnrolments) {
-    const rawId = isPopulatedUserObject(e.learnerId) ? e.learnerId._id : e.learnerId;
-    const lid = rawId ? String(rawId) : '';
-    if (lid && seenLearnerIds.has(lid)) continue;
-    const learnerDoc = lid ? learnerById.get(lid) || null : null;
-    results.push(formatPublicReview({ ...e, courseId: e.courseId || courseId }, learnerDoc));
-  }
-
-  return results;
+    return formatPublicReview(r, learnerDoc);
+  });
 };
 
 module.exports = {

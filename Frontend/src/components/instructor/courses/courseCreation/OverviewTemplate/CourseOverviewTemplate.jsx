@@ -19,7 +19,8 @@ import {
   ShieldCheck,
   CheckCircle2,
   FileQuestion,
-  Quote
+  Quote,
+  Lock
 } from 'lucide-react';
 import { Avatar } from '../../../../common/Avatar/Avatar';
 import { useTheme } from '../../../../../context/ThemeContext';
@@ -53,8 +54,7 @@ export const CourseOverviewTemplate = ({
   onGoToLearning = null,
   isEnrolled = false,
   enrolling = false,
-  isPreviewMode = false,
-  user = null
+  isPreviewMode = false
 }) => {
   const [activeTab, setActiveTab] = useState('overview');
   const [questionInput, setQuestionInput] = useState('');
@@ -134,7 +134,7 @@ export const CourseOverviewTemplate = ({
     ? [overview.benefits]
     : [];
 
-  const faqs = Array.isArray(overview?.faqs) ? overview.faqs : [];
+  const faqs = Array.isArray(overview?.faqs) ? overview.faqs.slice(0, 5) : [];
   const safeReviews = Array.isArray(reviews) ? reviews : [];
   const safeQuestions = Array.isArray(questions) ? questions : [];
   const courseTags = Array.isArray(course?.tags) ? course.tags : [];
@@ -379,6 +379,15 @@ export const CourseOverviewTemplate = ({
               <Star size={16} />
               <span>Reviews</span>
               {stats?.reviewCount > 0 && <span className="tab-count-badge">{stats.reviewCount}</span>}
+            </button>
+            <button
+              type="button"
+              className={`overview-tab-btn ${activeTab === 'faqs' ? 'active' : ''}`}
+              onClick={() => handleTabClick('faqs')}
+            >
+              <HelpCircle size={16} />
+              <span>FAQs</span>
+              {faqs.length > 0 && <span className="tab-count-badge">{faqs.length}</span>}
             </button>
             <button
               type="button"
@@ -864,47 +873,117 @@ export const CourseOverviewTemplate = ({
             </div>
           )}
 
-          {/* ───────────────── TAB 4: Q&A / COURSE DOUBTS ───────────────── */}
+          {/* ───────────────── TAB 4: COURSE FAQS (PUBLIC INFORMATION) ───────────────── */}
+          {activeTab === 'faqs' && (
+            <div className="faqs-tab-pane">
+              <section className="overview-card-block faqs-block">
+                <div className="block-header">
+                  <HelpCircle size={20} className="block-header-icon accent-green" />
+                  <div>
+                    <h2 className="block-title">Frequently Asked Questions</h2>
+                    <p className="block-subtitle">
+                      Common questions and answers about this course from the instructor
+                    </p>
+                  </div>
+                </div>
+
+                {faqs.length === 0 ? (
+                  <div className="empty-qa-state">
+                    <HelpCircle size={30} className="empty-qa-icon" />
+                    <p>No FAQs have been added for this course yet.</p>
+                  </div>
+                ) : (
+                  <div className="faq-accordion-container">
+                    {faqs.map((faq, idx) => {
+                      const isOpen = activeFaq === idx;
+                      return (
+                        <div key={idx} className={`faq-accordion-item ${isOpen ? 'open' : ''}`}>
+                          <button
+                            type="button"
+                            className="faq-question-trigger"
+                            onClick={() => setActiveFaq(isOpen ? null : idx)}
+                            aria-expanded={isOpen}
+                          >
+                            <span className="faq-question-label">{faq.question}</span>
+                            {isOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                          </button>
+                          {isOpen && (
+                            <div className="faq-answer-panel">
+                              <p>{faq.answer}</p>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+
+          {/* ───────────────── TAB 5: Q&A / COURSE DOUBTS (ENROLLED ONLY TO ASK) ───────────────── */}
           {activeTab === 'qa' && (
             <div className="qa-tab-pane">
               <section className="overview-card-block qa-block">
                 <div className="block-header">
                   <MessageCircle size={20} className="block-header-icon accent-green" />
                   <div>
-                    <h2 className="block-title">Course Doubts & Inquiries</h2>
+                    <h2 className="block-title">Course Doubts &amp; Q&amp;A</h2>
                     <p className="block-subtitle">
-                      Have questions before enrolling? Ask the instructor directly.
+                      Ask questions and interact directly with the course instructor.
                     </p>
                   </div>
                 </div>
 
-                {/* Inquiry Question Submission Form */}
-                {!isPreviewMode && onAskQuestion && (
-                  <form className="qa-inquiry-form" onSubmit={handleQuestionSubmit}>
-                    <textarea
-                      rows={3}
-                      className="qa-textarea-input"
-                      placeholder={user ? "Ask a question or doubt about this course..." : "Log in as a learner to ask a doubt..."}
-                      value={questionInput}
-                      onChange={(e) => setQuestionInput(e.target.value)}
-                      disabled={!user || submittingQ}
-                    />
-                    <div className="qa-form-actions-row">
-                      {!user && (
+                {/* Inquiry Question Submission Form — strictly for learners enrolled in THIS course */}
+                {!isPreviewMode && (
+                  isEnrolled && onAskQuestion ? (
+                    <form className="qa-inquiry-form" onSubmit={handleQuestionSubmit}>
+                      <textarea
+                        rows={3}
+                        className="qa-textarea-input"
+                        placeholder="Ask a question or doubt about this course..."
+                        value={questionInput}
+                        onChange={(e) => setQuestionInput(e.target.value)}
+                        disabled={submittingQ}
+                      />
+                      <div className="qa-form-actions-row">
                         <span className="qa-login-hint">
-                          You must be signed in as a learner to ask a question.
+                          Enrolled learner Q&amp;A for {course?.title || 'this course'}
                         </span>
+                        <button
+                          type="submit"
+                          className="btn-submit-qa"
+                          disabled={!questionInput.trim() || submittingQ}
+                        >
+                          <Send size={15} />
+                          <span>{submittingQ ? 'Submitting...' : 'Ask Question'}</span>
+                        </button>
+                      </div>
+                    </form>
+                  ) : !isEnrolled ? (
+                    <div className="qa-enrollment-required-notice" role="status">
+                      <div className="qa-lock-message-row">
+                        <span className="qa-lock-icon-wrap" aria-hidden="true">
+                          <Lock size={18} />
+                        </span>
+                        <p className="qa-lock-text">
+                          Enroll in this course to ask questions and interact with the instructor.
+                        </p>
+                      </div>
+                      {onEnroll && (
+                        <button
+                          type="button"
+                          className="btn-submit-qa"
+                          onClick={onEnroll}
+                          disabled={enrolling}
+                        >
+                          <span>{enrolling ? 'Enrolling...' : (course?.price > 0 ? 'Enroll Now' : 'Enroll for Free')}</span>
+                          <ArrowRight size={15} />
+                        </button>
                       )}
-                      <button
-                        type="submit"
-                        className="btn-submit-qa"
-                        disabled={!user || !questionInput.trim() || submittingQ}
-                      >
-                        <Send size={15} />
-                        <span>{submittingQ ? 'Submitting...' : 'Ask Question'}</span>
-                      </button>
                     </div>
-                  </form>
+                  ) : null
                 )}
 
                 {/* Answered Questions List */}
@@ -912,7 +991,11 @@ export const CourseOverviewTemplate = ({
                   {safeQuestions.length === 0 ? (
                     <div className="empty-qa-state">
                       <FileQuestion size={30} className="empty-qa-icon" />
-                      <p>No inquiries asked yet. Be the first to ask a question!</p>
+                      <p>
+                        {isEnrolled
+                          ? 'No questions asked yet. Be the first enrolled learner to ask a question!'
+                          : 'No questions have been asked in this course yet.'}
+                      </p>
                     </div>
                   ) : (
                     safeQuestions.map((q, idx) => (

@@ -189,6 +189,10 @@ router.post('/:courseId/curriculum/upload/video', protect, requireSubmittedInstr
 router.post('/:courseId/curriculum/upload/resource', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, resourceUpload.single('file'), courseContentController.uploadResourceFromDevice);
 
 // ─── 4. Parameterized Course Routes ───
+router.get('/:id/faqs', courseController.getCourseFaqs);
+router.post('/:id/faqs', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.addCourseFaq);
+router.put('/:id/faqs/:faqIndex', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.updateCourseFaq);
+router.delete('/:id/faqs/:faqIndex', protect, requireSubmittedInstructor, verifyCourseOwnership, requireCourseNotCompleted, courseController.deleteCourseFaq);
 router.get('/:id/questions', courseController.getCourseQuestions);
 router.post('/:id/questions', protect, requireLearner, courseController.askCourseQuestion);
 

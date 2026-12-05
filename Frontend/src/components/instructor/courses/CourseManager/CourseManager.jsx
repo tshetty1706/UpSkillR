@@ -146,9 +146,15 @@ export const CourseManager = ({
     }
   };
 
-  // FAQ addition in edit overview
+  // FAQ management state (View Mode direct CRUD + Edit Overview Mode)
+  const MAX_COURSE_FAQS = 5;
   const [newFaqQ, setNewFaqQ] = useState('');
   const [newFaqA, setNewFaqA] = useState('');
+  const [editingFaqIdx, setEditingFaqIdx] = useState(null);
+  const [editFaqQ, setEditFaqQ] = useState('');
+  const [editFaqA, setEditFaqA] = useState('');
+  const [faqSaving, setFaqSaving] = useState(false);
+  const [showViewAddFaq, setShowViewAddFaq] = useState(false);
   const [activeFaqAccordion, setActiveFaqAccordion] = useState(null);
 
   useEffect(() => {
@@ -386,25 +392,158 @@ export const CourseManager = ({
     }
   };
 
-  // FAQ management helper in Edit Overview
+  // FAQ management helpers in Edit Overview Mode
   const handleAddFaq = () => {
+    const currentFaqs = overviewForm.faqs || [];
+    if (currentFaqs.length >= MAX_COURSE_FAQS) {
+      toast.error('You can add a maximum of 5 FAQs per course.');
+      return;
+    }
     if (!newFaqQ.trim() || !newFaqA.trim()) {
       toast.error('Please enter both a question and answer for the FAQ.');
       return;
     }
     setOverviewForm({
       ...overviewForm,
-      faqs: [...(overviewForm.faqs || []), { question: newFaqQ.trim(), answer: newFaqA.trim() }]
+      faqs: [...currentFaqs, { question: newFaqQ.trim(), answer: newFaqA.trim() }]
     });
     setNewFaqQ('');
     setNewFaqA('');
   };
 
+  const handleStartEditFormFaq = (index) => {
+    const item = (overviewForm.faqs || [])[index];
+    if (!item) return;
+    setEditingFaqIdx(index);
+    setEditFaqQ(item.question || '');
+    setEditFaqA(item.answer || '');
+  };
+
+  const handleSaveEditFormFaq = (index) => {
+    if (!editFaqQ.trim() || !editFaqA.trim()) {
+      toast.error('Both question and answer are required.');
+      return;
+    }
+    const next = [...(overviewForm.faqs || [])];
+    next[index] = { question: editFaqQ.trim(), answer: editFaqA.trim() };
+    setOverviewForm({ ...overviewForm, faqs: next });
+    setEditingFaqIdx(null);
+    setEditFaqQ('');
+    setEditFaqA('');
+  };
+
+  const handleCancelEditFaq = () => {
+    setEditingFaqIdx(null);
+    setEditFaqQ('');
+    setEditFaqA('');
+  };
+
   const handleRemoveFaq = (index) => {
+    if (editingFaqIdx === index) handleCancelEditFaq();
     setOverviewForm({
       ...overviewForm,
       faqs: (overviewForm.faqs || []).filter((_, idx) => idx !== index)
     });
+  };
+
+  // Direct FAQ CRUD handlers in View Mode (persisted via /:id/faqs endpoints)
+  const syncCourseFaqsState = (nextFaqs) => {
+    setOverview((prev) => ({ ...(prev || {}), faqs: nextFaqs }));
+    setOverviewForm((prev) => ({ ...prev, faqs: nextFaqs }));
+  };
+
+  const handleDirectAddFaq = async (e) => {
+    e.preventDefault();
+    const existingFaqs = Array.isArray(overview?.faqs) ? overview.faqs : [];
+    if (existingFaqs.length >= MAX_COURSE_FAQS) {
+      toast.error('You can add a maximum of 5 FAQs per course.');
+      return;
+    }
+    if (!newFaqQ.trim() || !newFaqA.trim()) {
+      toast.error('Please enter both a question and answer for the FAQ.');
+      return;
+    }
+    setFaqSaving(true);
+    try {
+      const token = sessionStorage.getItem('upskillr_token');
+      const res = await fetch(`${API_BASE}/courses/${courseId}/faqs`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ question: newFaqQ.trim(), answer: newFaqA.trim() })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        toast.error(data.message || 'Failed to add FAQ.');
+        return;
+      }
+      syncCourseFaqsState(Array.isArray(data.faqs) ? data.faqs : []);
+      setNewFaqQ('');
+      setNewFaqA('');
+      setShowViewAddFaq(false);
+      toast.success('FAQ added successfully!');
+    } catch {
+      toast.error('Error adding FAQ. Please try again.');
+    } finally {
+      setFaqSaving(false);
+    }
+  };
+
+  const handleDirectSaveEditFaq = async (index) => {
+    if (!editFaqQ.trim() || !editFaqA.trim()) {
+      toast.error('Please enter both a question and answer for the FAQ.');
+      return;
+    }
+    setFaqSaving(true);
+    try {
+      const token = sessionStorage.getItem('upskillr_token');
+      const res = await fetch(`${API_BASE}/courses/${courseId}/faqs/${index}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ question: editFaqQ.trim(), answer: editFaqA.trim() })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        toast.error(data.message || 'Failed to update FAQ.');
+        return;
+      }
+      syncCourseFaqsState(Array.isArray(data.faqs) ? data.faqs : []);
+      handleCancelEditFaq();
+      toast.success('FAQ updated successfully!');
+    } catch {
+      toast.error('Error updating FAQ. Please try again.');
+    } finally {
+      setFaqSaving(false);
+    }
+  };
+
+  const handleDirectDeleteFaq = async (index) => {
+    setFaqSaving(true);
+    try {
+      const token = sessionStorage.getItem('upskillr_token');
+      const res = await fetch(`${API_BASE}/courses/${courseId}/faqs/${index}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        toast.error(data.message || 'Failed to delete FAQ.');
+        return;
+      }
+      syncCourseFaqsState(Array.isArray(data.faqs) ? data.faqs : []);
+      if (editingFaqIdx === index) handleCancelEditFaq();
+      if (activeFaqAccordion === index) setActiveFaqAccordion(null);
+      toast.success('FAQ deleted successfully.');
+    } catch {
+      toast.error('Error deleting FAQ. Please try again.');
+    } finally {
+      setFaqSaving(false);
+    }
   };
 
   // Smart Description Formatter for View Mode
@@ -1236,30 +1375,182 @@ export const CourseManager = ({
                   )}
                 </div>
 
-                {/* FAQs */}
-                {Array.isArray(overview?.faqs) && overview.faqs.length > 0 && (
-                  <div className="workspace-info-card">
-                    <h3 className="card-inner-heading">Frequently Asked Questions ({overview.faqs.length})</h3>
-                    <div className="workspace-faq-list">
-                      {overview.faqs.map((faq, idx) => {
-                        const isOpen = activeFaqAccordion === idx;
-                        return (
-                          <div key={idx} className={`workspace-faq-item ${isOpen ? 'open' : ''}`}>
+                {/* Course-Specific FAQs Manager (View, Add, Edit, Delete - Max 5) */}
+                {(() => {
+                  const viewFaqs = Array.isArray(overview?.faqs) ? overview.faqs : [];
+                  const isCourseCompleted = course?.status === 'completed' || course?.state === 'completed';
+                  const isAtMaxFaqs = viewFaqs.length >= MAX_COURSE_FAQS;
+
+                  return (
+                    <div className="workspace-info-card">
+                      <div className="overview-subhead-row">
+                        <h3 className="card-inner-heading" style={{ margin: 0 }}>
+                          Frequently Asked Questions ({viewFaqs.length}/{MAX_COURSE_FAQS})
+                        </h3>
+                        {!isCourseCompleted && !isAtMaxFaqs && (
+                          <button
+                            type="button"
+                            className="btn-add-faq-pill"
+                            onClick={() => {
+                              handleCancelEditFaq();
+                              setShowViewAddFaq((prev) => !prev);
+                            }}
+                          >
+                            <Plus size={14} />
+                            <span>{showViewAddFaq ? 'Close Form' : 'Add FAQ'}</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {!isCourseCompleted && isAtMaxFaqs && (
+                        <div className="faq-limit-notice" role="status">
+                          <AlertCircle size={15} />
+                          <span>You can add a maximum of 5 FAQs per course.</span>
+                        </div>
+                      )}
+
+                      {showViewAddFaq && !isAtMaxFaqs && !isCourseCompleted && (
+                        <form className="add-faq-inputs-card" style={{ marginTop: '12px', marginBottom: '14px' }} onSubmit={handleDirectAddFaq}>
+                          <span className="add-faq-title">Add a New FAQ</span>
+                          <input
+                            type="text"
+                            className="form-input"
+                            placeholder="Question (e.g. Is prior programming experience required?)"
+                            value={newFaqQ}
+                            onChange={(e) => setNewFaqQ(e.target.value)}
+                            maxLength={300}
+                            required
+                          />
+                          <textarea
+                            rows={2}
+                            className="form-textarea workspace-no-resize"
+                            placeholder="Answer..."
+                            value={newFaqA}
+                            onChange={(e) => setNewFaqA(e.target.value)}
+                            maxLength={2000}
+                            required
+                          />
+                          <div className="faq-inline-form-actions">
+                            <button type="submit" className="btn-save-primary" disabled={faqSaving}>
+                              <Plus size={14} />
+                              <span>{faqSaving ? 'Saving...' : 'Save FAQ'}</span>
+                            </button>
                             <button
                               type="button"
-                              className="faq-q-btn"
-                              onClick={() => setActiveFaqAccordion(isOpen ? null : idx)}
+                              className="btn-cancel-action"
+                              disabled={faqSaving}
+                              onClick={() => {
+                                setShowViewAddFaq(false);
+                                setNewFaqQ('');
+                                setNewFaqA('');
+                              }}
                             >
-                              <span>{faq.question}</span>
-                              <span className="accordion-arrow">{isOpen ? '▲' : '▼'}</span>
+                              <span>Cancel</span>
                             </button>
-                            {isOpen && <p className="faq-a-body">{faq.answer}</p>}
                           </div>
-                        );
-                      })}
+                        </form>
+                      )}
+
+                      {viewFaqs.length === 0 ? (
+                        <p className="text-muted-italic" style={{ marginTop: '8px' }}>
+                          No FAQs added for this course yet. Add up to 5 FAQs to help learners decide before enrolling.
+                        </p>
+                      ) : (
+                        <div className="workspace-faq-list" style={{ marginTop: '12px' }}>
+                          {viewFaqs.map((faq, idx) => {
+                            const isOpen = activeFaqAccordion === idx;
+                            const isEditingThis = editingFaqIdx === idx;
+                            return (
+                              <div key={idx} className={`workspace-faq-item ${isOpen ? 'open' : ''}`}>
+                                {isEditingThis ? (
+                                  <div className="add-faq-inputs-card" style={{ borderStyle: 'solid' }}>
+                                    <span className="add-faq-title">Edit FAQ #{idx + 1}</span>
+                                    <input
+                                      type="text"
+                                      className="form-input"
+                                      value={editFaqQ}
+                                      onChange={(e) => setEditFaqQ(e.target.value)}
+                                      maxLength={300}
+                                      placeholder="Question"
+                                    />
+                                    <textarea
+                                      rows={2}
+                                      className="form-textarea workspace-no-resize"
+                                      value={editFaqA}
+                                      onChange={(e) => setEditFaqA(e.target.value)}
+                                      maxLength={2000}
+                                      placeholder="Answer"
+                                    />
+                                    <div className="faq-inline-form-actions">
+                                      <button
+                                        type="button"
+                                        className="btn-save-primary"
+                                        disabled={faqSaving}
+                                        onClick={() => handleDirectSaveEditFaq(idx)}
+                                      >
+                                        <Save size={14} />
+                                        <span>{faqSaving ? 'Saving...' : 'Update FAQ'}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="btn-cancel-action"
+                                        disabled={faqSaving}
+                                        onClick={handleCancelEditFaq}
+                                      >
+                                        <span>Cancel</span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div className="faq-view-manage-row">
+                                    <button
+                                      type="button"
+                                      className="faq-q-btn"
+                                      style={{ flex: 1 }}
+                                      onClick={() => setActiveFaqAccordion(isOpen ? null : idx)}
+                                    >
+                                      <span>{faq.question}</span>
+                                      <span className="accordion-arrow">{isOpen ? '▲' : '▼'}</span>
+                                    </button>
+                                    {!isCourseCompleted && (
+                                      <div className="faq-edit-actions">
+                                        <button
+                                          type="button"
+                                          className="btn-faq-edit"
+                                          onClick={() => {
+                                            setShowViewAddFaq(false);
+                                            setEditingFaqIdx(idx);
+                                            setEditFaqQ(faq.question || '');
+                                            setEditFaqA(faq.answer || '');
+                                          }}
+                                          title="Edit FAQ"
+                                          aria-label={`Edit FAQ ${faq.question}`}
+                                        >
+                                          <Edit3 size={15} />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="btn-faq-delete"
+                                          disabled={faqSaving}
+                                          onClick={() => handleDirectDeleteFaq(idx)}
+                                          title="Delete FAQ"
+                                          aria-label={`Delete FAQ ${faq.question}`}
+                                        >
+                                          <Trash2 size={15} />
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                                {!isEditingThis && isOpen && <p className="faq-a-body">{faq.answer}</p>}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
             ) : (
               /* EDIT OVERVIEW MODE: Clean Structured Form */
@@ -1437,53 +1728,117 @@ export const CourseManager = ({
 
                 {/* FAQs Builder */}
                 <div className="form-group faqs-edit-box">
-                  <label className="form-label">Frequently Asked Questions (FAQs)</label>
+                  <label className="form-label">
+                    Frequently Asked Questions (FAQs) ({(overviewForm.faqs || []).length}/{MAX_COURSE_FAQS})
+                  </label>
                   {overviewForm.faqs && overviewForm.faqs.length > 0 && (
                     <div className="faqs-reorder-list">
                       {overviewForm.faqs.map((faq, idx) => (
                         <div key={idx} className="faq-edit-row">
-                          <div className="faq-edit-content">
-                            <strong>Q: {faq.question}</strong>
-                            <p>{faq.answer}</p>
-                          </div>
-                          <button
-                            type="button"
-                            className="btn-faq-delete"
-                            onClick={() => handleRemoveFaq(idx)}
-                            title="Delete FAQ"
-                          >
-                            <Trash2 size={16} />
-                          </button>
+                          {editingFaqIdx === idx ? (
+                            <div className="add-faq-inputs-card" style={{ width: '100%', borderStyle: 'solid' }}>
+                              <span className="add-faq-title">Edit FAQ #{idx + 1}</span>
+                              <input
+                                type="text"
+                                className="form-input"
+                                value={editFaqQ}
+                                onChange={(e) => setEditFaqQ(e.target.value)}
+                                placeholder="Question"
+                                maxLength={300}
+                              />
+                              <textarea
+                                rows={2}
+                                className="form-textarea workspace-no-resize"
+                                value={editFaqA}
+                                onChange={(e) => setEditFaqA(e.target.value)}
+                                placeholder="Answer"
+                                maxLength={2000}
+                              />
+                              <div className="faq-inline-form-actions">
+                                <button
+                                  type="button"
+                                  className="btn-save-primary"
+                                  onClick={() => handleSaveEditFormFaq(idx)}
+                                >
+                                  <Check size={14} />
+                                  <span>Apply Change</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-cancel-action"
+                                  onClick={handleCancelEditFaq}
+                                >
+                                  <span>Cancel</span>
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              <div className="faq-edit-content">
+                                <strong>Q: {faq.question}</strong>
+                                <p>{faq.answer}</p>
+                              </div>
+                              <div className="faq-edit-actions">
+                                <button
+                                  type="button"
+                                  className="btn-faq-edit"
+                                  onClick={() => handleStartEditFormFaq(idx)}
+                                  title="Edit FAQ"
+                                  aria-label={`Edit FAQ ${faq.question}`}
+                                >
+                                  <Edit3 size={15} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-faq-delete"
+                                  onClick={() => handleRemoveFaq(idx)}
+                                  title="Delete FAQ"
+                                  aria-label={`Delete FAQ ${faq.question}`}
+                                >
+                                  <Trash2 size={16} />
+                                </button>
+                              </div>
+                            </>
+                          )}
                         </div>
                       ))}
                     </div>
                   )}
 
-                  <div className="add-faq-inputs-card">
-                    <span className="add-faq-title">Add a New FAQ</span>
-                    <input
-                      type="text"
-                      className="form-input"
-                      placeholder="Question (e.g. Is prior programming experience required?)"
-                      value={newFaqQ}
-                      onChange={(e) => setNewFaqQ(e.target.value)}
-                    />
-                    <textarea
-                      rows={2}
-                      className="form-textarea workspace-no-resize"
-                      placeholder="Answer..."
-                      value={newFaqA}
-                      onChange={(e) => setNewFaqA(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className="btn-add-faq-pill"
-                      onClick={handleAddFaq}
-                    >
-                      <Plus size={15} />
-                      <span>Add FAQ Item</span>
-                    </button>
-                  </div>
+                  {(overviewForm.faqs || []).length >= MAX_COURSE_FAQS ? (
+                    <div className="faq-limit-notice" role="status">
+                      <AlertCircle size={15} />
+                      <span>You can add a maximum of 5 FAQs per course.</span>
+                    </div>
+                  ) : (
+                    <div className="add-faq-inputs-card">
+                      <span className="add-faq-title">Add a New FAQ</span>
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="Question (e.g. Is prior programming experience required?)"
+                        value={newFaqQ}
+                        onChange={(e) => setNewFaqQ(e.target.value)}
+                        maxLength={300}
+                      />
+                      <textarea
+                        rows={2}
+                        className="form-textarea workspace-no-resize"
+                        placeholder="Answer..."
+                        value={newFaqA}
+                        onChange={(e) => setNewFaqA(e.target.value)}
+                        maxLength={2000}
+                      />
+                      <button
+                        type="button"
+                        className="btn-add-faq-pill"
+                        onClick={handleAddFaq}
+                      >
+                        <Plus size={15} />
+                        <span>Add FAQ Item</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Edit Form Actions */}

@@ -369,23 +369,10 @@ exports.getMyCourseReview = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid course ID format.' });
     }
 
-    let [review, learnerRecord] = await Promise.all([
+    const [review, learnerRecord] = await Promise.all([
       CourseReview.findOne({ learnerId, courseId }),
       Learner.findById(learnerId).select('fullName name avatar').lean()
     ]);
-
-    if (!review) {
-      const enrolment = await Enrolment.findOne({ learnerId, courseId }).select('rating feedback feedbackTags ratedAt');
-      if (enrolment && enrolment.rating) {
-        review = {
-          courseId,
-          rating: enrolment.rating,
-          feedback: enrolment.feedback || '',
-          tags: Array.isArray(enrolment.feedbackTags) ? enrolment.feedbackTags : [],
-          createdAt: enrolment.ratedAt || null
-        };
-      }
-    }
     const eligibility = await verifyLearnerCourseCompletion(learnerId, courseId);
 
     return res.status(200).json({
