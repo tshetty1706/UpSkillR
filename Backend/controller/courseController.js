@@ -1821,7 +1821,7 @@ exports.getPublishedCourses = async (req, res) => {
 
     // 1. Fetch courses using .lean() with field projection for fast JSON serialization
     const courses = await Course.find(filter)
-      .select('title category skillLevel language price description shortDescription fullDescription certificate certificateSettings thumbnail instructorId instructorName rating reviewCount overviewViews courseAssessments modules createdAt updatedAt')
+      .select('title category skillLevel language price description shortDescription certificate thumbnail instructorId instructorName rating reviewCount overviewViews createdAt updatedAt')
       .populate('instructorId', 'fullName avatar designation bio')
       .sort({ createdAt: -1 })
       .lean();

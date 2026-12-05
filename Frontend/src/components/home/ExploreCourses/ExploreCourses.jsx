@@ -1,4 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { API_BASE } from '../../../config/api';
+
+const EXPLORE_CACHE_TTL_MS = 60 * 1000;
+let exploreCoursesCache = { courses: null, timestamp: 0 };
 import {
   BookOpen, Search, Sparkles, SlidersHorizontal, BarChart2, ChevronRight, X
 } from 'lucide-react';
