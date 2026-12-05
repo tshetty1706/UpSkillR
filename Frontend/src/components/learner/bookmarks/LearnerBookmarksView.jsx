@@ -306,24 +306,6 @@ const FolderModal = ({ isOpen, onClose, onSave, editingFolder, existingFolders =
             />
           </div>
 
-          <div className="library-form-group">
-            <label className="library-form-label">Folder Color</label>
-            <div className="color-swatches-row">
-              {colorPresets.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  className={`color-swatch-btn ${color === c ? 'selected' : ''}`}
-                  style={{ backgroundColor: c }}
-                  onClick={() => setColor(c)}
-                  aria-label={`Select color ${c}`}
-                >
-                  {color === c && <Check size={14} color="#ffffff" />}
-                </button>
-              ))}
-            </div>
-          </div>
-
           <div className="library-modal-footer">
             <button type="button" className="btn-modal-cancel" onClick={onClose} disabled={saving}>
               Cancel
@@ -1278,7 +1260,7 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
               ))}
             </div>
           )
-        ) : filteredList.length === 0 ? (
+        ) : filteredList.length === 0 && !(activeTab === 'all' && !selectedFolderId && folders.length > 0) ? (
           /* ─── DEDICATED EMPTY STATES PER TAB & SEARCH ─── */
           searchQuery.trim() ? (
             <div className="library-empty-card">
@@ -1394,7 +1376,74 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
           )
         ) : (
           /* ─── RESOURCE CARDS GRID ─── */
-          <div className="library-items-grid">
+          <>
+            {activeTab === 'all' && !selectedFolderId && folders.length > 0 && (
+              <div className="folders-grid" style={{ marginBottom: filteredList.length > 0 ? '20px' : 0 }}>
+                {folders.map((folder) => (
+                  <div key={folder._id} className="folder-card-item">
+                    <div className="folder-card-top">
+                      <div
+                        className="folder-icon-box"
+                        style={{
+                          backgroundColor: `${folder.color || '#10b981'}20`,
+                          color: folder.color || '#10b981'
+                        }}
+                      >
+                        <Folder size={22} />
+                      </div>
+                      <div className="folder-actions-row">
+                        <button
+                          type="button"
+                          className="folder-action-btn"
+                          onClick={() => {
+                            setEditingFolder(folder);
+                            setIsFolderModalOpen(true);
+                          }}
+                          title="Edit folder"
+                        >
+                          <Edit3 size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="folder-action-btn delete"
+                          onClick={() => handleDeleteFolder(folder._id)}
+                          title="Delete folder"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                    <h3 className="folder-card-title">{folder.name}</h3>
+                    {folder.description && (
+                      <p className="folder-card-desc">{folder.description}</p>
+                    )}
+                    <div className="folder-card-meta">
+                      <span className="folder-count">
+                        {folder.itemCount || 0} {(folder.itemCount || 0) === 1 ? 'item' : 'items'}
+                      </span>
+                      <span className="folder-date">
+                        {new Date(folder.updatedAt || folder.createdAt).toLocaleDateString(undefined, {
+                          month: 'short',
+                          day: 'numeric'
+                        })}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-open-folder-contents"
+                      onClick={() => {
+                        setSelectedFolderId(folder._id);
+                        setActiveTab('all');
+                      }}
+                    >
+                      <FolderOpen size={15} />
+                      <span>Open Folder</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="library-items-grid">
             {filteredList.map((item) => {
               const isPersonalNote = item.itemKind === 'personal_note';
               const resType = (item.resourceType || 'lesson').toLowerCase();
@@ -1769,6 +1818,7 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
               );
             })}
           </div>
+          </>
         )}
       </main>
 

@@ -926,18 +926,6 @@ export const QuizTakingPage = ({
               );
             })}
           </div>
-
-          <div className="palette-bottom-action">
-            <button
-              type="button"
-              className="btn-palette-submit-full"
-              onClick={() => setShowConfirmModal(true)}
-              disabled={isSubmitting}
-            >
-              <CheckSquare size={17} />
-              Finish & Submit Attempt
-            </button>
-          </div>
         </aside>
       </div>
 
