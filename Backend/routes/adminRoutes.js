@@ -38,6 +38,7 @@ router.get('/courses/:courseId', adminController.getCourseDetails);
 router.get('/activities', adminController.getActivities);
 router.get('/announcements', adminController.getAnnouncements);
 router.post('/announcements', adminController.createAnnouncement);
+router.post('/announcements/refresh-market-trends', adminController.refreshMarketTrends);
 router.delete('/announcements/:id', adminController.deleteAnnouncement);
 
 module.exports = router;

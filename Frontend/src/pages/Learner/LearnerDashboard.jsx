@@ -11,7 +11,6 @@ import { LearnerProfileView } from '../../components/learner/profile/LearnerProf
 import { LearnerSettingsView } from '../../components/learner/settings/LearnerSettingsView';
 import { CourseRatingModal } from '../../components/learner/dashboard/LearnerDashboardOverview/CourseRatingModal';
 import { AnnouncementDetailsView } from '../../components/learner/trending/AnnouncementDetailsView';
-import { getAnnouncementBySlug, MOCK_TRENDING_ANNOUNCEMENTS } from '../../data/trendingAnnouncements';
 import { LogoutModal } from '../../components/common/LogoutModal/LogoutModal';
 import { useToast } from '../../context/ToastContext';
 import { useNavigationLoading, usePageLoading } from '../../context/useNavigationLoading';
@@ -50,6 +49,11 @@ export const LearnerDashboard = ({ user }) => {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [enrolments, setEnrolments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [trendingItems, setTrendingItems] = useState([]);
+  const [trendingCategories, setTrendingCategories] = useState(['All Updates']);
+  const [trendingCategoryCounts, setTrendingCategoryCounts] = useState({ 'All Updates': 0 });
+  const [trendingLoading, setTrendingLoading] = useState(true);
+  const [trendingError, setTrendingError] = useState(null);
   usePageLoading(loading, 'learner-dashboard');
   const [gamification, setGamification] = useState({
     points: 0,
@@ -123,14 +127,53 @@ export const LearnerDashboard = ({ user }) => {
     }
   }, []);
 
+  // Fetch hybrid Admin Announcements + Real-Time Market Trends
+  const fetchTrendingFeed = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setTrendingLoading(true);
+    }
+    setTrendingError(null);
+    try {
+      const token = sessionStorage.getItem('upskillr_token');
+      const headers = {};
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const res = await fetch(`${API_BASE}/learners/me/trending`, {
+        headers,
+        credentials: 'include'
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || 'Failed to load trending updates.');
+      }
+
+      setTrendingItems(Array.isArray(data.items) ? data.items : []);
+      setTrendingCategories(
+        Array.isArray(data.categories) && data.categories.length > 0
+          ? data.categories
+          : ['All Updates']
+      );
+      setTrendingCategoryCounts(data.categoryCounts || { 'All Updates': 0 });
+    } catch (err) {
+      console.error('Failed to fetch trending feed:', err);
+      setTrendingError(err.message || 'Unable to load trending updates right now.');
+    } finally {
+      setTrendingLoading(false);
+    }
+  }, []);
+
   const fetchDashboardData = useCallback(async () => {
     setLoading(true);
     try {
-      await Promise.all([fetchMyEnrolments(), fetchGamificationData()]);
+      await Promise.all([
+        fetchMyEnrolments(),
+        fetchGamificationData(),
+        fetchTrendingFeed()
+      ]);
     } finally {
       setLoading(false);
     }
-  }, [fetchMyEnrolments, fetchGamificationData]);
+  }, [fetchMyEnrolments, fetchGamificationData, fetchTrendingFeed]);
 
   useEffect(() => {
     fetchDashboardData();
@@ -139,6 +182,7 @@ export const LearnerDashboard = ({ user }) => {
     const handleLiveSync = () => {
       if (document.visibilityState && document.visibilityState !== 'visible') return;
       fetchMyEnrolments();
+      fetchTrendingFeed({ silent: true });
     };
     window.addEventListener('upskillr_points_updated', handlePointsUpdate);
     window.addEventListener('focus', handleLiveSync);
@@ -148,7 +192,7 @@ export const LearnerDashboard = ({ user }) => {
       window.removeEventListener('focus', handleLiveSync);
       document.removeEventListener('visibilitychange', handleLiveSync);
     };
-  }, [fetchDashboardData, fetchGamificationData, fetchMyEnrolments]);
+  }, [fetchDashboardData, fetchGamificationData, fetchMyEnrolments, fetchTrendingFeed]);
 
   // Refresh live course settings (such as certificate availability) when switching learner views
   useEffect(() => {
@@ -156,6 +200,36 @@ export const LearnerDashboard = ({ user }) => {
       fetchMyEnrolments();
     }
   }, [activeView, fetchMyEnrolments]);
+
+  const getSafeExternalUrl = (rawUrl) => {
+    if (!rawUrl || typeof rawUrl !== 'string') return null;
+    try {
+      const parsed = new URL(rawUrl.trim());
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const handleSelectTrendingItem = (ann) => {
+    if (!ann) return;
+    if ((ann.sourceType === 'market_trend' || ann.openExternal) && ann.sourceUrl) {
+      const safeUrl = getSafeExternalUrl(ann.sourceUrl);
+      if (safeUrl) {
+        window.open(safeUrl, '_blank', 'noopener,noreferrer');
+      } else {
+        toast?.error?.('Unable to open external article link.');
+      }
+      return;
+    }
+    setSelectedAnnouncementSlug(ann.slug);
+    handleSelectView('trending-detail', `/learner/trending/${ann.slug}`);
+  };
+
+  const selectedTrendingAnnouncement = useMemo(() => {
+    if (!selectedAnnouncementSlug || trendingItems.length === 0) return null;
+    return trendingItems.find((item) => item.slug === selectedAnnouncementSlug) || null;
+  }, [trendingItems, selectedAnnouncementSlug]);
 
   // Compute the single most recently viewed course strictly from actual user activity
   const recentlyViewedCourse = useMemo(() => {
@@ -382,10 +456,13 @@ export const LearnerDashboard = ({ user }) => {
                 recentlyViewedCourse={recentlyViewedCourse}
                 onNavigateToCourse={handleNavigateToCourse}
                 onSelectView={handleSelectView}
-                onSelectAnnouncement={(ann) => {
-                  setSelectedAnnouncementSlug(ann.slug);
-                  handleSelectView('trending-detail', `/learner/trending/${ann.slug}`);
-                }}
+                onSelectAnnouncement={handleSelectTrendingItem}
+                trendingItems={trendingItems}
+                trendingCategories={trendingCategories}
+                trendingCategoryCounts={trendingCategoryCounts}
+                trendingLoading={trendingLoading}
+                trendingError={trendingError}
+                onRetryTrending={() => fetchTrendingFeed()}
                 loading={loading}
               />
             )}
@@ -393,15 +470,11 @@ export const LearnerDashboard = ({ user }) => {
             {/* PAGE: TRENDING IN TECH ANNOUNCEMENT DETAILS (/learner/trending/:slug) */}
             {activeView === 'trending-detail' && (
               <AnnouncementDetailsView
-                announcement={
-                  getAnnouncementBySlug(selectedAnnouncementSlug) ||
-                  MOCK_TRENDING_ANNOUNCEMENTS[0]
-                }
+                announcement={selectedTrendingAnnouncement}
+                relatedItems={trendingItems}
+                loading={trendingLoading}
                 onBack={() => handleSelectView('dashboard', '/learner/dashboard')}
-                onSelectAnnouncement={(ann) => {
-                  setSelectedAnnouncementSlug(ann.slug);
-                  handleSelectView('trending-detail', `/learner/trending/${ann.slug}`);
-                }}
+                onSelectAnnouncement={handleSelectTrendingItem}
                 onExploreCourses={() => handleSelectView('explore', '/learner/explore')}
               />
             )}

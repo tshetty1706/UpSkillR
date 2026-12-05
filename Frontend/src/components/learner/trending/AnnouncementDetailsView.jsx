@@ -1,23 +1,49 @@
-import React, { useEffect, useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import {
   ArrowLeft,
   Calendar,
   Clock,
   Sparkles,
   Flame,
-  Tag,
   Share2,
-  Bookmark,
   CheckCircle2,
   Compass,
   ArrowRight,
-  ShieldCheck,
-  BookOpen,
-  Info
+  ExternalLink,
+  Globe,
+  ShieldCheck
 } from 'lucide-react';
 import { useToast } from '../../../context/ToastContext';
-import { MOCK_TRENDING_ANNOUNCEMENTS } from '../../../data/trendingAnnouncements';
 import './AnnouncementDetailsView.css';
+
+const DEFAULT_UPCOMING_COURSES_COVER = '/assets/upcoming-courses-cover.jpg';
+const SAFE_LOCAL_ASSET_PATH_RE = /^\/assets\/[a-zA-Z0-9_.\-/]+$/;
+
+const getSafeSourceUrl = (rawUrl) => {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+};
+
+const resolveCoverImageUrl = (rawUrl, category) => {
+  if (rawUrl && typeof rawUrl === 'string') {
+    const trimmed = rawUrl.trim();
+    if (
+      SAFE_LOCAL_ASSET_PATH_RE.test(trimmed) &&
+      !trimmed.includes('..') &&
+      !trimmed.includes('//')
+    ) {
+      return trimmed;
+    }
+    const httpUrl = getSafeSourceUrl(trimmed);
+    if (httpUrl) return httpUrl;
+  }
+  return category === 'Upcoming Courses' ? DEFAULT_UPCOMING_COURSES_COVER : null;
+};
 
 /**
  * AnnouncementDetailsView Component
@@ -25,6 +51,8 @@ import './AnnouncementDetailsView.css';
  */
 export const AnnouncementDetailsView = ({
   announcement,
+  relatedItems = [],
+  loading = false,
   onBack,
   onSelectAnnouncement,
   onExploreCourses
@@ -34,7 +62,27 @@ export const AnnouncementDetailsView = ({
   // Scroll to top upon mounting or when announcement changes
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [announcement?.id]);
+  }, [announcement?.id, announcement?.slug]);
+
+  // Compute up to 3 related items unconditionally before early returns
+  const relatedAnnouncements = useMemo(() => {
+    if (!announcement || !Array.isArray(relatedItems)) return [];
+    const currentKey = announcement.id || announcement.slug;
+    return relatedItems
+      .filter((a) => (a.id || a.slug) !== currentKey)
+      .slice(0, 3);
+  }, [announcement, relatedItems]);
+
+  if (loading && !announcement) {
+    return (
+      <div className="announcement-not-found-view">
+        <div className="not-found-box">
+          <h2>Loading Announcement...</h2>
+          <p>Fetching the latest update details from UpSkillR.</p>
+        </div>
+      </div>
+    );
+  }
 
   // Fallback if announcement not found
   if (!announcement) {
@@ -55,13 +103,10 @@ export const AnnouncementDetailsView = ({
   const isTrending = announcement.badge === 'TRENDING';
   const isUpcoming = announcement.badge === 'UPCOMING';
   const isNew = announcement.badge === 'NEW';
-
-  // Find 2 other related announcements to discover at the bottom
-  const relatedAnnouncements = useMemo(() => {
-    return MOCK_TRENDING_ANNOUNCEMENTS
-      .filter((a) => a.id !== announcement.id)
-      .slice(0, 3);
-  }, [announcement.id]);
+  const isMarketTrend = announcement.sourceType === 'market_trend';
+  const safeExternalUrl = getSafeSourceUrl(announcement.sourceUrl);
+  const publisherInitials =
+    announcement.publisherAvatarInitials || (isMarketTrend ? 'TN' : 'UA');
 
   const handleShare = () => {
     if (navigator.clipboard) {
@@ -128,27 +173,32 @@ export const AnnouncementDetailsView = ({
             </span>
           )}
 
-          <span className="announcement-platform-tag">
-            <Info size={12} />
-            <span>Platform Announcement</span>
+          <span className={`announcement-platform-tag ${isMarketTrend ? 'market-source' : 'official-source'}`}>
+            {isMarketTrend ? <Globe size={12} /> : <ShieldCheck size={12} />}
+            <span>
+              {isMarketTrend
+                ? 'External Tech News'
+                : 'UpSkillR Official Announcement'}
+            </span>
           </span>
         </div>
 
         <h1 className="announcement-hero-title">{announcement.title}</h1>
 
-        <p className="announcement-lead-description">
-          {announcement.description}
-        </p>
-
         {/* Publisher & Meta Row */}
         <div className="announcement-meta-bar">
           <div className="author-card">
             <div className="author-avatar">
-              <span>UA</span>
+              <span>{publisherInitials}</span>
             </div>
             <div className="author-details">
-              <span className="author-name">{announcement.publisherName}</span>
-              <span className="author-role">{announcement.publisherRole || 'Platform Editorial'}</span>
+              <span className="author-name">
+                {announcement.publisherName || (isMarketTrend ? 'Tech News' : 'UpSkillR Admin')}
+              </span>
+              <span className="author-role">
+                {announcement.publisherRole ||
+                  (isMarketTrend ? 'Industry Publication' : 'UpSkillR Administration')}
+              </span>
             </div>
           </div>
 
@@ -157,30 +207,47 @@ export const AnnouncementDetailsView = ({
               <Calendar size={14} />
               <span>{announcement.formattedDate}</span>
             </div>
-            <div className="meta-chip">
-              <Clock size={14} />
-              <span>{announcement.readTime || '4 min read'}</span>
-            </div>
+            {announcement.readTime && (
+              <div className="meta-chip">
+                <Clock size={14} />
+                <span>{announcement.readTime}</span>
+              </div>
+            )}
             {announcement.upcomingDate && (
               <div className="meta-chip highlight-upcoming">
                 <Sparkles size={14} />
                 <span>Status: {announcement.upcomingDate}</span>
               </div>
             )}
+            {isMarketTrend && safeExternalUrl && (
+              <a
+                href={safeExternalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="meta-chip external-source-link"
+              >
+                <span>Read Original Article</span>
+                <ExternalLink size={13} />
+              </a>
+            )}
           </div>
         </div>
       </header>
 
       {/* 3. COVER IMAGE BANNER */}
-      {announcement.coverImage && (
-        <div className="announcement-cover-container">
-          <img
-            src={announcement.coverImage}
-            alt={announcement.title}
-            className="announcement-cover-image"
-          />
-        </div>
-      )}
+      {(() => {
+        const heroCover = resolveCoverImageUrl(announcement.coverImage, announcement.category);
+        if (!heroCover) return null;
+        return (
+          <div className="announcement-cover-container">
+            <img
+              src={heroCover}
+              alt={announcement.title}
+              className="announcement-cover-image"
+            />
+          </div>
+        );
+      })()}
 
       {/* 4. MAIN ARTICLE CONTENT BODY */}
       <div className="announcement-content-container">
@@ -295,33 +362,49 @@ export const AnnouncementDetailsView = ({
           </div>
 
           <div className="related-cards-grid">
-            {relatedAnnouncements.map((rel) => (
-              <div
-                key={rel.id}
-                className="related-card"
-                onClick={() => onSelectAnnouncement && onSelectAnnouncement(rel)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    onSelectAnnouncement && onSelectAnnouncement(rel);
-                  }
-                }}
-              >
-                <div className="related-card-img-wrap">
-                  <img src={rel.coverImage} alt={rel.title} loading="lazy" />
-                  <span className="related-category-chip">{rel.category}</span>
+            {relatedAnnouncements.map((rel) => {
+              const relCoverUrl = resolveCoverImageUrl(rel.coverImage, rel.category);
+              const relHasCover = Boolean(relCoverUrl);
+              const relIsExternal = rel.sourceType === 'market_trend' || Boolean(rel.openExternal);
+              return (
+                <div
+                  key={rel.id || rel.slug}
+                  className="related-card"
+                  onClick={() => onSelectAnnouncement && onSelectAnnouncement(rel)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectAnnouncement && onSelectAnnouncement(rel);
+                    }
+                  }}
+                >
+                  <div className={`related-card-img-wrap ${relHasCover ? '' : 'visual-fallback'}`}>
+                    {relHasCover && (
+                      <img
+                        src={relCoverUrl}
+                        alt={rel.title}
+                        loading="lazy"
+                        onError={(e) => {
+                          e.currentTarget.style.display = 'none';
+                          e.currentTarget.parentElement.classList.add('visual-fallback');
+                        }}
+                      />
+                    )}
+                    <span className="related-category-chip">{rel.category}</span>
+                  </div>
+                  <div className="related-card-info">
+                    <h4 className="related-card-title">{rel.title}</h4>
+                    <p className="related-card-desc">{rel.description}</p>
+                    <span className="related-read-more">
+                      <span>{relIsExternal ? 'Open Article' : 'Read Article'}</span>
+                      {relIsExternal ? <ExternalLink size={12} /> : <ArrowRight size={12} />}
+                    </span>
+                  </div>
                 </div>
-                <div className="related-card-info">
-                  <h4 className="related-card-title">{rel.title}</h4>
-                  <p className="related-card-desc">{rel.description}</p>
-                  <span className="related-read-more">
-                    <span>Read Article</span>
-                    <ArrowRight size={12} />
-                  </span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
