@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { AlertTriangle, ExternalLink, Loader2 } from 'lucide-react';
 import { API_BASE } from '../../../config/api';
+import { emitSyncEvent, useSyncEvent } from '../../../utils/syncEvents';
 
 const STATUS_PRIORITY = {
   Pending: 0,
@@ -62,6 +63,8 @@ export function InstructorIssuesView({ onIssuesRead }) {
     fetchAndMarkRead();
   }, [fetchAndMarkRead]);
 
+  useSyncEvent('issues_updated', fetchAndMarkRead);
+
   const handleStatusChange = async (issueId, newStatus) => {
     setUpdatingId(issueId);
     setError('');
@@ -82,6 +85,7 @@ export function InstructorIssuesView({ onIssuesRead }) {
       setIssues((prev) =>
         sortInstructorIssues(prev.map((item) => (item._id === issueId ? data.issue : item)))
       );
+      emitSyncEvent('issues_updated');
     } catch (err) {
       setError(err.message || 'Failed to update status.');
     } finally {

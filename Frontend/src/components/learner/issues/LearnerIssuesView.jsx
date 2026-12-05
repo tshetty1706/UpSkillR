@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { AlertTriangle, Trash2, Loader2 } from 'lucide-react';
 import { API_BASE } from '../../../config/api';
+import { emitSyncEvent, useSyncEvent } from '../../../utils/syncEvents';
 
 const STEPS = ['Pending', 'In Progress', 'Completed'];
 
@@ -91,6 +92,8 @@ export function LearnerIssuesView() {
     fetchIssues();
   }, [fetchIssues]);
 
+  useSyncEvent('issues_updated', fetchIssues);
+
   const handleDelete = async (issueId) => {
     setDeletingId(issueId);
     setError('');
@@ -106,6 +109,7 @@ export function LearnerIssuesView() {
       }
       setIssues((prev) => prev.filter((item) => item._id !== issueId));
       setConfirmDeleteId(null);
+      emitSyncEvent('issues_updated');
     } catch (err) {
       setError(err.message || 'Failed to delete issue.');
     } finally {
