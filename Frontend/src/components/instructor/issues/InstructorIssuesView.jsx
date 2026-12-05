@@ -97,7 +97,7 @@ export function InstructorIssuesView({ onIssuesRead }) {
   };
 
   return (
-    <div style={{ padding: '24px', maxWidth: '1120px', margin: '0 auto' }}>
+    <div style={{ width: '100%' }}>
       <div style={{ marginBottom: '24px' }}>
         <h1 style={{ fontSize: '24px', fontWeight: 700, margin: 0 }}>Issues</h1>
         <p style={{ margin: '6px 0 0', opacity: 0.75, fontSize: '14px' }}>
