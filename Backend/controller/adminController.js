@@ -452,14 +452,43 @@ exports.getAnnouncements = async (req, res) => {
  */
 exports.createAnnouncement = async (req, res) => {
   try {
-    const { title, message } = req.body;
+    const { title, message, category, coverImage } = req.body;
     if (!title || !title.trim() || !message || !message.trim()) {
       return res.status(400).json({ success: false, message: 'Title and message are required.' });
     }
 
+    const {
+      TRENDING_CATEGORIES,
+      DEFAULT_UPCOMING_COURSES_COVER,
+      validateCoverImageUrl,
+      classifyTechCategory
+    } = require('../utils/trendingCategoryHelper');
+
+    const cleanTitle = title.trim();
+    const cleanMessage = message.trim();
+    const explicitCategory = TRENDING_CATEGORIES.find(
+      (c) => c !== 'All Updates' && c.toLowerCase() === String(category || '').trim().toLowerCase()
+    ) || '';
+
+    const effectiveCategory =
+      explicitCategory ||
+      classifyTechCategory({
+        title: cleanTitle,
+        description: cleanMessage,
+        explicitCategory: '',
+        allowUpcoming: true
+      });
+
+    const explicitCover = validateCoverImageUrl(coverImage);
+    const resolvedCover =
+      explicitCover ||
+      (effectiveCategory === 'Upcoming Courses' ? DEFAULT_UPCOMING_COURSES_COVER : '');
+
     const announcement = await AdminAnnouncement.create({
-      title: title.trim(),
-      message: message.trim(),
+      title: cleanTitle,
+      message: cleanMessage,
+      category: explicitCategory || (effectiveCategory === 'Upcoming Courses' ? 'Upcoming Courses' : ''),
+      coverImage: resolvedCover,
       audience: 'All users',
       adminName: req.user?.fullName || 'Administrator',
       adminEmail: req.user?.email || ''
@@ -508,5 +537,24 @@ exports.deleteAnnouncement = async (req, res) => {
   } catch (error) {
     console.error('Admin deleteAnnouncement error:', error);
     return res.status(500).json({ success: false, message: 'Failed to delete announcement.' });
+  }
+};
+
+exports.refreshMarketTrends = async (req, res) => {
+  try {
+    const { refreshDailyMarketTrends } = require('../services/marketTrendsService');
+    const result = await refreshDailyMarketTrends({
+      force: true,
+      triggeredBy: `admin:${req.user?.id || 'admin'}`
+    });
+    return res.status(200).json({
+      success: true,
+      refreshed: Boolean(result.refreshed),
+      itemCount: Array.isArray(result.items) ? result.items.length : 0,
+      lastSuccessfulRefreshAt: result.lastSuccessfulRefreshAt || null
+    });
+  } catch (error) {
+    console.error('Admin refreshMarketTrends error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to refresh market trends.' });
   }
 };

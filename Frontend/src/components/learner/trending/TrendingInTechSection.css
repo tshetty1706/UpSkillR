@@ -65,17 +65,30 @@
   }
 }
 
-.editorial-preview-pill {
+.feed-source-summary-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 8px;
+  padding: 3px 10px;
   border-radius: 9999px;
   font-size: 0.72rem;
-  font-weight: 500;
+  font-weight: 600;
   background: var(--surface-muted);
   color: var(--text-muted);
-  border: 1px dashed var(--border);
+  border: 1px solid var(--border-subtle);
+}
+
+.feed-source-summary-pill.official,
+.feed-source-summary-pill.hybrid {
+  background: var(--brand-soft);
+  color: var(--brand-primary);
+  border-color: var(--stats-border);
+}
+
+.feed-source-summary-pill.market {
+  background: var(--color-info-bg);
+  color: var(--color-info);
+  border-color: var(--border-subtle);
 }
 
 .trending-section-title {
@@ -261,6 +274,36 @@
   background: var(--course-hero-bg);
 }
 
+.trending-source-attribution-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.card-origin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.card-origin-pill.origin-official {
+  background: var(--brand-soft);
+  color: var(--brand-primary);
+  border: 1px solid var(--stats-border);
+}
+
+.card-origin-pill.origin-market {
+  background: var(--color-info-bg);
+  color: var(--color-info);
+  border: 1px solid var(--border-subtle);
+}
+
 .trending-card-img {
   width: 100%;
   height: 100%;
@@ -443,6 +486,13 @@
   box-shadow: 0 0 8px var(--brand-emerald-glow);
 }
 
+.publisher-avatar.market-avatar {
+  background: var(--surface-muted);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  box-shadow: none;
+}
+
 .publisher-text-box {
   display: flex;
   flex-direction: column;
@@ -571,7 +621,86 @@
   border: none;
   cursor: pointer;
   transition: all 0.18s ease;
-  min-height: 40px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.empty-icon-wrap.error-icon {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+/* ─── Loading Skeletons ─── */
+.trending-card-skeleton {
+  pointer-events: none;
+  cursor: default;
+}
+
+.skeleton-visual {
+  width: 100%;
+  height: 154px;
+  background: var(--surface-muted);
+}
+
+.skeleton-line {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--surface-muted);
+  width: 100%;
+}
+
+.skeleton-line.title {
+  height: 18px;
+  width: 85%;
+  margin-bottom: 4px;
+}
+
+.skeleton-line.short {
+  width: 62%;
+}
+
+.skeleton-line.mini {
+  width: 110px;
+  height: 11px;
+}
+
+.skeleton-footer-row {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.skeleton-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--surface-muted);
+  flex-shrink: 0;
+}
+
+.shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+  animation: trending-shimmer 1.4s infinite;
+}
+
+@keyframes trending-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
 }
 
 .btn-reset-filter:hover {

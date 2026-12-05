@@ -190,6 +190,7 @@ export function AdminDashboard({ user, onLogout }) {
   const [announcements, setAnnouncements] = useState([]);
   const [showCreateAnnouncement, setShowCreateAnnouncement] = useState(false);
   const [newAnnouncementTitle, setNewAnnouncementTitle] = useState('');
+  const [newAnnouncementCategory, setNewAnnouncementCategory] = useState('Technology Trends');
   const [newAnnouncementMessage, setNewAnnouncementMessage] = useState('');
   const [annSubmitting, setAnnSubmitting] = useState(false);
   const [annFeedback, setAnnFeedback] = useState({ type: '', message: '' });
@@ -1733,7 +1734,7 @@ export function AdminDashboard({ user, onLogout }) {
                           </div>
                           <p className="admin-ann-message">{ann.message}</p>
                           <div className="admin-ann-meta">
-                            {ann.audience || 'All users'}
+                            {ann.category ? `${ann.category} · ` : ''}{ann.audience || 'All users'}
                           </div>
                         </div>
                       </div>
@@ -2465,6 +2466,7 @@ export function AdminDashboard({ user, onLogout }) {
                     credentials: 'include',
                     body: JSON.stringify({
                       title: newAnnouncementTitle.trim(),
+                      category: newAnnouncementCategory,
                       message: newAnnouncementMessage.trim()
                     })
                   });
@@ -2476,6 +2478,7 @@ export function AdminDashboard({ user, onLogout }) {
                   const saved = data.announcement;
                   setAnnouncements((prev) => [{ ...saved, id: saved._id || `ann-${Date.now()}` }, ...prev]);
                   setNewAnnouncementTitle('');
+                  setNewAnnouncementCategory('Technology Trends');
                   setNewAnnouncementMessage('');
                   setShowCreateAnnouncement(false);
                   setAnnFeedback({ type: 'success', message: data.message || 'Announcement published successfully.' });
@@ -2497,6 +2500,24 @@ export function AdminDashboard({ user, onLogout }) {
                   onChange={(e) => setNewAnnouncementTitle(e.target.value)}
                   required
                 />
+              </div>
+
+              <div className="admin-form-group">
+                <label htmlFor="ann-category-input" className="admin-form-label">Category</label>
+                <select
+                  id="ann-category-input"
+                  className="admin-form-select"
+                  value={newAnnouncementCategory}
+                  onChange={(e) => setNewAnnouncementCategory(e.target.value)}
+                >
+                  <option value="Technology Trends">Technology Trends</option>
+                  <option value="Upcoming Courses">Upcoming Courses</option>
+                  <option value="AI & Machine Learning">AI & Machine Learning</option>
+                  <option value="Web Development">Web Development</option>
+                  <option value="Cybersecurity">Cybersecurity</option>
+                  <option value="Cloud & DevOps">Cloud & DevOps</option>
+                  <option value="Career & Industry">Career & Industry</option>
+                </select>
               </div>
 
               <div className="admin-form-group">

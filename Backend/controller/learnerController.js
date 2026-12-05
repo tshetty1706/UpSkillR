@@ -1461,3 +1461,25 @@ exports.getLearnerBadges = async (req, res) => {
     return res.status(500).json({ success: false, message: 'Failed to fetch badges.' });
   }
 };
+
+/**
+ * ─── 16. GET /api/learners/me/trending — Hybrid Admin Announcements & Market Trends Feed ───
+ */
+exports.getLearnerTrending = async (req, res) => {
+  try {
+    const learnerId = req.user.id;
+    const { getLearnerTrendingFeed } = require('../services/trendingFeedService');
+    const feed = await getLearnerTrendingFeed(learnerId);
+
+    return res.status(200).json({
+      success: true,
+      items: feed.items,
+      categories: feed.categories,
+      categoryCounts: feed.categoryCounts,
+      meta: feed.meta
+    });
+  } catch (error) {
+    console.error('Error fetching learner trending feed:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load trending updates.' });
+  }
+};

@@ -90,6 +90,9 @@ router.get('/me/notifications/course/:courseId/unread-counts', notificationContr
 router.patch('/me/notifications/course/:courseId/mark-section-read', notificationController.markCourseSectionNotificationsAsRead);
 router.patch('/me/notifications/:id/read', notificationController.markNotificationAsRead);
 
+// Hybrid Admin Announcements & Real-Time Market Trends
+router.get('/me/trending', learnerController.getLearnerTrending);
+
 // Account Deletion (Email OTP Only — Step 2: Send OTP, Step 2b: Resend, Step 3: Verify OTP, Step 4: Confirm Deletion)
 router.post('/me/delete-account/send-otp', learnerController.requestDeleteAccountOtp);
 router.post('/me/delete-account/verify-password', learnerController.requestDeleteAccountOtp); // Backward-compatibility alias

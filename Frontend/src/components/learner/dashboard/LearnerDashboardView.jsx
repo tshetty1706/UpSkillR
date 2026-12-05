@@ -20,6 +20,12 @@ export const LearnerDashboardView = ({
   onNavigateToCourse,
   onSelectView,
   onSelectAnnouncement,
+  trendingItems = [],
+  trendingCategories = ['All Updates'],
+  trendingCategoryCounts = { 'All Updates': 0 },
+  trendingLoading = false,
+  trendingError = null,
+  onRetryTrending,
   loading = false
 }) => {
   // Extract user display name (First name or full name)
@@ -149,6 +155,12 @@ export const LearnerDashboardView = ({
 
       {/* 4. Trending in Tech Section (Platform Announcements & Industry Trends) */}
       <TrendingInTechSection
+        items={trendingItems}
+        categories={trendingCategories}
+        categoryCounts={trendingCategoryCounts}
+        loading={trendingLoading}
+        error={trendingError}
+        onRetry={onRetryTrending}
         onSelectAnnouncement={(announcement) => {
           if (onSelectAnnouncement) {
             onSelectAnnouncement(announcement);

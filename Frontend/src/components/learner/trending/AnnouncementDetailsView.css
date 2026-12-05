@@ -177,7 +177,35 @@
   border: 1px solid var(--border-subtle);
   padding: 3px 9px;
   border-radius: 9999px;
-  font-weight: 500;
+  font-weight: 600;
+}
+
+.announcement-platform-tag.official-source {
+  background: var(--brand-soft);
+  color: var(--brand-primary);
+  border-color: var(--stats-border);
+}
+
+.announcement-platform-tag.market-source {
+  background: var(--color-info-bg);
+  color: var(--color-info);
+  border-color: var(--border-subtle);
+}
+
+.external-source-link {
+  padding: 6px 12px;
+  border-radius: var(--radius-md, 8px);
+  background: var(--brand-primary);
+  color: var(--btn-primary-text);
+  font-weight: 700;
+  text-decoration: none;
+  min-height: 44px;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.external-source-link:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
 }
 
 .announcement-hero-title {
@@ -577,6 +605,10 @@
   position: relative;
   overflow: hidden;
   background: #090F13;
+}
+
+.related-card-img-wrap.visual-fallback {
+  background: var(--course-hero-bg);
 }
 
 .related-card-img-wrap img {
