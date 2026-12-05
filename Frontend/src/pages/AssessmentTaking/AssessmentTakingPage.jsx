@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { useExamMode } from '../../hooks/useExamMode';
 import {
   Clock,
   ArrowLeft,
@@ -64,6 +65,10 @@ export const AssessmentTakingPage = ({
 
   // Review / Results state
   const [isReviewMode, setIsReviewMode] = useState(false);
+  const [examReady, setExamReady] = useState(() => !!document.fullscreenElement);
+  const [fullscreenError, setFullscreenError] = useState('');
+  const [violationMessage, setViolationMessage] = useState('');
+  const [departureWarning, setDepartureWarning] = useState('');
   const [resultData, setResultData] = useState(null);
   const [officialSummary, setOfficialSummary] = useState(null);
   const [reviewQuestions, setReviewQuestions] = useState([]);
@@ -249,6 +254,7 @@ export const AssessmentTakingPage = ({
         setOfficialSummary(data.officialAttempt || null);
         setReviewQuestions(data.review?.questions || []);
         setIsReviewMode(true);
+      await exitFullscreenSafely();
         return;
       }
 
@@ -383,6 +389,7 @@ export const AssessmentTakingPage = ({
       setOfficialSummary(data.officialAttempt || null);
       setReviewQuestions(data.review?.questions || []);
       setIsReviewMode(true);
+      await exitFullscreenSafely();
       window.dispatchEvent(new Event('upskillr_points_updated'));
       window.dispatchEvent(new Event('upskillr_leaderboard_updated'));
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -419,9 +426,43 @@ export const AssessmentTakingPage = ({
     }
   };
 
+  const handleViolationSubmit = useCallback(async (reason) => {
+    if (isReviewMode || !attemptId) return;
+    try {
+      setIsSubmitting(true);
+      const res = await fetch(`${API_BASE}/courses/${courseId}/assessments/${assessmentId}/attempt/${attemptId}/violation`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...getAuthHeader()
+        },
+        credentials: 'include',
+        body: JSON.stringify({ reason })
+      });
+      const data = await res.json();
+      sessionStorage.removeItem(`upskillr_assess_answers_${attemptId}`);
+      setViolationMessage(
+        data.message || 'Assessment automatically submitted with 0 marks due to an examination rule violation.'
+      );
+      setIsReviewMode(true);
+    } catch (err) {
+      console.error('Assessment violation submit error:', err);
+      setViolationMessage('Assessment automatically submitted with 0 marks due to an examination rule violation.');
+      setIsReviewMode(true);
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [courseId, assessmentId, attemptId, isReviewMode]);
+
+  const { requestFullscreen, exitFullscreenSafely, examProtectionProps } = useExamMode({
+    isExamActive: examReady && !isReviewMode && !isSubmitting && !!attemptId,
+    onViolation: handleViolationSubmit,
+    onWarning: (msg) => setDepartureWarning(msg)
+  });
+
   // Wall-clock server-synchronized countdown timer (immune to tab switching throttling)
   useEffect(() => {
-    if (!attemptId || isLoading || isReviewMode || isSubmitting || !expiresAtMsRef.current) return;
+    if (!examReady || !attemptId || isLoading || isReviewMode || isSubmitting || !expiresAtMsRef.current) return;
 
     const tick = () => {
       if (!expiresAtMsRef.current) return;
@@ -545,6 +586,11 @@ export const AssessmentTakingPage = ({
 
     return (
       <div className="assessment-taking-page review-mode">
+        {violationMessage && (
+          <div style={{ background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.4)', color: '#ef4444', padding: '12px 16px', borderRadius: '8px', margin: '16px auto', maxWidth: '860px', fontWeight: 600 }}>
+            {violationMessage}
+          </div>
+        )}
         <header className="ass-top-bar">
           <div className="ass-top-left">
             <button type="button" className="btn-ass-back" onClick={handleBackToAssessments}>
@@ -865,6 +911,11 @@ export const AssessmentTakingPage = ({
 
     return (
       <div className="assessment-taking-page review-mode">
+        {violationMessage && (
+          <div style={{ background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.4)', color: '#ef4444', padding: '12px 16px', borderRadius: '8px', margin: '16px auto', maxWidth: '860px', fontWeight: 600 }}>
+            {violationMessage}
+          </div>
+        )}
         <header className="ass-top-bar">
           <div className="ass-top-left">
             <button type="button" className="btn-ass-back" onClick={handleBackToAssessments}>
@@ -1141,8 +1192,55 @@ export const AssessmentTakingPage = ({
   const answeredCount = questions.filter((q, i) => isQuestionAnswered(q, i)).length;
   const unansweredCount = Math.max(0, totalQuestions - answeredCount);
 
+  if (!isReviewMode && !examReady) {
+    return (
+      <div className="assessment-taking-page centered-state">
+        <div className="assess-error-card" style={{ maxWidth: '520px', textAlign: 'left', border: '1px solid #0A4F25' }}>
+          <h2 style={{ marginBottom: '12px', color: '#0A4F25' }}>Examination Rules</h2>
+          <ul style={{ marginBottom: '18px', paddingLeft: '20px', lineHeight: 1.65 }}>
+            <li>Your examination will run in fullscreen mode.</li>
+            <li>Switching browser tabs or minimizing the browser will result in automatic submission.</li>
+            <li>Exiting fullscreen mode will result in automatic submission.</li>
+            <li>If a violation is detected, your attempt will be submitted with <strong>0 marks</strong>.</li>
+            <li>Copying or pasting examination content is restricted.</li>
+          </ul>
+          {fullscreenError && (
+            <p style={{ color: '#ef4444', marginBottom: '14px', fontSize: '0.9rem' }}>{fullscreenError}</p>
+          )}
+          <div style={{ display: 'flex', gap: '12px' }}>
+            <button
+              style={{ backgroundColor: '#0A4F25', color: '#fff', padding: '10px 18px', borderRadius: '8px', border: 'none', cursor: 'pointer', fontWeight: 600 }}
+              onClick={async () => {
+                setFullscreenError('');
+                const ok = await requestFullscreen();
+                if (!ok) {
+                  setFullscreenError('Fullscreen permission was denied. Please allow fullscreen and try again.');
+                  return;
+                }
+                setExamReady(true);
+              }}
+            >
+              I Understand, Start Exam
+            </button>
+            <button
+              style={{ padding: '10px 18px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.2)', background: 'transparent', color: 'inherit', cursor: 'pointer' }}
+              onClick={() => window.history.back()}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="assessment-taking-page active-mode">
+    <div className="assessment-taking-page active-mode" {...examProtectionProps}>
+      {departureWarning && (
+        <div style={{ background: 'rgba(245, 158, 11, 0.14)', border: '1px solid rgba(245, 158, 11, 0.45)', color: '#f59e0b', padding: '10px 16px', borderRadius: '8px', margin: '12px auto 0', maxWidth: '900px', fontWeight: 600, fontSize: '0.9rem' }}>
+          <strong>Warning: Examination Violation</strong> — {departureWarning}
+        </div>
+      )}
       {/* Top Bar */}
       <header className="ass-top-bar">
         <div className="ass-top-left">

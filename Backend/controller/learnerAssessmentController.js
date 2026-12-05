@@ -894,3 +894,63 @@ exports.submitAssessmentAttempt = async (req, res) => {
     return res.status(500).json({ success: false, message: 'Failed to submit assessment attempt.' });
   }
 };
+
+
+/**
+ * POST /api/courses/:courseId/assessments/:assessmentId/attempt/:attemptId/violation
+ * Atomically submits an in_progress assessment attempt with 0 marks due to an examination violation.
+ */
+exports.submitAssessmentViolation = async (req, res) => {
+  try {
+    const { courseId, assessmentId, attemptId } = req.params;
+    const learnerId = req.user.id;
+    const allowedReasons = ['TAB_SWITCH', 'FULLSCREEN_EXIT', 'PAGE_HIDDEN'];
+    const reason = allowedReasons.includes(req.body?.reason) ? req.body.reason : 'TAB_SWITCH';
+    const now = new Date();
+
+    const updated = await AssessmentAttempt.findOneAndUpdate(
+      {
+        _id: attemptId,
+        courseId,
+        assessmentId,
+        learnerId,
+        submissionStatus: 'in_progress'
+      },
+      {
+        $set: {
+          submissionStatus: 'submitted',
+          totalScore: 0,
+          percentage: 0,
+          resultStatus: 'FAIL',
+          submittedAt: now,
+          submittedDueToViolation: true,
+          violationReason: reason,
+          violationTimestamp: now
+        }
+      },
+      { new: true }
+    );
+
+    if (!updated) {
+      const existing = await AssessmentAttempt.findOne({ _id: attemptId, courseId, assessmentId, learnerId });
+      if (!existing) {
+        return res.status(404).json({ success: false, message: 'Assessment attempt not found.' });
+      }
+      return res.status(200).json({
+        success: true,
+        alreadySubmitted: true,
+        message: 'Attempt was already finalized.',
+        attempt: existing
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Assessment automatically submitted with 0 marks due to examination violation.',
+      attempt: updated
+    });
+  } catch (error) {
+    console.error('submitAssessmentViolation error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to record assessment violation.' });
+  }
+};

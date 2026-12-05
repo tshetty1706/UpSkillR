@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useExamMode } from '../../hooks/useExamMode';
 import {
   Clock,
   ArrowLeft,
@@ -53,6 +54,10 @@ export const QuizTakingPage = ({
   }, [answers, attemptId]);
   const [remainingSeconds, setRemainingSeconds] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [examReady, setExamReady] = useState(() => !!document.fullscreenElement);
+  const [fullscreenError, setFullscreenError] = useState('');
+  const [violationMessage, setViolationMessage] = useState('');
+  const [departureWarning, setDepartureWarning] = useState('');
   const [isRetaking, setIsRetaking] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const autoSubmittedRef = useRef(false);
@@ -60,6 +65,49 @@ export const QuizTakingPage = ({
   // Results & Review State
   const [isReviewMode, setIsReviewMode] = useState(false);
   const [resultData, setResultData] = useState(null);
+
+  const handleViolationSubmit = useCallback(async (reason) => {
+    if (autoSubmittedRef.current || isReviewMode) return;
+    autoSubmittedRef.current = true;
+    try {
+      setIsSubmitting(true);
+      const res = await fetch(`${API_BASE}/courses/${courseId}/quizzes/${quizId}/attempt/${attemptId}/violation`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...getAuthHeader()
+        },
+        credentials: 'include',
+        body: JSON.stringify({ reason })
+      });
+      const data = await res.json();
+      sessionStorage.removeItem(`upskillr_quiz_answers_${attemptId}`);
+      setViolationMessage(
+        data.message || 'Quiz automatically submitted with 0 marks due to an examination rule violation.'
+      );
+      setResultData({
+        totalScore: 0,
+        maxScore: data.attempt?.maxScore || 0,
+        percentage: 0,
+        passed: false,
+        submittedDueToViolation: true,
+        violationReason: reason
+      });
+      setIsReviewMode(true);
+    } catch (err) {
+      console.error('Quiz violation submit error:', err);
+      setViolationMessage('Quiz automatically submitted with 0 marks due to an examination rule violation.');
+      setIsReviewMode(true);
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [courseId, quizId, attemptId, isReviewMode]);
+
+  const { requestFullscreen, exitFullscreenSafely, examProtectionProps } = useExamMode({
+    isExamActive: examReady && !isReviewMode && !isSubmitting,
+    onViolation: handleViolationSubmit,
+    onWarning: (msg) => setDepartureWarning(msg)
+  });
   const [reviewQuestions, setReviewQuestions] = useState([]);
 
   const getAuthHeader = () => {
@@ -159,6 +207,7 @@ export const QuizTakingPage = ({
 
       // DO NOT REDIRECT! Render results immediately on the same page.
       sessionStorage.removeItem(`upskillr_quiz_answers_${attemptId}`);
+      await exitFullscreenSafely();
       setResultData(data.result);
       setReviewQuestions(data.review?.questions || []);
       setIsReviewMode(true);
@@ -205,7 +254,7 @@ export const QuizTakingPage = ({
 
   // 4. Countdown Timer Interval
   useEffect(() => {
-    if (isReviewMode || remainingSeconds === null || isSubmitting) return;
+    if (!examReady || isReviewMode || remainingSeconds === null || isSubmitting) return;
 
     if (remainingSeconds <= 0) {
       if (!autoSubmittedRef.current) {
@@ -322,6 +371,11 @@ export const QuizTakingPage = ({
 
     return (
       <div className="quiz-taking-page review-mode">
+        {violationMessage && (
+          <div style={{ background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.4)', color: '#ef4444', padding: '12px 16px', borderRadius: '8px', margin: '16px auto', maxWidth: '860px', fontWeight: 600 }}>
+            {violationMessage}
+          </div>
+        )}
         {/* Top Header Bar */}
         <header className="quiz-top-bar review-header">
           <div className="quiz-top-left">
@@ -634,8 +688,53 @@ export const QuizTakingPage = ({
   const totalQuestions = questions.length;
   const unansweredCount = Math.max(0, totalQuestions - answeredCount);
 
+  if (!isReviewMode && !examReady) {
+    return (
+      <div className="quiz-taking-page" style={{ alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
+        <div className="quiz-error-card" style={{ maxWidth: '520px', textAlign: 'left', border: '1px solid #0A4F25' }}>
+          <h2 style={{ marginBottom: '12px', color: '#0A4F25' }}>Examination Rules</h2>
+          <ul style={{ marginBottom: '18px', paddingLeft: '20px', lineHeight: 1.65 }}>
+            <li>Your examination will run in fullscreen mode.</li>
+            <li>Switching browser tabs or minimizing the browser will result in automatic submission.</li>
+            <li>Exiting fullscreen mode will result in automatic submission.</li>
+            <li>If a violation is detected, your attempt will be submitted with <strong>0 marks</strong>.</li>
+            <li>Copying or pasting examination content is restricted.</li>
+          </ul>
+          {fullscreenError && (
+            <p style={{ color: '#ef4444', marginBottom: '14px', fontSize: '0.9rem' }}>{fullscreenError}</p>
+          )}
+          <div style={{ display: 'flex', gap: '12px' }}>
+            <button
+              className="quiz-btn-primary"
+              style={{ backgroundColor: '#0A4F25', color: '#fff', padding: '10px 18px', borderRadius: '8px', border: 'none', cursor: 'pointer', fontWeight: 600 }}
+              onClick={async () => {
+                setFullscreenError('');
+                const ok = await requestFullscreen();
+                if (!ok) {
+                  setFullscreenError('Fullscreen permission was denied. Please allow fullscreen and try again.');
+                  return;
+                }
+                setExamReady(true);
+              }}
+            >
+              I Understand, Start Exam
+            </button>
+            <button className="quiz-btn-secondary" onClick={() => window.history.back()}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="quiz-taking-page">
+    <div className="quiz-taking-page" {...examProtectionProps}>
+      {departureWarning && (
+        <div style={{ background: 'rgba(245, 158, 11, 0.14)', border: '1px solid rgba(245, 158, 11, 0.45)', color: '#f59e0b', padding: '10px 16px', borderRadius: '8px', margin: '12px auto 0', maxWidth: '900px', fontWeight: 600, fontSize: '0.9rem' }}>
+          <strong>Warning: Examination Violation</strong> — {departureWarning}
+        </div>
+      )}
       {/* ─── Distraction-Free Top Bar ─── */}
       <header className="quiz-top-bar">
         <div className="quiz-top-left">

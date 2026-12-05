@@ -149,6 +149,19 @@ const assessmentAttemptSchema = new mongoose.Schema({
     default: 'in_progress',
     index: true
   },
+  submittedDueToViolation: {
+    type: Boolean,
+    default: false
+  },
+  violationReason: {
+    type: String,
+    enum: ['TAB_SWITCH', 'FULLSCREEN_EXIT', 'PAGE_HIDDEN', null],
+    default: null
+  },
+  violationTimestamp: {
+    type: Date,
+    default: null
+  },
   generalFeedback: {
     type: String,
     default: ''

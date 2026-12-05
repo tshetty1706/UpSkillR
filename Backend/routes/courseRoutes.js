@@ -123,6 +123,7 @@ router.get('/:courseId/quizzes/:quizId/my-attempts', protect, requireLearner, qu
 router.post('/:courseId/quizzes/:quizId/start', protect, requireLearner, quizController.startQuizAttempt);
 router.get('/:courseId/quizzes/:quizId/attempt/:attemptId', protect, requireLearner, quizController.getQuizAttempt);
 router.post('/:courseId/quizzes/:quizId/attempt/:attemptId/submit', protect, requireLearner, quizController.submitQuizAttempt);
+router.post('/:courseId/quizzes/:quizId/attempt/:attemptId/violation', protect, requireLearner, quizController.submitQuizViolation);
 router.get('/:courseId/quizzes/:quizId/leaderboard', protect, requireLearner, quizController.getQuizLeaderboard);
 router.get('/:courseId/course-leaderboard', protect, requireLearner, quizController.getCourseLeaderboard);
 
@@ -139,6 +140,7 @@ router.post('/:courseId/assessments/:assessmentId/start', protect, requireLearne
 router.get('/:courseId/assessments/:assessmentId/attempt/:attemptId', protect, requireLearner, learnerAssessmentController.getAssessmentAttempt);
 router.patch('/:courseId/assessments/:assessmentId/attempt/:attemptId/answers', protect, requireLearner, learnerAssessmentController.saveAssessmentDraftAnswers);
 router.post('/:courseId/assessments/:assessmentId/attempt/:attemptId/submit', protect, requireLearner, learnerAssessmentController.submitAssessmentAttempt);
+router.post('/:courseId/assessments/:assessmentId/attempt/:attemptId/violation', protect, requireLearner, learnerAssessmentController.submitAssessmentViolation);
 
 
 // ─── 3. Instructor Course Management (Collection Level) ───
