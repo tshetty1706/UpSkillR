@@ -1195,9 +1195,23 @@ export const AssessmentTakingPage = ({
   if (!isReviewMode && !examReady) {
     return (
       <div className="assessment-taking-page centered-state">
-        <div className="assess-error-card" style={{ maxWidth: '520px', textAlign: 'left', border: '1px solid #0A4F25' }}>
-          <h2 style={{ marginBottom: '12px', color: '#0A4F25' }}>Examination Rules</h2>
-          <ul style={{ marginBottom: '18px', paddingLeft: '20px', lineHeight: 1.65 }}>
+        <div
+          className="assess-error-card"
+          style={{
+            maxWidth: '540px',
+            width: '100%',
+            textAlign: 'left',
+            padding: '28px 32px',
+            borderRadius: '16px',
+            backgroundColor: '#0c1410',
+            border: '1px solid rgba(34, 197, 94, 0.32)',
+            boxShadow: '0 20px 50px rgba(0, 0, 0, 0.55)'
+          }}
+        >
+          <h2 style={{ marginBottom: '14px', color: '#4ade80', fontSize: '20px', fontWeight: 700 }}>
+            Examination Rules
+          </h2>
+          <ul style={{ marginBottom: '22px', paddingLeft: '20px', lineHeight: 1.75, fontSize: '14.5px', color: '#d7e0db' }}>
             <li>Your examination will run in fullscreen mode.</li>
             <li>Switching browser tabs or minimizing the browser will result in automatic submission.</li>
             <li>Exiting fullscreen mode will result in automatic submission.</li>
@@ -1205,11 +1219,21 @@ export const AssessmentTakingPage = ({
             <li>Copying or pasting examination content is restricted.</li>
           </ul>
           {fullscreenError && (
-            <p style={{ color: '#ef4444', marginBottom: '14px', fontSize: '0.9rem' }}>{fullscreenError}</p>
+            <p style={{ color: '#f87171', marginBottom: '16px', fontSize: '0.9rem' }}>{fullscreenError}</p>
           )}
-          <div style={{ display: 'flex', gap: '12px' }}>
+          <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
             <button
-              style={{ backgroundColor: '#0A4F25', color: '#fff', padding: '10px 18px', borderRadius: '8px', border: 'none', cursor: 'pointer', fontWeight: 600 }}
+              style={{
+                backgroundColor: '#0A4F25',
+                color: '#ffffff',
+                minHeight: '44px',
+                padding: '10px 22px',
+                borderRadius: '10px',
+                border: '1px solid rgba(34, 197, 94, 0.45)',
+                cursor: 'pointer',
+                fontWeight: 600,
+                fontSize: '14px'
+              }}
               onClick={async () => {
                 setFullscreenError('');
                 const ok = await requestFullscreen();
@@ -1223,7 +1247,18 @@ export const AssessmentTakingPage = ({
               I Understand, Start Exam
             </button>
             <button
-              style={{ padding: '10px 18px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.2)', background: 'transparent', color: 'inherit', cursor: 'pointer' }}
+              type="button"
+              style={{
+                minHeight: '44px',
+                padding: '10px 20px',
+                borderRadius: '10px',
+                border: '1px solid rgba(255, 255, 255, 0.18)',
+                backgroundColor: 'rgba(255, 255, 255, 0.04)',
+                color: '#e2e8e4',
+                cursor: 'pointer',
+                fontWeight: 500,
+                fontSize: '14px'
+              }}
               onClick={() => window.history.back()}
             >
               Cancel
