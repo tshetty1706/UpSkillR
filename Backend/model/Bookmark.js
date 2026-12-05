@@ -1,23 +1,48 @@
 const mongoose = require('mongoose');
 
 const bookmarkSchema = new mongoose.Schema({
+  type: {
+    type: String,
+    enum: ['folder', 'bookmark'],
+    default: 'bookmark',
+    required: true,
+    index: true
+  },
   learnerId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Learner',
     required: true,
     index: true
   },
+  // ─── Folder-specific fields (type === 'folder') ───
+  name: {
+    type: String,
+    required: function () { return this.type === 'folder'; },
+    trim: true,
+    maxlength: 100
+  },
+  description: {
+    type: String,
+    default: '',
+    trim: true,
+    maxlength: 300
+  },
+  color: {
+    type: String,
+    default: '#10b981'
+  },
+  // ─── Bookmark-specific fields (type === 'bookmark') ───
   resourceType: {
     type: String,
     enum: ['course', 'lesson', 'video', 'article', 'note', 'quiz'],
     default: 'course',
-    required: true,
+    required: function () { return this.type !== 'folder'; },
     index: true
   },
   courseId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Course',
-    required: true,
+    required: function () { return this.type !== 'folder'; },
     index: true
   },
   resourceId: {
@@ -44,7 +69,7 @@ const bookmarkSchema = new mongoose.Schema({
   },
   title: {
     type: String,
-    required: true,
+    required: function () { return this.type !== 'folder'; },
     trim: true
   },
   courseTitle: {
@@ -79,7 +104,7 @@ const bookmarkSchema = new mongoose.Schema({
   },
   folderId: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'BookmarkFolder',
+    ref: 'Bookmark',
     default: null,
     index: true
   },
@@ -97,10 +122,16 @@ const bookmarkSchema = new mongoose.Schema({
   }
 });
 
-// Compound index to guarantee uniqueness per learner, course, resource, and type
+// Unified indexes
+bookmarkSchema.index({ learnerId: 1, type: 1 });
+bookmarkSchema.index({ learnerId: 1, folderId: 1 });
+bookmarkSchema.index(
+  { learnerId: 1, name: 1 },
+  { unique: true, partialFilterExpression: { type: 'folder' } }
+);
 bookmarkSchema.index(
   { learnerId: 1, courseId: 1, resourceId: 1, resourceType: 1 },
-  { unique: true }
+  { unique: true, partialFilterExpression: { type: 'bookmark' } }
 );
 
 module.exports = mongoose.model('Bookmark', bookmarkSchema, 'bookmarks');

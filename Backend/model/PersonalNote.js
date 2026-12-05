@@ -48,7 +48,7 @@ const personalNoteSchema = new mongoose.Schema({
   },
   folderId: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'BookmarkFolder',
+    ref: 'Bookmark',
     default: null,
     index: true
   },

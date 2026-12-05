@@ -1,6 +1,5 @@
 const mongoose = require('mongoose');
 const Bookmark = require('../model/Bookmark');
-const BookmarkFolder = require('../model/BookmarkFolder');
 const PersonalNote = require('../model/PersonalNote');
 const Course = require('../model/Course');
 const Enrolment = require('../model/Enrolment');
@@ -13,7 +12,7 @@ exports.getFolders = async (req, res) => {
   try {
     const learnerId = req.user.id;
 
-    const folders = await BookmarkFolder.find({ learnerId }).sort({ createdAt: -1 }).lean();
+    const folders = await Bookmark.find({ learnerId, type: 'folder' }).sort({ createdAt: -1 }).lean();
 
     // Compute item counts for each folder
     const enrichedFolders = await Promise.all(
@@ -61,7 +60,8 @@ exports.createFolder = async (req, res) => {
     const trimmedName = name.trim();
 
     // Check duplicate folder name for this learner
-    const existing = await BookmarkFolder.findOne({
+    const existing = await Bookmark.findOne({
+      type: 'folder',
       learnerId,
       name: { $regex: new RegExp(`^${trimmedName}$`, 'i') }
     });
@@ -70,7 +70,8 @@ exports.createFolder = async (req, res) => {
       return res.status(400).json({ success: false, message: 'A folder with this name already exists.' });
     }
 
-    const folder = await BookmarkFolder.create({
+    const folder = await Bookmark.create({
+      type: 'folder',
       learnerId,
       name: trimmedName,
       description: description ? description.trim() : '',
@@ -99,14 +100,15 @@ exports.updateFolder = async (req, res) => {
     const { id } = req.params;
     const { name, description, color } = req.body;
 
-    const folder = await BookmarkFolder.findOne({ _id: id, learnerId });
+    const folder = await Bookmark.findOne({ _id: id, learnerId, type: 'folder' });
     if (!folder) {
       return res.status(404).json({ success: false, message: 'Folder not found.' });
     }
 
     if (name && name.trim()) {
       const trimmedName = name.trim();
-      const duplicate = await BookmarkFolder.findOne({
+      const duplicate = await Bookmark.findOne({
+        type: 'folder',
         learnerId,
         _id: { $ne: id },
         name: { $regex: new RegExp(`^${trimmedName}$`, 'i') }
@@ -152,7 +154,7 @@ exports.deleteFolder = async (req, res) => {
     const learnerId = req.user.id;
     const { id } = req.params;
 
-    const folder = await BookmarkFolder.findOne({ _id: id, learnerId });
+    const folder = await Bookmark.findOne({ _id: id, learnerId, type: 'folder' });
     if (!folder) {
       return res.status(404).json({ success: false, message: 'Folder not found.' });
     }
@@ -161,7 +163,7 @@ exports.deleteFolder = async (req, res) => {
     await Bookmark.updateMany({ learnerId, folderId: id }, { $set: { folderId: null } });
     await PersonalNote.updateMany({ learnerId, folderId: id }, { $set: { folderId: null } });
 
-    await BookmarkFolder.findByIdAndDelete(id);
+    await Bookmark.findByIdAndDelete(id);
 
     return res.status(200).json({
       success: true,
@@ -182,7 +184,7 @@ exports.getBookmarks = async (req, res) => {
     const learnerId = req.user.id;
     const { courseId, resourceType, folderId, search } = req.query;
 
-    const query = { learnerId };
+    const query = { learnerId, type: { $ne: 'folder' } };
 
     if (courseId && courseId !== 'all') {
       query.courseId = courseId;
@@ -332,7 +334,7 @@ exports.addOrToggleBookmark = async (req, res) => {
     // Validate folderId if provided
     let validFolderId = null;
     if (folderId && mongoose.Types.ObjectId.isValid(folderId)) {
-      const folder = await BookmarkFolder.findOne({ _id: folderId, learnerId });
+      const folder = await Bookmark.findOne({ _id: folderId, learnerId, type: 'folder' });
       if (folder) validFolderId = folder._id;
     }
 
@@ -427,7 +429,7 @@ exports.moveBookmarkToFolder = async (req, res) => {
       if (!mongoose.Types.ObjectId.isValid(folderId)) {
         return res.status(400).json({ success: false, message: 'Invalid folder ID.' });
       }
-      const folder = await BookmarkFolder.findOne({ _id: folderId, learnerId });
+      const folder = await Bookmark.findOne({ _id: folderId, learnerId, type: 'folder' });
       if (!folder) {
         return res.status(404).json({ success: false, message: 'Folder not found.' });
       }
@@ -484,7 +486,7 @@ exports.getNotes = async (req, res) => {
     const learnerId = req.user.id;
     const { courseId, folderId, search } = req.query;
 
-    const query = { learnerId };
+    const query = { learnerId, type: { $ne: 'folder' } };
 
     if (courseId && courseId !== 'all') {
       query.courseId = courseId;
@@ -589,7 +591,7 @@ exports.createNote = async (req, res) => {
 
     let validFolderId = null;
     if (folderId && mongoose.Types.ObjectId.isValid(folderId)) {
-      const folder = await BookmarkFolder.findOne({ _id: folderId, learnerId });
+      const folder = await Bookmark.findOne({ _id: folderId, learnerId, type: 'folder' });
       if (folder) validFolderId = folder._id;
     }
 
@@ -705,7 +707,7 @@ exports.updateNote = async (req, res) => {
 
     if (folderId !== undefined) {
       if (folderId && folderId !== 'unorganized' && mongoose.Types.ObjectId.isValid(folderId)) {
-        const folder = await BookmarkFolder.findOne({ _id: folderId, learnerId });
+        const folder = await Bookmark.findOne({ _id: folderId, learnerId, type: 'folder' });
         note.folderId = folder ? folder._id : null;
       } else {
         note.folderId = null;
