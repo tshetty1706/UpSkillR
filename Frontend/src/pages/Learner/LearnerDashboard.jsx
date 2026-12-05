@@ -4,6 +4,7 @@ import { LearnerTopNav } from '../../components/learner/dashboard/LearnerTopNav'
 import { LearnerDashboardView } from '../../components/learner/dashboard/LearnerDashboardView';
 import { LearnerMyLearningView } from '../../components/learner/mylearning/LearnerMyLearningView';
 import { LearnerBookmarksView } from '../../components/learner/bookmarks/LearnerBookmarksView';
+import { LearnerIssuesView } from '../../components/learner/issues/LearnerIssuesView';
 import { LearnerAchievementsView } from '../../components/learner/achievements/LearnerAchievementsView';
 import { LearnerFeedbackView } from '../../components/learner/feedback/LearnerFeedbackView';
 import { LearnerExploreView } from '../../components/learner/explore/LearnerExploreView';
@@ -35,6 +36,7 @@ export const LearnerDashboard = ({ user }) => {
     if (p.includes('/trending/')) return 'trending-detail';
     if (p.includes('/my-learning')) return 'my-learning';
     if (p.includes('/bookmarks')) return 'bookmarks';
+    if (p.includes('/issues')) return 'issues';
     if (p.includes('/achievements')) return 'achievements';
     if (p.includes('/feedback')) return 'feedback';
     if (p.includes('/explore')) return 'explore';
@@ -490,6 +492,11 @@ export const LearnerDashboard = ({ user }) => {
                 onExploreCourses={() => handleSelectView('explore', '/learner/explore')}
                 loading={loading}
               />
+            )}
+
+            {/* Issues Reported Page */}
+            {activeView === 'issues' && (
+              <LearnerIssuesView />
             )}
 
             {/* Bookmarks Page */}

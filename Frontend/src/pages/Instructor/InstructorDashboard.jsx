@@ -10,6 +10,7 @@ import { InstructorQuestionsManager } from '../../components/instructor/question
 import { InstructorProfile } from '../../components/instructor/profile/InstructorProfile/InstructorProfile';
 import { InstructorAnalytics } from '../../components/instructor/analytics/InstructorAnalytics/InstructorAnalytics';
 import { InstructorAssessmentsReview } from '../../components/instructor/assessments/InstructorAssessmentsReview';
+import { InstructorIssuesView } from '../../components/instructor/issues/InstructorIssuesView';
 import { Mail, CheckCheck, ShieldAlert, LogOut } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { API_BASE } from '../../config/api';
@@ -50,6 +51,9 @@ export const InstructorDashboard = ({ user, onLogout }) => {
     }
     if (path.startsWith('/instructor/assessments')) {
       return { tab: 'assessments', courseId: null };
+    }
+    if (path.startsWith('/instructor/issues')) {
+      return { tab: 'issues', courseId: null };
     }
     if (path.startsWith('/instructor/analytics')) {
       return { tab: 'analytics', courseId: null };
@@ -230,6 +234,8 @@ export const InstructorDashboard = ({ user, onLogout }) => {
       nextPath = '/instructor/courses/create';
     } else if (tab === 'assessments') {
       nextPath = '/instructor/assessments';
+    } else if (tab === 'issues') {
+      nextPath = '/instructor/issues';
     } else if (tab === 'analytics') {
       nextPath = '/instructor/analytics';
     } else if (tab === 'inquiries') {
@@ -360,6 +366,8 @@ export const InstructorDashboard = ({ user, onLogout }) => {
 
       case 'assessments':
         return <InstructorAssessmentsReview user={user} />;
+      case 'issues':
+        return <InstructorIssuesView onIssuesRead={() => window.dispatchEvent(new Event('upskillr_issues_read'))} />;
 
       case 'inquiries':
         return <InstructorQuestionsManager />;

@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { API_BASE } from '../../../config/api';
 import {
   FileText,
   Award,
@@ -24,6 +25,55 @@ export const QuizInfoView = ({
   isBookmarked = false,
   onToggleBookmark
 }) => {
+  const [showIssueModal, setShowIssueModal] = useState(false);
+  const [issueDesc, setIssueDesc] = useState('');
+  const [issueSubmitting, setIssueSubmitting] = useState(false);
+  const [issueFeedback, setIssueFeedback] = useState({ type: '', message: '' });
+
+  const handleReportIssueSubmit = async (e) => {
+    e.preventDefault();
+    if (!issueDesc.trim()) return;
+    const courseId = quiz?.courseId || window.location.pathname.match(/\/(?:courses?(?:\/workspace)?|learn)\/([^/?#]+)/)?.[1];
+    if (!courseId) {
+      setIssueFeedback({ type: 'error', message: 'Unable to identify course for this issue.' });
+      return;
+    }
+    setIssueSubmitting(true);
+    setIssueFeedback({ type: '', message: '' });
+    try {
+      const token = sessionStorage.getItem('upskillr_token');
+      const res = await fetch(`${API_BASE}/issues`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          courseId,
+          itemType: 'quiz',
+          itemId: quiz?._id || quiz?.id || '',
+          itemTitle: quiz?.title || 'Quiz',
+          description: issueDesc.trim()
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setIssueFeedback({ type: 'error', message: data.message || 'Failed to submit issue.' });
+        return;
+      }
+      setIssueDesc('');
+      setIssueFeedback({ type: 'success', message: 'Issue reported to your instructor.' });
+      setTimeout(() => {
+        setShowIssueModal(false);
+        setIssueFeedback({ type: '', message: '' });
+      }, 1200);
+    } catch (err) {
+      setIssueFeedback({ type: 'error', message: 'Network error while submitting issue.' });
+    } finally {
+      setIssueSubmitting(false);
+    }
+  };
   const durationMins = quiz?.durationMinutes || 10;
   const totalQuestions = quiz?.totalQuestions || 0;
   const totalMarks = quiz?.totalMarks || totalQuestions;
@@ -215,12 +265,16 @@ export const QuizInfoView = ({
           </div>
         )}
 
-        {/* ─── Static Report An Issue Button ─── */}
+        {/* ─── Report An Issue Button ─── */}
         <div className="gfg-report-issue-section">
           <button
             type="button"
             className="btn-report-issue"
             title="Report an Issue"
+            onClick={() => {
+              setIssueFeedback({ type: '', message: '' });
+              setShowIssueModal(true);
+            }}
           >
             <AlertTriangle size={15} />
             Report An Issue
@@ -230,6 +284,81 @@ export const QuizInfoView = ({
           </p>
         </div>
       </div>
+
+      {showIssueModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.6)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+            zIndex: 100
+          }}
+          onClick={() => setShowIssueModal(false)}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '460px',
+              background: '#0d1411',
+              color: '#f3f6f4',
+              border: '1px solid rgba(255,255,255,0.12)',
+              borderRadius: '14px',
+              padding: '20px'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: '0 0 8px', fontSize: '18px' }}>Report an Issue</h3>
+            <p style={{ margin: '0 0 14px', fontSize: '13px', color: '#9aa9a0' }}>
+              Describe the issue you encountered in <strong>{quiz?.title || 'this quiz'}</strong>. It will be sent to your course instructor.
+            </p>
+            <form onSubmit={handleReportIssueSubmit}>
+              <textarea
+                rows={4}
+                placeholder="Describe the issue..."
+                value={issueDesc}
+                onChange={(e) => setIssueDesc(e.target.value)}
+                required
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(255,255,255,0.14)',
+                  background: '#090e0c',
+                  color: '#f3f6f4',
+                  fontSize: '13.5px',
+                  marginBottom: '12px',
+                  resize: 'vertical'
+                }}
+              />
+              {issueFeedback.message && (
+                <p style={{ margin: '0 0 12px', fontSize: '13px', color: issueFeedback.type === 'error' ? '#f87171' : '#4ade80' }}>
+                  {issueFeedback.message}
+                </p>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowIssueModal(false)}
+                  style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.15)', background: 'transparent', color: '#e2e8e4', cursor: 'pointer' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={issueSubmitting}
+                  style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#0A4F25', color: '#fff', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  {issueSubmitting ? 'Submitting...' : 'Submit Issue'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

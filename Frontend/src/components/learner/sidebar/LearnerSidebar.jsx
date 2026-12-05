@@ -3,6 +3,7 @@ import {
   LayoutDashboard,
   BookOpen,
   Bookmark,
+  AlertTriangle,
   Trophy,
   MessageSquare,
   Compass,
@@ -52,6 +53,12 @@ export const LearnerSidebar = ({
       label: 'Bookmarks & Notes',
       icon: Bookmark,
       path: '/learner/bookmarks'
+    },
+    {
+      id: 'issues',
+      label: 'Issues Reported',
+      icon: AlertTriangle,
+      path: '/learner/issues'
     },
     {
       id: 'achievements',
