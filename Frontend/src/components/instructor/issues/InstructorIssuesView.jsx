@@ -1,12 +1,24 @@
 import { useState, useEffect, useCallback } from 'react';
-import { AlertTriangle, Clock, Loader2 } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Loader2 } from 'lucide-react';
 import { API_BASE } from '../../../config/api';
 
-const STATUS_STYLE = {
-  Pending: { bg: 'rgba(245, 158, 11, 0.14)', border: 'rgba(245, 158, 11, 0.35)', color: '#fbbf24' },
-  'In Progress': { bg: 'rgba(59, 130, 246, 0.14)', border: 'rgba(59, 130, 246, 0.35)', color: '#60a5fa' },
-  Completed: { bg: 'rgba(34, 197, 94, 0.14)', border: 'rgba(34, 197, 94, 0.35)', color: '#4ade80' }
+const STATUS_PRIORITY = {
+  Pending: 0,
+  'In Progress': 1,
+  Completed: 2
 };
+
+function sortInstructorIssues(list) {
+  return [...list].sort((a, b) => {
+    const pA = STATUS_PRIORITY[a.status] ?? 99;
+    const pB = STATUS_PRIORITY[b.status] ?? 99;
+    if (pA !== pB) return pA - pB;
+    const tA = new Date(a.createdAt).getTime();
+    const tB = new Date(b.createdAt).getTime();
+    if (a.status === 'Completed') return tA - tB;
+    return tB - tA;
+  });
+}
 
 export function InstructorIssuesView({ onIssuesRead }) {
   const [issues, setIssues] = useState([]);
@@ -31,9 +43,8 @@ export function InstructorIssuesView({ onIssuesRead }) {
       if (!res.ok || !data.success) {
         throw new Error(data.message || 'Failed to load issues.');
       }
-      setIssues(data.issues || []);
+      setIssues(sortInstructorIssues(data.issues || []));
 
-      // Mark unread issues as read when instructor opens the Issues page
       await fetch(`${API_BASE}/issues/instructor/mark-read`, {
         method: 'PATCH',
         headers: getAuthHeaders(),
@@ -68,7 +79,9 @@ export function InstructorIssuesView({ onIssuesRead }) {
       if (!res.ok || !data.success) {
         throw new Error(data.message || 'Failed to update status.');
       }
-      setIssues((prev) => prev.map((item) => (item._id === issueId ? data.issue : item)));
+      setIssues((prev) =>
+        sortInstructorIssues(prev.map((item) => (item._id === issueId ? data.issue : item)))
+      );
     } catch (err) {
       setError(err.message || 'Failed to update status.');
     } finally {
@@ -76,8 +89,15 @@ export function InstructorIssuesView({ onIssuesRead }) {
     }
   };
 
+  const handleViewCourse = (courseId) => {
+    if (!courseId) return;
+    const targetPath = `/instructor/courses/${courseId}/workspace`;
+    window.history.pushState({}, '', targetPath);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+
   return (
-    <div style={{ padding: '24px', maxWidth: '1040px', margin: '0 auto' }}>
+    <div style={{ padding: '24px', maxWidth: '1120px', margin: '0 auto' }}>
       <div style={{ marginBottom: '24px' }}>
         <h1 style={{ fontSize: '24px', fontWeight: 700, margin: 0 }}>Issues</h1>
         <p style={{ margin: '6px 0 0', opacity: 0.75, fontSize: '14px' }}>
@@ -105,77 +125,81 @@ export function InstructorIssuesView({ onIssuesRead }) {
           </p>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          {issues.map((issue) => {
-            const st = STATUS_STYLE[issue.status] || STATUS_STYLE.Pending;
-            return (
-              <div
-                key={issue._id}
-                style={{
-                  padding: '18px 20px',
-                  borderRadius: '14px',
-                  border: '1px solid rgba(255,255,255,0.1)',
-                  background: 'rgba(255,255,255,0.02)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '10px'
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
-                  <div>
-                    <div style={{ fontSize: '15.5px', fontWeight: 600 }}>
-                      {issue.itemTitle || (issue.itemType === 'assessment' ? 'Assessment Issue' : 'Quiz Issue')}
-                    </div>
-                    <div style={{ fontSize: '13px', opacity: 0.75, marginTop: '2px' }}>
-                      Learner: {issue.learnerId?.fullName || 'Learner'} · Course: {issue.courseId?.title || 'Course'}
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <span
-                      style={{
-                        padding: '4px 12px',
-                        borderRadius: '999px',
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        background: st.bg,
-                        border: `1px solid ${st.border}`,
-                        color: st.color
-                      }}
-                    >
-                      {issue.status}
-                    </span>
-                    <select
-                      value={issue.status}
-                      disabled={updatingId === issue._id}
-                      onChange={(e) => handleStatusChange(issue._id, e.target.value)}
-                      aria-label={`Update status for ${issue.itemTitle || 'issue'}`}
-                      style={{
-                        padding: '6px 10px',
-                        borderRadius: '8px',
-                        border: '1px solid rgba(255,255,255,0.15)',
-                        background: '#0d1411',
-                        color: '#f3f6f4',
-                        fontSize: '13px',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      <option value="Pending">Pending</option>
-                      <option value="In Progress">In Progress</option>
-                      <option value="Completed">Completed</option>
-                    </select>
-                  </div>
-                </div>
-
-                <p style={{ margin: 0, fontSize: '14px', lineHeight: 1.5 }}>{issue.description}</p>
-
-                <div style={{ fontSize: '12.5px', opacity: 0.65, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                  <Clock size={13} />
-                  Reported {new Date(issue.createdAt).toLocaleString()}
-                </div>
-              </div>
-            );
-          })}
+        <div style={{ borderRadius: '14px', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.02)', overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '14px' }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', background: 'rgba(10, 79, 37, 0.2)' }}>
+                <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.06em', opacity: 0.85 }}>Issue Name</th>
+                <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.06em', opacity: 0.85 }}>Course Name</th>
+                <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.06em', opacity: 0.85 }}>Progress</th>
+                <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.06em', opacity: 0.85, textAlign: 'right' }}>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {issues.map((issue) => {
+                const courseId = issue.courseId?._id || issue.courseId;
+                return (
+                  <tr key={issue._id} style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                    <td style={{ padding: '16px', verticalAlign: 'middle' }}>
+                      <div style={{ fontWeight: 600 }}>
+                        {issue.itemTitle || (issue.itemType === 'assessment' ? 'Assessment Issue' : 'Quiz Issue')}
+                      </div>
+                      <div style={{ fontSize: '12.5px', opacity: 0.7, marginTop: '3px', maxWidth: '340px' }}>
+                        {issue.description}
+                      </div>
+                    </td>
+                    <td style={{ padding: '16px', verticalAlign: 'middle', opacity: 0.9 }}>
+                      {issue.courseId?.title || 'Course'}
+                    </td>
+                    <td style={{ padding: '16px', verticalAlign: 'middle' }}>
+                      <select
+                        value={issue.status}
+                        disabled={updatingId === issue._id}
+                        onChange={(e) => handleStatusChange(issue._id, e.target.value)}
+                        aria-label={`Update progress for ${issue.itemTitle || 'issue'}`}
+                        style={{
+                          padding: '7px 12px',
+                          borderRadius: '8px',
+                          border: '1px solid rgba(255,255,255,0.15)',
+                          background: '#0d1411',
+                          color: '#f3f6f4',
+                          fontSize: '13px',
+                          cursor: updatingId === issue._id ? 'not-allowed' : 'pointer'
+                        }}
+                      >
+                        <option value="Pending">Pending</option>
+                        <option value="In Progress">In Progress</option>
+                        <option value="Completed">Completed</option>
+                      </select>
+                    </td>
+                    <td style={{ padding: '16px', verticalAlign: 'middle', textAlign: 'right' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleViewCourse(courseId)}
+                        disabled={!courseId}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '7px 14px',
+                          borderRadius: '8px',
+                          border: 'none',
+                          background: '#0A4F25',
+                          color: '#fff',
+                          fontSize: '12.5px',
+                          fontWeight: 600,
+                          cursor: courseId ? 'pointer' : 'not-allowed'
+                        }}
+                      >
+                        <span>View Course</span>
+                        <ExternalLink size={13} />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
     </div>

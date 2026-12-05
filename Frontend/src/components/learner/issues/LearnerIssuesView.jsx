@@ -1,12 +1,59 @@
 import { useState, useEffect, useCallback } from 'react';
-import { AlertTriangle, Trash2, Clock, CheckCircle2, Loader2 } from 'lucide-react';
+import { AlertTriangle, Trash2, Loader2 } from 'lucide-react';
 import { API_BASE } from '../../../config/api';
 
-const STATUS_STYLE = {
-  Pending: { bg: 'rgba(245, 158, 11, 0.14)', border: 'rgba(245, 158, 11, 0.35)', color: '#fbbf24' },
-  'In Progress': { bg: 'rgba(59, 130, 246, 0.14)', border: 'rgba(59, 130, 246, 0.35)', color: '#60a5fa' },
-  Completed: { bg: 'rgba(34, 197, 94, 0.14)', border: 'rgba(34, 197, 94, 0.35)', color: '#4ade80' }
-};
+const STEPS = ['Pending', 'In Progress', 'Completed'];
+
+function StatusProgressBubbles({ status }) {
+  const activeIdx = Math.max(0, STEPS.indexOf(status));
+
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', minWidth: '240px' }} aria-label={`Status: ${status}`}>
+      {STEPS.map((step, idx) => {
+        const isReached = idx <= activeIdx;
+        const isLineActive = idx < activeIdx;
+        return (
+          <div key={step} style={{ display: 'flex', alignItems: 'center', flex: idx < STEPS.length - 1 ? 1 : 'none' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
+              <span
+                style={{
+                  width: '14px',
+                  height: '14px',
+                  borderRadius: '50%',
+                  backgroundColor: isReached ? '#22c55e' : 'rgba(255,255,255,0.12)',
+                  border: `2px solid ${isReached ? '#0A4F25' : 'rgba(255,255,255,0.22)'}`,
+                  boxShadow: isReached ? '0 0 0 2px rgba(34,197,94,0.25)' : 'none',
+                  transition: 'all 0.2s ease'
+                }}
+              />
+              <span
+                style={{
+                  fontSize: '11px',
+                  fontWeight: isReached ? 600 : 400,
+                  color: isReached ? '#4ade80' : 'rgba(255,255,255,0.45)',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                {step}
+              </span>
+            </div>
+            {idx < STEPS.length - 1 && (
+              <div
+                style={{
+                  flex: 1,
+                  height: '2px',
+                  margin: '0 6px 16px',
+                  backgroundColor: isLineActive ? '#22c55e' : 'rgba(255,255,255,0.14)',
+                  transition: 'background-color 0.2s ease'
+                }}
+              />
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export function LearnerIssuesView() {
   const [issues, setIssues] = useState([]);
@@ -67,11 +114,11 @@ export function LearnerIssuesView() {
   };
 
   return (
-    <div style={{ padding: '24px', maxWidth: '1000px', margin: '0 auto' }}>
+    <div style={{ padding: '24px', maxWidth: '1120px', margin: '0 auto' }}>
       <div style={{ marginBottom: '24px' }}>
         <h1 style={{ fontSize: '24px', fontWeight: 700, margin: 0 }}>Issues Reported</h1>
         <p style={{ margin: '6px 0 0', opacity: 0.75, fontSize: '14px' }}>
-          Track the status of issues you reported to course instructors.
+          Track the progress of issues you reported to course instructors.
         </p>
       </div>
 
@@ -95,90 +142,71 @@ export function LearnerIssuesView() {
           </p>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          {issues.map((issue) => {
-            const st = STATUS_STYLE[issue.status] || STATUS_STYLE.Pending;
-            return (
-              <div
-                key={issue._id}
-                style={{
-                  padding: '18px 20px',
-                  borderRadius: '14px',
-                  border: '1px solid rgba(255,255,255,0.1)',
-                  background: 'rgba(255,255,255,0.02)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '10px'
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
-                  <div>
-                    <div style={{ fontSize: '15.5px', fontWeight: 600 }}>
+        <div style={{ borderRadius: '14px', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.02)', overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '14px' }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', background: 'rgba(10, 79, 37, 0.2)' }}>
+                <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.06em', opacity: 0.85 }}>Issue Name</th>
+                <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.06em', opacity: 0.85 }}>Course Name</th>
+                <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.06em', opacity: 0.85 }}>Status</th>
+                <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.06em', opacity: 0.85, textAlign: 'right' }}>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {issues.map((issue) => (
+                <tr key={issue._id} style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                  <td style={{ padding: '16px', verticalAlign: 'middle' }}>
+                    <div style={{ fontWeight: 600 }}>
                       {issue.itemTitle || (issue.itemType === 'assessment' ? 'Assessment Issue' : 'Quiz Issue')}
                     </div>
-                    <div style={{ fontSize: '13px', opacity: 0.75, marginTop: '2px' }}>
-                      Course: {issue.courseId?.title || 'Course'}
-                      {issue.instructorId?.fullName ? ` · Instructor: ${issue.instructorId.fullName}` : ''}
+                    <div style={{ fontSize: '12.5px', opacity: 0.7, marginTop: '3px', maxWidth: '340px' }}>
+                      {issue.description}
                     </div>
-                  </div>
-                  <span
-                    style={{
-                      padding: '4px 12px',
-                      borderRadius: '999px',
-                      fontSize: '12px',
-                      fontWeight: 600,
-                      background: st.bg,
-                      border: `1px solid ${st.border}`,
-                      color: st.color
-                    }}
-                  >
-                    {issue.status}
-                  </span>
-                </div>
-
-                <p style={{ margin: 0, fontSize: '14px', lineHeight: 1.5 }}>{issue.description}</p>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', paddingTop: '6px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-                  <span style={{ fontSize: '12.5px', opacity: 0.65, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <Clock size={13} />
-                    Reported {new Date(issue.createdAt).toLocaleString()}
-                  </span>
-
-                  {issue.status === 'Completed' && (
-                    confirmDeleteId === issue._id ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontSize: '12.5px', color: '#f87171' }}>Delete permanently?</span>
+                  </td>
+                  <td style={{ padding: '16px', verticalAlign: 'middle', opacity: 0.9 }}>
+                    {issue.courseId?.title || 'Course'}
+                  </td>
+                  <td style={{ padding: '16px', verticalAlign: 'middle' }}>
+                    <StatusProgressBubbles status={issue.status} />
+                  </td>
+                  <td style={{ padding: '16px', verticalAlign: 'middle', textAlign: 'right' }}>
+                    {issue.status === 'Completed' ? (
+                      confirmDeleteId === issue._id ? (
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                          <button
+                            type="button"
+                            disabled={deletingId === issue._id}
+                            onClick={() => handleDelete(issue._id)}
+                            style={{ padding: '6px 12px', borderRadius: '7px', border: 'none', background: '#dc2626', color: '#fff', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
+                          >
+                            {deletingId === issue._id ? 'Deleting...' : 'Confirm'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            style={{ padding: '6px 10px', borderRadius: '7px', border: '1px solid rgba(255,255,255,0.15)', background: 'transparent', color: 'inherit', fontSize: '12.5px', cursor: 'pointer' }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
                         <button
                           type="button"
-                          disabled={deletingId === issue._id}
-                          onClick={() => handleDelete(issue._id)}
-                          style={{ padding: '5px 12px', borderRadius: '7px', border: 'none', background: '#dc2626', color: '#fff', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
+                          onClick={() => setConfirmDeleteId(issue._id)}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: '8px', border: '1px solid rgba(239,68,68,0.35)', background: 'rgba(239,68,68,0.1)', color: '#f87171', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
                         >
-                          {deletingId === issue._id ? 'Deleting...' : 'Confirm'}
+                          <Trash2 size={14} />
+                          Delete
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(null)}
-                          style={{ padding: '5px 10px', borderRadius: '7px', border: '1px solid rgba(255,255,255,0.15)', background: 'transparent', color: 'inherit', fontSize: '12.5px', cursor: 'pointer' }}
-                        >
-                          Cancel
-                        </button>
-                      </div>
+                      )
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(issue._id)}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: '8px', border: '1px solid rgba(239,68,68,0.35)', background: 'rgba(239,68,68,0.1)', color: '#f87171', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
-                      >
-                        <Trash2 size={14} />
-                        Delete
-                      </button>
-                    )
-                  )}
-                </div>
-              </div>
-            );
-          })}
+                      <span style={{ opacity: 0.4 }}>—</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </div>
