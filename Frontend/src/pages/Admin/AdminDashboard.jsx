@@ -31,11 +31,13 @@ import {
   Trash2,
   Send,
   Mail,
-  Sliders
+  Sliders,
+  Trophy
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 import { useTheme } from '../../context/ThemeContext';
 import { InstructorReviewDetail, getStatusDisplay } from './InstructorReviewDetail';
+import { AdminWeeklyContests } from './AdminWeeklyContests';
 import './AdminDashboard.css';
 
 const NAV_ITEMS = [
@@ -44,6 +46,7 @@ const NAV_ITEMS = [
   { id: 'inactivity', label: 'Inactivity Monitoring', icon: Clock },
   { id: 'instructor-messages', label: 'Instructor Messages', icon: Mail },
   { id: 'announcements', label: 'Announcements', icon: Megaphone },
+  { id: 'contests', label: 'Weekly Contests', icon: Trophy },
   { id: 'instructors', label: 'Instructor', icon: GraduationCap },
   { id: 'users', label: 'Learner', icon: Users },
   { id: 'courses', label: 'Courses', icon: BookOpen },
@@ -1782,6 +1785,8 @@ export function AdminDashboard({ user, onLogout }) {
               </section>
             </div>
           )}
+
+          {activeTab === 'contests' && <AdminWeeklyContests />}
 
           {activeTab === 'activities' && (() => {
             const q = activitySearch.trim().toLowerCase();
