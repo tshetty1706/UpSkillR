@@ -12,6 +12,7 @@ const mediaRoutes = require('./routes/mediaRoutes');
 const certificateRoutes = require('./routes/certificateRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const issueRoutes = require('./routes/issueRoutes');
+const adminContestRoutes = require('./routes/adminContestRoutes');
 const cronRoutes = require('./routes/cronRoutes');
 
 const app = express();
@@ -43,6 +44,7 @@ app.use('/api/media', mediaRoutes);
 app.use('/api/certificates', certificateRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/issues', issueRoutes);
+app.use('/api/admin/contests', adminContestRoutes);
 app.use('/api/cron', cronRoutes);
 
 // Health check endpoint
