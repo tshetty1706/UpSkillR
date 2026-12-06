@@ -31,8 +31,11 @@ const notificationSchema = new mongoose.Schema(
     type: {
       type: String,
       enum: [
+        'NEW_COURSE',
         'NEW_MODULE',
         'NEW_LESSON',
+        'ISSUE_RESOLVED',
+        'ADMIN_ANNOUNCEMENT',
         'COURSE_UPDATE',
         'BADGE_UNLOCKED',
         'QUESTION_REPLY',
@@ -60,6 +63,10 @@ const notificationSchema = new mongoose.Schema(
       default: null,
       index: true
     },
+    moduleId: { type: String, default: null },
+    lessonId: { type: String, default: null },
+    issueId: { type: String, default: null },
+    announcementId: { type: String, default: null },
     questionId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'CourseQuestion',

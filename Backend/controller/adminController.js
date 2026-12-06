@@ -5,6 +5,7 @@ const CourseReview = require('../model/CourseReview');
 const InstructorApplication = require('../model/InstructorApplication');
 const AdminActivity = require('../model/AdminActivity');
 const AdminAnnouncement = require('../model/AdminAnnouncement');
+const Notification = require('../model/Notification');
 
 const RANGE_DAYS = {
   '7D': 7,
@@ -500,6 +501,21 @@ exports.createAnnouncement = async (req, res) => {
       type: 'Configuration',
       target: announcement.title
     });
+
+    // Notify learners about the new admin announcement
+    Learner.find({}).select('_id').lean().then((learners) => {
+      if (!learners.length) return;
+      const docs = learners.map((l) => ({
+        recipientId: l._id,
+        type: 'ADMIN_ANNOUNCEMENT',
+        section: 'notices',
+        announcementId: String(announcement._id),
+        referenceId: String(announcement._id),
+        title: 'New Announcement from UpSkillR',
+        message: `The admin has posted a new announcement: "${announcement.title}".`
+      }));
+      return Notification.insertMany(docs, { ordered: false });
+    }).catch((err) => console.warn('Admin announcement notification error:', err.message));
 
     return res.status(201).json({
       success: true,

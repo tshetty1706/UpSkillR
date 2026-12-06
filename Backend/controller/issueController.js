@@ -1,5 +1,6 @@
 const IssueReport = require('../model/IssueReport');
 const Course = require('../model/Course');
+const Notification = require('../model/Notification');
 
 const STATUS_PRIORITY = {
   Pending: 0,
@@ -166,6 +167,11 @@ exports.updateIssueStatus = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid status value.' });
     }
 
+    const existing = await IssueReport.findOne({ _id: req.params.issueId, instructorId: req.user.id }).lean();
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Issue not found or unauthorized.' });
+    }
+
     const updated = await IssueReport.findOneAndUpdate(
       { _id: req.params.issueId, instructorId: req.user.id },
       { $set: { status, isReadByInstructor: true } },
@@ -175,8 +181,18 @@ exports.updateIssueStatus = async (req, res) => {
       .populate('courseId', 'title')
       .lean();
 
-    if (!updated) {
-      return res.status(404).json({ success: false, message: 'Issue not found or unauthorized.' });
+    if (status === 'Completed' && existing.status !== 'Completed') {
+      await Notification.create({
+        recipientId: existing.learnerId,
+        courseId: existing.courseId,
+        courseTitle: updated.courseId?.title || '',
+        type: 'ISSUE_RESOLVED',
+        section: 'general',
+        issueId: String(updated._id),
+        referenceId: String(updated._id),
+        title: 'Your Reported Issue Has Been Resolved!',
+        message: `Your reported issue, "${updated.itemTitle || 'Reported Issue'}", has been marked as completed by the instructor.`
+      }).catch((err) => console.warn('Issue resolved notification error:', err.message));
     }
 
     return res.status(200).json({ success: true, issue: updated });
