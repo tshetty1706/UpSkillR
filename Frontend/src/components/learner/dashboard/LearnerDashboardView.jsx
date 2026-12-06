@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { RecentlyViewedCard } from './RecentlyViewedCard';
 import { calculateCourseProgress } from './MyLearningSection';
-import { TrendingInTechSection } from '../trending/TrendingInTechSection';
+import { WeeklyChallengesSection } from './WeeklyChallenges/WeeklyChallengesSection';
 import './LearnerDashboardView.css';
 
 export const LearnerDashboardView = ({
@@ -153,23 +153,8 @@ export const LearnerDashboardView = ({
         </div>
       </section>
 
-      {/* 4. Trending in Tech Section (Platform Announcements & Industry Trends) */}
-      <TrendingInTechSection
-        items={trendingItems}
-        categories={trendingCategories}
-        categoryCounts={trendingCategoryCounts}
-        loading={trendingLoading}
-        error={trendingError}
-        onRetry={onRetryTrending}
-        onSelectAnnouncement={(announcement) => {
-          if (onSelectAnnouncement) {
-            onSelectAnnouncement(announcement);
-          } else if (onSelectView) {
-            onSelectView('trending-detail', `/learner/trending/${announcement.slug}`);
-          }
-        }}
-        onExploreCourses={() => onSelectView('explore', '/learner/explore')}
-      />
+      {/* 4. Weekly Challenges Section */}
+      <WeeklyChallengesSection />
     </div>
   );
 };

@@ -11,6 +11,7 @@ const Enrolment = require('../model/Enrolment');
 const CompletionRecord = require('../model/CompletionRecord');
 const QuizAttempt = require('../model/QuizAttempt');
 const AssessmentAttempt = require('../model/AssessmentAttempt');
+const ContestResult = require('../model/ContestResult');
 const Certificate = require('../model/Certificate');
 const PointTransaction = require('../model/PointTransaction');
 const LearnerActivity = require('../model/LearnerActivity');
@@ -390,6 +391,7 @@ const executeTransactionalMongoCleanup = async (learnerId) => {
     await CompletionRecord.deleteMany({ learner_id: learnerId }, sOpt);
     await QuizAttempt.deleteMany({ learnerId }, sOpt);
     await AssessmentAttempt.deleteMany({ learnerId }, sOpt);
+    await ContestResult.deleteMany({ learnerId }, sOpt);
     await Certificate.deleteMany({ learnerId }, sOpt);
     await PointTransaction.deleteMany({ $or: [{ learnerId }, { userId: learnerId }] }, sOpt);
     await LearnerActivity.deleteMany({ learnerId }, sOpt);
@@ -469,6 +471,7 @@ const executeTransactionalMongoCleanup = async (learnerId) => {
     const remainingFolders = await Bookmark.countDocuments({ learnerId, type: 'folder' }).session(session || null);
     const remainingQuizAttempts = await QuizAttempt.countDocuments({ learnerId }).session(session || null);
     const remainingAssessmentAttempts = await AssessmentAttempt.countDocuments({ learnerId }).session(session || null);
+    const remainingContestResults = await ContestResult.countDocuments({ learnerId }).session(session || null);
     const remainingRecords = await CompletionRecord.countDocuments({ learner_id: learnerId }).session(session || null);
     const remainingPoints = await PointTransaction.countDocuments({ $or: [{ learnerId }, { userId: learnerId }] }).session(session || null);
     const remainingActivities = await LearnerActivity.countDocuments({ learnerId }).session(session || null);
@@ -485,6 +488,7 @@ const executeTransactionalMongoCleanup = async (learnerId) => {
       remainingFolders +
       remainingQuizAttempts +
       remainingAssessmentAttempts +
+      remainingContestResults +
       remainingRecords +
       remainingPoints +
       remainingActivities +

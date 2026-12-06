@@ -4,6 +4,7 @@ import {
   BookOpen,
   Bookmark,
   AlertTriangle,
+  History,
   Trophy,
   MessageSquare,
   Compass,
@@ -59,6 +60,12 @@ export const LearnerSidebar = ({
       label: 'Issues Reported',
       icon: AlertTriangle,
       path: '/learner/issues'
+    },
+    {
+      id: 'contest-history',
+      label: 'My Contest History',
+      icon: History,
+      path: '/learner/contest-history'
     },
     {
       id: 'achievements',

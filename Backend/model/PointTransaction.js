@@ -24,7 +24,8 @@ const pointTransactionSchema = new mongoose.Schema({
         'MODULE_COMPLETION', 'module_completion',
         'COURSE_COMPLETION', 'course_completion',
         'DAILY_CHECKIN', 'DAILY_LOGIN', 'daily_login',
-        'QUIZ_COMPLETION', 'quiz_completion'
+        'QUIZ_COMPLETION', 'quiz_completion',
+        'CONTEST_REWARD', 'contest_reward'
       ],
       message: '{VALUE} is not a valid learner activity type'
     },

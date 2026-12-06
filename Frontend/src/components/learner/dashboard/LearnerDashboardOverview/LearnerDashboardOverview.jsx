@@ -618,6 +618,7 @@ export const LearnerDashboardOverview = ({
                 </div>
               )}
             </div>
+            <WeeklyChallengesSection />
           </div>
         )}
 
@@ -714,6 +715,7 @@ export const LearnerDashboardOverview = ({
                 );
               })}
             </div>
+            <WeeklyChallengesSection />
           </div>
         )}
 
