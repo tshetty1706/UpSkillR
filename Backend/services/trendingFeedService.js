@@ -1,6 +1,6 @@
 const AdminAnnouncement = require('../model/AdminAnnouncement');
 const Enrolment = require('../model/Enrolment');
-const { getMarketTrendsSnapshot } = require('./marketTrendsService');
+const getMarketTrendsSnapshot = async () => ({ items: [] });
 const {
   TRENDING_CATEGORIES,
   DEFAULT_UPCOMING_COURSES_COVER,

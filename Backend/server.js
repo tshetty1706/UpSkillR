@@ -136,8 +136,6 @@ if (!MONGO_URL) {
       await runDbMigration();
       const { startInactivityScheduler } = require('./services/inactivityService');
       startInactivityScheduler();
-      const { startDailyMarketNewsScheduler } = require('./services/marketTrendsService');
-      startDailyMarketNewsScheduler();
     })
     .catch((err) => {
       console.error('MongoDB Atlas Connection Failure:', err.message);

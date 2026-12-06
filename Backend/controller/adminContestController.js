@@ -316,6 +316,19 @@ exports.getLearnerWeeklyChallenge = async (req, res) => {
       0
     );
 
+    let myRank = null;
+    if (req.user?.id) {
+      const gradedAttempts = await QuizAttempt.find({
+        quizId: String(contest._id),
+        status: { $ne: 'in_progress' }
+      })
+        .select('learnerId')
+        .sort({ totalScore: -1, submittedAt: 1 })
+        .lean();
+      const idx = gradedAttempts.findIndex((a) => String(a.learnerId) === String(req.user.id));
+      if (idx !== -1) myRank = idx + 1;
+    }
+
     return res.status(200).json({
       success: true,
       serverTime: new Date().toISOString(),
@@ -332,7 +345,8 @@ exports.getLearnerWeeklyChallenge = async (req, res) => {
         timezone: contest.timezone || 'Asia/Kolkata',
         rewards: contest.rewards,
         questionCount: (contest.questions || []).length,
-        totalMarks
+        totalMarks,
+        myRank
       }
     });
   } catch (error) {
@@ -563,5 +577,52 @@ exports.submitContestAttempt = async (req, res) => {
   } catch (error) {
     console.error('submitContestAttempt error:', error);
     return res.status(500).json({ success: false, message: 'Failed to submit contest.' });
+  }
+};
+
+/**
+ * GET /api/learners/weekly-challenges/:contestId/leaderboard
+ * Returns the complete eligible leaderboard for a contest (without exposing private emails).
+ */
+exports.getLearnerContestLeaderboard = async (req, res) => {
+  try {
+    const contest = await WeeklyContest.findById(req.params.contestId).select('title status').lean();
+    if (!contest || ['DRAFT', 'CANCELLED'].includes(contest.status)) {
+      return res.status(404).json({ success: false, message: 'Contest not found.' });
+    }
+
+    const attempts = await QuizAttempt.find({
+      quizId: String(contest._id),
+      status: { $ne: 'in_progress' }
+    })
+      .populate('learnerId', 'fullName username')
+      .select('learnerId totalScore startedAt submittedAt')
+      .sort({ totalScore: -1, submittedAt: 1 })
+      .lean();
+
+    const currentUserId = String(req.user?.id || '');
+    const leaderboard = attempts.map((a, idx) => {
+      const startMs = a.startedAt ? new Date(a.startedAt).getTime() : 0;
+      const endMs = a.submittedAt ? new Date(a.submittedAt).getTime() : 0;
+      const timeTakenSeconds = startMs && endMs && endMs >= startMs ? Math.round((endMs - startMs) / 1000) : 0;
+      return {
+        rank: idx + 1,
+        quizName: contest.title,
+        username: a.learnerId?.username || '-',
+        studentName: a.learnerId?.fullName || 'Learner',
+        marks: a.totalScore ?? 0,
+        timeTakenSeconds,
+        isCurrentUser: String(a.learnerId?._id || a.learnerId || '') === currentUserId
+      };
+    });
+
+    return res.status(200).json({
+      success: true,
+      contestTitle: contest.title,
+      leaderboard
+    });
+  } catch (error) {
+    console.error('getLearnerContestLeaderboard error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load contest leaderboard.' });
   }
 };

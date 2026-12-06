@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Megaphone, HelpCircle, Trophy, Calendar, Clock, Lock, Sparkles } from 'lucide-react';
+import { Megaphone, HelpCircle, Trophy, Calendar, Clock, Lock, Sparkles, Maximize2, X } from 'lucide-react';
 import { API_BASE } from '../../../../config/api';
 
 function formatCountdown(ms) {
@@ -20,7 +20,32 @@ export function WeeklyChallengesSection() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [remainingMs, setRemainingMs] = useState(0);
+  const [showFullLeaderboard, setShowFullLeaderboard] = useState(false);
+  const [leaderboardData, setLeaderboardData] = useState([]);
+  const [lbLoading, setLbLoading] = useState(false);
+  const [lbError, setLbError] = useState('');
   const serverOffsetRef = useRef(0);
+
+  const openFullLeaderboard = async () => {
+    if (!contest?._id) return;
+    setShowFullLeaderboard(true);
+    setLbLoading(true);
+    setLbError('');
+    try {
+      const token = sessionStorage.getItem('upskillr_token');
+      const res = await fetch(`${API_BASE}/learners/weekly-challenges/${contest._id}/leaderboard`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'include'
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Failed to load leaderboard.');
+      setLeaderboardData(data.leaderboard || []);
+    } catch (err) {
+      setLbError(err.message || 'Failed to load leaderboard.');
+    } finally {
+      setLbLoading(false);
+    }
+  };
 
   const fetchChallenge = useCallback(async () => {
     setError('');
@@ -179,17 +204,119 @@ export function WeeklyChallengesSection() {
 
           {/* Card 3: Leaderboard */}
           <div style={{ padding: '20px', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.02)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#4ade80', textTransform: 'uppercase' }}>
-              <Trophy size={14} /> Leaderboard
-            </span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#4ade80', textTransform: 'uppercase' }}>
+                <Trophy size={14} /> Leaderboard
+              </span>
+              <button
+                type="button"
+                onClick={openFullLeaderboard}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 10px', borderRadius: '8px', border: '1px solid rgba(34,197,94,0.35)', background: 'rgba(10,79,37,0.22)', color: '#4ade80', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                title="Expand full leaderboard"
+              >
+                <Maximize2 size={12} />
+                <span>Expand</span>
+              </button>
+            </div>
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '16px 8px', gap: '10px' }}>
               <Trophy size={28} style={{ color: '#4ade80', opacity: 0.75 }} />
-              <p style={{ margin: 0, fontSize: '13.5px', opacity: 0.75 }}>
-                {contest.status === 'LIVE'
-                  ? 'Competition is LIVE — rankings will appear as learners submit.'
-                  : 'Rankings will appear here once the competition begins.'}
-              </p>
+              {contest.myRank ? (
+                <div>
+                  <div style={{ fontSize: '12px', opacity: 0.7 }}>Your Current Rank</div>
+                  <div style={{ fontSize: '26px', fontWeight: 700, color: '#4ade80' }}>#{contest.myRank}</div>
+                </div>
+              ) : (
+                <p style={{ margin: 0, fontSize: '13.5px', opacity: 0.75 }}>
+                  {contest.status === 'LIVE'
+                    ? 'You have not attempted this contest yet.'
+                    : 'Rankings will appear here once the competition begins.'}
+                </p>
+              )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {showFullLeaderboard && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: '#070b09',
+            color: '#f3f6f4',
+            zIndex: 1200,
+            overflowY: 'auto',
+            padding: '36px 32px'
+          }}
+        >
+          <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', gap: '16px', flexWrap: 'wrap' }}>
+              <div>
+                <span style={{ fontSize: '11.5px', color: '#4ade80', fontWeight: 700, textTransform: 'uppercase' }}>
+                  Weekly Contest Leaderboard
+                </span>
+                <h2 style={{ margin: '4px 0 0', fontSize: '24px', fontWeight: 700 }}>{contest?.title}</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowFullLeaderboard(false)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', minHeight: '40px', padding: '8px 16px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.16)', background: 'rgba(255,255,255,0.05)', color: '#f3f6f4', fontWeight: 600, cursor: 'pointer' }}
+              >
+                <X size={16} />
+                <span>Close</span>
+              </button>
+            </div>
+
+            {lbError && (
+              <div style={{ padding: '12px 16px', borderRadius: '10px', background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.35)', color: '#f87171', marginBottom: '16px' }}>
+                {lbError}
+              </div>
+            )}
+
+            {lbLoading ? (
+              <div style={{ padding: '40px 0', opacity: 0.75 }}>Loading leaderboard...</div>
+            ) : leaderboardData.length === 0 ? (
+              <div style={{ padding: '48px 24px', textAlign: 'center', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.02)' }}>
+                <Trophy size={32} style={{ color: '#4ade80', margin: '0 auto 10px' }} />
+                <h3 style={{ margin: '0 0 6px' }}>No participants yet</h3>
+                <p style={{ margin: 0, opacity: 0.7, fontSize: '13.5px' }}>
+                  Rankings will appear here once learners submit the contest.
+                </p>
+              </div>
+            ) : (
+              <div style={{ borderRadius: '14px', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.02)', overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '14px' }}>
+                  <thead>
+                    <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', background: 'rgba(10,79,37,0.22)' }}>
+                      <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Quiz Name</th>
+                      <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Rank</th>
+                      <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Username</th>
+                      <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Student Name</th>
+                      <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Marks</th>
+                      <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Time</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {leaderboardData.map((row) => (
+                      <tr
+                        key={`${row.rank}-${row.username}`}
+                        style={{
+                          borderBottom: '1px solid rgba(255,255,255,0.06)',
+                          background: row.isCurrentUser ? 'rgba(34,197,94,0.12)' : 'transparent'
+                        }}
+                      >
+                        <td style={{ padding: '14px 16px' }}>{row.quizName}</td>
+                        <td style={{ padding: '14px 16px', fontWeight: 700, color: '#4ade80' }}>#{row.rank}</td>
+                        <td style={{ padding: '14px 16px' }}>{row.username}</td>
+                        <td style={{ padding: '14px 16px', fontWeight: row.isCurrentUser ? 700 : 400 }}>{row.studentName}</td>
+                        <td style={{ padding: '14px 16px', fontWeight: 600 }}>{row.marks}</td>
+                        <td style={{ padding: '14px 16px' }}>{Math.floor(row.timeTakenSeconds / 60)}m {row.timeTakenSeconds % 60}s</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}

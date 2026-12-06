@@ -89,6 +89,7 @@ router.get('/weekly-challenge', adminContestController.getLearnerWeeklyChallenge
 router.post('/weekly-challenges/:contestId/start', adminContestController.startContestAttempt);
 router.post('/weekly-challenges/:contestId/copy-warning', adminContestController.recordContestCopyWarning);
 router.post('/weekly-challenges/:contestId/submit', adminContestController.submitContestAttempt);
+router.get('/weekly-challenges/:contestId/leaderboard', adminContestController.getLearnerContestLeaderboard);
 router.get('/me/notifications', notificationController.getLearnerNotifications);
 router.patch('/me/notifications/read-all', notificationController.markAllNotificationsAsRead);
 router.get('/me/notifications/course/:courseId/unread-counts', notificationController.getCourseSectionUnreadCounts);
