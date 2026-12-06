@@ -144,8 +144,12 @@ const quizAttemptSchema = new mongoose.Schema({
   },
   violationReason: {
     type: String,
-    enum: ['TAB_SWITCH', 'FULLSCREEN_EXIT', 'PAGE_HIDDEN', null],
+    enum: ['TAB_SWITCH', 'FULLSCREEN_EXIT', 'PAGE_HIDDEN', 'REPEATED_COPY_ATTEMPT', null],
     default: null
+  },
+  copyWarnings: {
+    type: Number,
+    default: 0
   },
   violationTimestamp: {
     type: Date,

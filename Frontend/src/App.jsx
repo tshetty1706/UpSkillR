@@ -25,6 +25,7 @@ import { CourseLearningPage } from './pages/CourseLearning/CourseLearningPage';
 import { CourseWorkspacePage } from './pages/CourseWorkspace/CourseWorkspacePage.jsx';
 import { QuizTakingPage } from './pages/QuizTaking/QuizTakingPage.jsx';
 import { AssessmentTakingPage } from './pages/AssessmentTaking/AssessmentTakingPage.jsx';
+import { WeeklyContestTakingPage } from './pages/ContestTaking/WeeklyContestTakingPage.jsx';
 import { NotFound } from './components/common/NotFound/NotFound';
 import { InstructorApplication } from './components/instructor/application/InstructorApplication';
 import { InstructorExploreCourses } from './components/home/InstructorExploreCourses/InstructorExploreCourses';
@@ -574,6 +575,17 @@ function AppContent() {
           user={currentUser}
         />
       );
+    }
+
+    // Dedicated Standalone Distraction-Free Weekly Contest Page
+    const contestMatch = currentPath.match(/^\/contest\/([^/?#]+)/i);
+    if (contestMatch) {
+      const contestId = contestMatch[1];
+      if (!currentUser) {
+        sessionStorage.setItem('upskillr_redirect_after_login', currentPath);
+        return <Login />;
+      }
+      return <WeeklyContestTakingPage contestId={contestId} />;
     }
 
     // Dedicated Standalone Distraction-Free Quiz Taking Page

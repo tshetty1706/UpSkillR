@@ -284,3 +284,284 @@ exports.deleteContest = async (req, res) => {
     return res.status(500).json({ success: false, message: 'Failed to delete contest.' });
   }
 };
+
+/**
+ * GET /api/learners/weekly-challenge
+ * Returns the active LIVE contest or nearest upcoming SCHEDULED contest (without exposing questions/answers).
+ */
+exports.getLearnerWeeklyChallenge = async (req, res) => {
+  try {
+    await syncContestStatuses();
+
+    let contest = await WeeklyContest.findOne({ status: 'LIVE' })
+      .sort({ startTime: 1 })
+      .lean();
+
+    if (!contest) {
+      contest = await WeeklyContest.findOne({ status: 'SCHEDULED' })
+        .sort({ startTime: 1 })
+        .lean();
+    }
+
+    if (!contest) {
+      return res.status(200).json({
+        success: true,
+        contest: null,
+        serverTime: new Date().toISOString()
+      });
+    }
+
+    const totalMarks = (contest.questions || []).reduce(
+      (sum, q) => sum + (Number(q.marks) > 0 ? Number(q.marks) : 1),
+      0
+    );
+
+    return res.status(200).json({
+      success: true,
+      serverTime: new Date().toISOString(),
+      contest: {
+        _id: contest._id,
+        title: contest.title,
+        description: contest.description,
+        category: contest.category,
+        coverImage: contest.coverImage || '',
+        status: contest.status,
+        startTime: contest.startTime,
+        endTime: contest.endTime,
+        durationMinutes: contest.durationMinutes,
+        timezone: contest.timezone || 'Asia/Kolkata',
+        rewards: contest.rewards,
+        questionCount: (contest.questions || []).length,
+        totalMarks
+      }
+    });
+  } catch (error) {
+    console.error('getLearnerWeeklyChallenge error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load weekly challenge.' });
+  }
+};
+
+/**
+ * POST /api/learners/weekly-challenges/:contestId/start
+ * Starts or resumes an official contest attempt if the contest is LIVE.
+ */
+exports.startContestAttempt = async (req, res) => {
+  try {
+    await syncContestStatuses();
+    const contest = await WeeklyContest.findById(req.params.contestId).lean();
+    if (!contest) {
+      return res.status(404).json({ success: false, message: 'Contest not found.' });
+    }
+    if (contest.status !== 'LIVE') {
+      return res.status(403).json({
+        success: false,
+        message: contest.status === 'SCHEDULED'
+          ? 'This contest has not started yet.'
+          : 'This contest is no longer active.'
+      });
+    }
+
+    const learnerId = req.user.id;
+    const contestIdStr = String(contest._id);
+    const totalMarks = (contest.questions || []).reduce(
+      (sum, q) => sum + (Number(q.marks) > 0 ? Number(q.marks) : 1),
+      0
+    );
+
+    let attempt = await QuizAttempt.findOne({ quizId: contestIdStr, learnerId });
+    if (attempt && attempt.status !== 'in_progress') {
+      return res.status(403).json({
+        success: false,
+        alreadySubmitted: true,
+        attempt,
+        message: attempt.submittedDueToViolation
+          ? 'Your contest attempt was locked due to an examination violation.'
+          : 'You have already submitted this contest.'
+      });
+    }
+
+    if (!attempt) {
+      attempt = await QuizAttempt.create({
+        courseId: contest._id,
+        quizId: contestIdStr,
+        learnerId,
+        learnerName: req.user.fullName || 'Learner',
+        learnerEmail: req.user.email || 'learner@upskillr.local',
+        attemptNumber: 1,
+        attemptType: 'OFFICIAL',
+        isFirstAttempt: true,
+        isOfficial: true,
+        status: 'in_progress',
+        maxScore: totalMarks,
+        startedAt: new Date()
+      });
+    }
+
+    const safeQuestions = (contest.questions || []).map((q) => ({
+      _id: q._id,
+      questionText: q.questionText,
+      options: q.options,
+      marks: Number(q.marks) > 0 ? Number(q.marks) : 1
+    }));
+
+    return res.status(200).json({
+      success: true,
+      serverTime: new Date().toISOString(),
+      attemptId: attempt._id,
+      copyWarnings: attempt.copyWarnings || 0,
+      contest: {
+        _id: contest._id,
+        title: contest.title,
+        category: contest.category,
+        endTime: contest.endTime,
+        durationMinutes: contest.durationMinutes,
+        totalMarks
+      },
+      questions: safeQuestions
+    });
+  } catch (error) {
+    console.error('startContestAttempt error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to start contest.' });
+  }
+};
+
+/**
+ * POST /api/learners/weekly-challenges/:contestId/copy-warning
+ * Two-strike copy policy: 1st strike warns, 2nd strike submits with 0 marks.
+ */
+exports.recordContestCopyWarning = async (req, res) => {
+  try {
+    const learnerId = req.user.id;
+    const contestIdStr = String(req.params.contestId);
+
+    const attempt = await QuizAttempt.findOneAndUpdate(
+      { quizId: contestIdStr, learnerId, status: 'in_progress' },
+      { $inc: { copyWarnings: 1 } },
+      { new: true }
+    );
+
+    if (!attempt) {
+      return res.status(404).json({ success: false, message: 'Active contest attempt not found.' });
+    }
+
+    if (attempt.copyWarnings <= 1) {
+      return res.status(200).json({
+        success: true,
+        warning: true,
+        submitted: false,
+        copyWarnings: attempt.copyWarnings,
+        message:
+          'Copying contest questions or content is not permitted. This is your first warning. If you attempt to copy again, your contest will automatically be submitted with zero marks.'
+      });
+    }
+
+    const now = new Date();
+    const locked = await QuizAttempt.findOneAndUpdate(
+      { _id: attempt._id, status: 'in_progress' },
+      {
+        $set: {
+          status: 'graded',
+          totalScore: 0,
+          percentage: 0,
+          passed: false,
+          submittedAt: now,
+          submittedDueToViolation: true,
+          violationReason: 'REPEATED_COPY_ATTEMPT',
+          violationTimestamp: now
+        }
+      },
+      { new: true }
+    );
+
+    return res.status(200).json({
+      success: true,
+      warning: false,
+      submitted: true,
+      violationReason: 'REPEATED_COPY_ATTEMPT',
+      attempt: locked || attempt,
+      message: 'Your contest was automatically submitted with zero marks after repeated copy attempts.'
+    });
+  } catch (error) {
+    console.error('recordContestCopyWarning error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to record copy warning.' });
+  }
+};
+
+/**
+ * POST /api/learners/weekly-challenges/:contestId/submit
+ * Atomic submission for normal completion or confirmed violation (TAB_SWITCH / FULLSCREEN_EXIT / PAGE_HIDDEN).
+ */
+exports.submitContestAttempt = async (req, res) => {
+  try {
+    await syncContestStatuses();
+    const learnerId = req.user.id;
+    const contestIdStr = String(req.params.contestId);
+    const { answers = {}, violationReason = null } = req.body;
+    const now = new Date();
+
+    const contest = await WeeklyContest.findById(req.params.contestId).lean();
+    if (!contest) {
+      return res.status(404).json({ success: false, message: 'Contest not found.' });
+    }
+
+    const isViolation = ['TAB_SWITCH', 'FULLSCREEN_EXIT', 'PAGE_HIDDEN', 'REPEATED_COPY_ATTEMPT'].includes(violationReason);
+
+    let totalScore = 0;
+    const maxScore = (contest.questions || []).reduce(
+      (sum, q) => sum + (Number(q.marks) > 0 ? Number(q.marks) : 1),
+      0
+    );
+
+    if (!isViolation) {
+      for (const q of contest.questions || []) {
+        const selected = answers[String(q._id)];
+        if (selected !== undefined && Number(selected) === Number(q.correctOptionIndex)) {
+          totalScore += Number(q.marks) > 0 ? Number(q.marks) : 1;
+        }
+      }
+    }
+
+    const percentage = maxScore > 0 ? Math.round((totalScore / maxScore) * 100) : 0;
+
+    const updated = await QuizAttempt.findOneAndUpdate(
+      { quizId: contestIdStr, learnerId, status: 'in_progress' },
+      {
+        $set: {
+          status: 'graded',
+          totalScore: isViolation ? 0 : totalScore,
+          maxScore,
+          percentage: isViolation ? 0 : percentage,
+          passed: !isViolation && percentage >= 50,
+          submittedAt: now,
+          submittedDueToViolation: isViolation,
+          violationReason: isViolation ? violationReason : null,
+          violationTimestamp: isViolation ? now : null
+        }
+      },
+      { new: true }
+    );
+
+    if (!updated) {
+      const existing = await QuizAttempt.findOne({ quizId: contestIdStr, learnerId });
+      if (!existing) {
+        return res.status(404).json({ success: false, message: 'Contest attempt not found.' });
+      }
+      return res.status(200).json({
+        success: true,
+        alreadySubmitted: true,
+        attempt: existing
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      attempt: updated,
+      message: isViolation
+        ? 'Your contest was automatically submitted with zero marks due to an examination rule violation.'
+        : 'Contest submitted successfully!'
+    });
+  } catch (error) {
+    console.error('submitContestAttempt error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to submit contest.' });
+  }
+};
