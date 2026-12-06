@@ -81,7 +81,6 @@ export function WeeklyContestLeaderboardPage({ contestId }) {
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '14px' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', background: 'rgba(10,79,37,0.22)' }}>
-                  <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Quiz Name</th>
                   <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Rank</th>
                   <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Username</th>
                   <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Student Name</th>
@@ -90,15 +89,14 @@ export function WeeklyContestLeaderboardPage({ contestId }) {
                 </tr>
               </thead>
               <tbody>
-                {leaderboard.map((row) => (
+                {leaderboard.map((row, idx) => (
                   <tr
-                    key={`${row.rank}-${row.username}`}
+                    key={row._id || `${row.rank}-${row.username}-${idx}`}
                     style={{
                       borderBottom: '1px solid rgba(255,255,255,0.06)',
                       background: row.isCurrentUser ? 'rgba(34,197,94,0.12)' : 'transparent'
                     }}
                   >
-                    <td style={{ padding: '14px 16px' }}>{row.quizName}</td>
                     <td style={{ padding: '14px 16px', fontWeight: 700, color: '#4ade80' }}>#{row.rank}</td>
                     <td style={{ padding: '14px 16px' }}>{row.username}</td>
                     <td style={{ padding: '14px 16px', fontWeight: row.isCurrentUser ? 700 : 400 }}>{row.studentName}</td>

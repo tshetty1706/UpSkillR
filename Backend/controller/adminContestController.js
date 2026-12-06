@@ -1,9 +1,123 @@
 const WeeklyContest = require('../model/WeeklyContest');
-const QuizAttempt = require('../model/QuizAttempt');
+const ContestResult = require('../model/ContestResult');
+const PointTransaction = require('../model/PointTransaction');
+const { syncLearnerPoints } = require('../services/pointsService');
+const {
+  resolveContestTimeTakenSeconds,
+  rankContestResults,
+  getPodiumRewardForRank,
+  paginateRankedResults
+} = require('../utils/contestRanking');
 
 /**
- * Atomically transitions SCHEDULED -> LIVE and LIVE -> COMPLETED based on server UTC time.
- * Idempotent across restarts and concurrent requests.
+ * Recomputes and stores competition `finalRank` (1, 1, 3) and server-validated
+ * `timeTakenSeconds` across all non-in-progress ContestResult entries of a contest.
+ */
+async function syncContestRankings(contestId) {
+  const results = await ContestResult.find({
+    contestId,
+    status: { $ne: 'in_progress' }
+  })
+    .select('_id finalRank learnerId totalScore status submittedDueToViolation timeTakenSeconds startedAt submittedAt')
+    .lean();
+
+  if (results.length === 0) return [];
+
+  const ranked = rankContestResults(results);
+  const bulkOps = [];
+
+  for (const doc of ranked) {
+    const prev = results.find((r) => String(r._id) === String(doc._id));
+    if (
+      !prev ||
+      prev.finalRank !== doc.finalRank ||
+      prev.timeTakenSeconds !== doc.timeTakenSeconds
+    ) {
+      bulkOps.push({
+        updateOne: {
+          filter: { _id: doc._id },
+          update: {
+            $set: {
+              finalRank: doc.finalRank,
+              timeTakenSeconds: doc.timeTakenSeconds
+            }
+          }
+        }
+      });
+    }
+  }
+
+  if (bulkOps.length > 0) {
+    await ContestResult.bulkWrite(bulkOps, { ordered: false });
+  }
+
+  return ranked;
+}
+
+/**
+ * Allocates contest podium rewards idempotently from finalized ContestResult competition ranks
+ * (1, 1, 3) once a contest transitions to COMPLETED.
+ */
+async function finalizeCompletedContestsAndRewards() {
+  const pendingContests = await WeeklyContest.find({
+    status: 'COMPLETED',
+    rewardsProcessed: { $ne: true }
+  })
+    .select('_id title rewards')
+    .lean();
+
+  for (const contest of pendingContests) {
+    // Atomic claim so concurrent calls cannot double-award points
+    const claimed = await WeeklyContest.findOneAndUpdate(
+      { _id: contest._id, status: 'COMPLETED', rewardsProcessed: { $ne: true } },
+      { $set: { rewardsProcessed: true } },
+      { new: true }
+    ).lean();
+
+    if (!claimed) continue;
+
+    try {
+      const ranked = await syncContestRankings(contest._id);
+      const referenceId = `contest_${String(contest._id)}`;
+
+      for (const entry of ranked) {
+        const bonusPoints = getPodiumRewardForRank(entry.finalRank, contest.rewards, entry);
+        if (bonusPoints <= 0) continue;
+
+        try {
+          await PointTransaction.create({
+            learnerId: entry.learnerId,
+            userId: entry.learnerId,
+            points: bonusPoints,
+            type: 'CONTEST_REWARD',
+            activityType: 'contest_reward',
+            referenceId,
+            description: `Weekly Contest Rank #${entry.finalRank} reward: ${contest.title}`
+          });
+          await ContestResult.updateOne(
+            { _id: entry._id },
+            { $set: { rewardPointsAwarded: bonusPoints } }
+          );
+          await syncLearnerPoints(entry.learnerId);
+        } catch (txErr) {
+          if (txErr.code !== 11000) {
+            console.warn('[CONTEST REWARD WARNING]', txErr.message);
+          }
+        }
+      }
+    } catch (err) {
+      await WeeklyContest.updateOne(
+        { _id: contest._id },
+        { $set: { rewardsProcessed: false } }
+      ).catch(() => {});
+      console.error('[CONTEST REWARD ERROR]', err);
+    }
+  }
+}
+
+/**
+ * Atomically transitions SCHEDULED -> LIVE and LIVE -> COMPLETED based on server UTC time,
+ * and finalizes ContestResult rankings + reward allocation for completed contests.
  */
 async function syncContestStatuses() {
   const now = new Date();
@@ -15,6 +129,7 @@ async function syncContestStatuses() {
     { status: { $in: ['SCHEDULED', 'LIVE'] }, endTime: { $lte: now } },
     { $set: { status: 'COMPLETED' } }
   );
+  await finalizeCompletedContestsAndRewards();
 }
 
 /**
@@ -127,6 +242,8 @@ exports.createContest = async (req, res) => {
 
 /**
  * GET /api/admin/contests/:id
+ * Reads contest leaderboard strictly from ContestResult using global competition ranking
+ * (marks DESC, time taken ASC; equal marks + time share rank) before optional pagination.
  */
 exports.getContestDetails = async (req, res) => {
   try {
@@ -136,27 +253,54 @@ exports.getContestDetails = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Contest not found.' });
     }
 
-    const attempts = await QuizAttempt.find({ quizId: String(contest._id) })
+    const results = await ContestResult.find({ contestId: contest._id })
       .populate('learnerId', 'fullName email')
-      .sort({ totalScore: -1, submittedAt: 1 })
       .lean();
 
-    const leaderboard = attempts.map((a, idx) => ({
-      rank: idx + 1,
-      learnerName: a.learnerId?.fullName || 'Learner',
-      score: a.totalScore ?? 0,
-      percentage: a.percentage ?? 0,
-      submittedAt: a.submittedAt,
-      status: a.status
+    const submittedRows = results.filter((r) => r.status !== 'in_progress');
+    const inProgressRows = results.filter((r) => r.status === 'in_progress');
+
+    const rankedSubmitted = rankContestResults(submittedRows).map((r) => ({
+      _id: r._id,
+      rank: r.rank,
+      learnerName: r.learnerId?.fullName || r.learnerName || 'Learner',
+      score: r.totalScore ?? 0,
+      maxScore: r.maxScore ?? 0,
+      percentage: r.percentage ?? 0,
+      timeTakenSeconds: r.timeTakenSeconds,
+      submittedAt: r.submittedAt,
+      status: r.status,
+      submittedDueToViolation: Boolean(r.submittedDueToViolation),
+      violationReason: r.violationReason || null,
+      rewardPointsAwarded: r.rewardPointsAwarded ?? 0
     }));
+
+    const unrankedInProgress = inProgressRows.map((r) => ({
+      _id: r._id,
+      rank: null,
+      learnerName: r.learnerId?.fullName || r.learnerName || 'Learner',
+      score: r.totalScore ?? 0,
+      maxScore: r.maxScore ?? 0,
+      percentage: r.percentage ?? 0,
+      timeTakenSeconds: 0,
+      submittedAt: null,
+      status: r.status,
+      submittedDueToViolation: false,
+      violationReason: null,
+      rewardPointsAwarded: 0
+    }));
+
+    const allLeaderboardRows = [...rankedSubmitted, ...unrankedInProgress];
+    const { items: leaderboard, pagination } = paginateRankedResults(allLeaderboardRows, req.query);
 
     return res.status(200).json({
       success: true,
       contest,
       leaderboard,
+      pagination,
       summary: {
-        totalParticipants: attempts.length,
-        submittedAttempts: attempts.filter((a) => a.status !== 'in_progress').length
+        totalParticipants: results.length,
+        submittedAttempts: submittedRows.length
       }
     });
   } catch (error) {
@@ -188,7 +332,6 @@ exports.cancelContest = async (req, res) => {
 
 /**
  * PATCH /api/admin/contests/:id
- * Updates a DRAFT or SCHEDULED contest.
  */
 exports.updateContest = async (req, res) => {
   try {
@@ -263,7 +406,6 @@ exports.updateContest = async (req, res) => {
 
 /**
  * DELETE /api/admin/contests/:id
- * Deletes a DRAFT, SCHEDULED, or CANCELLED contest. Blocks LIVE and COMPLETED contests.
  */
 exports.deleteContest = async (req, res) => {
   try {
@@ -287,18 +429,24 @@ exports.deleteContest = async (req, res) => {
 
 /**
  * GET /api/learners/weekly-challenge
- * Returns the active LIVE contest or nearest upcoming SCHEDULED contest (without exposing questions/answers).
  */
 exports.getLearnerWeeklyChallenge = async (req, res) => {
   try {
     await syncContestStatuses();
+    const now = new Date();
 
-    let contest = await WeeklyContest.findOne({ status: 'LIVE' })
+    let contest = await WeeklyContest.findOne({
+      status: 'LIVE',
+      $or: [{ endTime: null }, { endTime: { $gt: now } }]
+    })
       .sort({ startTime: 1 })
       .lean();
 
     if (!contest) {
-      contest = await WeeklyContest.findOne({ status: 'SCHEDULED' })
+      contest = await WeeklyContest.findOne({
+        status: 'SCHEDULED',
+        $or: [{ endTime: null }, { endTime: { $gt: now } }]
+      })
         .sort({ startTime: 1 })
         .lean();
     }
@@ -318,15 +466,15 @@ exports.getLearnerWeeklyChallenge = async (req, res) => {
 
     let myRank = null;
     if (req.user?.id) {
-      const gradedAttempts = await QuizAttempt.find({
-        quizId: String(contest._id),
+      const submittedResults = await ContestResult.find({
+        contestId: contest._id,
         status: { $ne: 'in_progress' }
       })
-        .select('learnerId')
-        .sort({ totalScore: -1, submittedAt: 1 })
+        .select('learnerId totalScore status submittedDueToViolation timeTakenSeconds startedAt submittedAt')
         .lean();
-      const idx = gradedAttempts.findIndex((a) => String(a.learnerId) === String(req.user.id));
-      if (idx !== -1) myRank = idx + 1;
+      const ranked = rankContestResults(submittedResults);
+      const mine = ranked.find((r) => String(r.learnerId) === String(req.user.id));
+      if (mine) myRank = mine.rank;
     }
 
     return res.status(200).json({
@@ -357,7 +505,7 @@ exports.getLearnerWeeklyChallenge = async (req, res) => {
 
 /**
  * POST /api/learners/weekly-challenges/:contestId/start
- * Starts or resumes an official contest attempt if the contest is LIVE.
+ * Starts or resumes a contest attempt stored strictly in `ContestResult`.
  */
 exports.startContestAttempt = async (req, res) => {
   try {
@@ -376,39 +524,52 @@ exports.startContestAttempt = async (req, res) => {
     }
 
     const learnerId = req.user.id;
-    const contestIdStr = String(contest._id);
     const totalMarks = (contest.questions || []).reduce(
       (sum, q) => sum + (Number(q.marks) > 0 ? Number(q.marks) : 1),
       0
     );
 
-    let attempt = await QuizAttempt.findOne({ quizId: contestIdStr, learnerId });
-    if (attempt && attempt.status !== 'in_progress') {
+    let resultDoc = await ContestResult.findOne({ contestId: contest._id, learnerId });
+    if (resultDoc && resultDoc.status !== 'in_progress') {
       return res.status(403).json({
         success: false,
         alreadySubmitted: true,
-        attempt,
-        message: attempt.submittedDueToViolation
+        result: resultDoc,
+        attempt: resultDoc,
+        message: resultDoc.submittedDueToViolation
           ? 'Your contest attempt was locked due to an examination violation.'
           : 'You have already submitted this contest.'
       });
     }
 
-    if (!attempt) {
-      attempt = await QuizAttempt.create({
-        courseId: contest._id,
-        quizId: contestIdStr,
-        learnerId,
-        learnerName: req.user.fullName || 'Learner',
-        learnerEmail: req.user.email || 'learner@upskillr.local',
-        attemptNumber: 1,
-        attemptType: 'OFFICIAL',
-        isFirstAttempt: true,
-        isOfficial: true,
-        status: 'in_progress',
-        maxScore: totalMarks,
-        startedAt: new Date()
-      });
+    if (!resultDoc) {
+      try {
+        resultDoc = await ContestResult.create({
+          contestId: contest._id,
+          contestQuizId: contest._id,
+          contestTitle: contest.title,
+          learnerId,
+          learnerName: req.user.fullName || 'Learner',
+          learnerEmail: req.user.email || '',
+          status: 'in_progress',
+          maxScore: totalMarks,
+          startedAt: new Date()
+        });
+      } catch (dupErr) {
+        if (dupErr.code !== 11000) throw dupErr;
+        resultDoc = await ContestResult.findOne({ contestId: contest._id, learnerId });
+        if (resultDoc && resultDoc.status !== 'in_progress') {
+          return res.status(403).json({
+            success: false,
+            alreadySubmitted: true,
+            result: resultDoc,
+            attempt: resultDoc,
+            message: resultDoc.submittedDueToViolation
+              ? 'Your contest attempt was locked due to an examination violation.'
+              : 'You have already submitted this contest.'
+          });
+        }
+      }
     }
 
     const safeQuestions = (contest.questions || []).map((q) => ({
@@ -421,8 +582,9 @@ exports.startContestAttempt = async (req, res) => {
     return res.status(200).json({
       success: true,
       serverTime: new Date().toISOString(),
-      attemptId: attempt._id,
-      copyWarnings: attempt.copyWarnings || 0,
+      resultId: resultDoc._id,
+      attemptId: resultDoc._id,
+      copyWarnings: resultDoc.copyWarnings || 0,
       contest: {
         _id: contest._id,
         title: contest.title,
@@ -441,44 +603,50 @@ exports.startContestAttempt = async (req, res) => {
 
 /**
  * POST /api/learners/weekly-challenges/:contestId/copy-warning
- * Two-strike copy policy: 1st strike warns, 2nd strike submits with 0 marks.
+ * Two-strike copy policy updated atomically on ContestResult.
  */
 exports.recordContestCopyWarning = async (req, res) => {
   try {
     const learnerId = req.user.id;
-    const contestIdStr = String(req.params.contestId);
+    const contestId = req.params.contestId;
 
-    const attempt = await QuizAttempt.findOneAndUpdate(
-      { quizId: contestIdStr, learnerId, status: 'in_progress' },
+    const resultDoc = await ContestResult.findOneAndUpdate(
+      { contestId, learnerId, status: 'in_progress' },
       { $inc: { copyWarnings: 1 } },
       { new: true }
     );
 
-    if (!attempt) {
+    if (!resultDoc) {
       return res.status(404).json({ success: false, message: 'Active contest attempt not found.' });
     }
 
-    if (attempt.copyWarnings <= 1) {
+    if (resultDoc.copyWarnings <= 1) {
       return res.status(200).json({
         success: true,
         warning: true,
         submitted: false,
-        copyWarnings: attempt.copyWarnings,
+        copyWarnings: resultDoc.copyWarnings,
         message:
           'Copying contest questions or content is not permitted. This is your first warning. If you attempt to copy again, your contest will automatically be submitted with zero marks.'
       });
     }
 
     const now = new Date();
-    const locked = await QuizAttempt.findOneAndUpdate(
-      { _id: attempt._id, status: 'in_progress' },
+    const timeTakenSeconds = resolveContestTimeTakenSeconds({
+      startedAt: resultDoc.startedAt,
+      submittedAt: now
+    });
+
+    const locked = await ContestResult.findOneAndUpdate(
+      { _id: resultDoc._id, status: 'in_progress' },
       {
         $set: {
-          status: 'graded',
+          status: 'disqualified',
           totalScore: 0,
           percentage: 0,
           passed: false,
           submittedAt: now,
+          timeTakenSeconds,
           submittedDueToViolation: true,
           violationReason: 'REPEATED_COPY_ATTEMPT',
           violationTimestamp: now
@@ -487,12 +655,16 @@ exports.recordContestCopyWarning = async (req, res) => {
       { new: true }
     );
 
+    await syncContestRankings(contestId);
+
+    const finalDoc = locked || resultDoc;
     return res.status(200).json({
       success: true,
       warning: false,
       submitted: true,
       violationReason: 'REPEATED_COPY_ATTEMPT',
-      attempt: locked || attempt,
+      result: finalDoc,
+      attempt: finalDoc,
       message: 'Your contest was automatically submitted with zero marks after repeated copy attempts.'
     });
   } catch (error) {
@@ -503,17 +675,17 @@ exports.recordContestCopyWarning = async (req, res) => {
 
 /**
  * POST /api/learners/weekly-challenges/:contestId/submit
- * Atomic submission for normal completion or confirmed violation (TAB_SWITCH / FULLSCREEN_EXIT / PAGE_HIDDEN).
+ * Atomic submission stored strictly in ContestResult for normal completion or confirmed violation.
  */
 exports.submitContestAttempt = async (req, res) => {
   try {
     await syncContestStatuses();
     const learnerId = req.user.id;
-    const contestIdStr = String(req.params.contestId);
+    const contestId = req.params.contestId;
     const { answers = {}, violationReason = null } = req.body;
     const now = new Date();
 
-    const contest = await WeeklyContest.findById(req.params.contestId).lean();
+    const contest = await WeeklyContest.findById(contestId).lean();
     if (!contest) {
       return res.status(404).json({ success: false, message: 'Contest not found.' });
     }
@@ -537,16 +709,33 @@ exports.submitContestAttempt = async (req, res) => {
 
     const percentage = maxScore > 0 ? Math.round((totalScore / maxScore) * 100) : 0;
 
-    const updated = await QuizAttempt.findOneAndUpdate(
-      { quizId: contestIdStr, learnerId, status: 'in_progress' },
+    const existingActive = await ContestResult.findOne({
+      contestId: contest._id,
+      learnerId,
+      status: 'in_progress'
+    })
+      .select('startedAt')
+      .lean();
+
+    const timeTakenSeconds = existingActive
+      ? resolveContestTimeTakenSeconds({
+          startedAt: existingActive.startedAt,
+          submittedAt: now
+        })
+      : 0;
+
+    const updated = await ContestResult.findOneAndUpdate(
+      { contestId: contest._id, learnerId, status: 'in_progress' },
       {
         $set: {
-          status: 'graded',
+          status: isViolation ? 'disqualified' : 'graded',
           totalScore: isViolation ? 0 : totalScore,
           maxScore,
           percentage: isViolation ? 0 : percentage,
           passed: !isViolation && percentage >= 50,
           submittedAt: now,
+          timeTakenSeconds,
+          answers: isViolation ? {} : answers,
           submittedDueToViolation: isViolation,
           violationReason: isViolation ? violationReason : null,
           violationTimestamp: isViolation ? now : null
@@ -556,20 +745,27 @@ exports.submitContestAttempt = async (req, res) => {
     );
 
     if (!updated) {
-      const existing = await QuizAttempt.findOne({ quizId: contestIdStr, learnerId });
+      const existing = await ContestResult.findOne({ contestId: contest._id, learnerId });
       if (!existing) {
         return res.status(404).json({ success: false, message: 'Contest attempt not found.' });
       }
       return res.status(200).json({
         success: true,
         alreadySubmitted: true,
+        result: existing,
         attempt: existing
       });
     }
 
+    const ranked = await syncContestRankings(contest._id);
+    const rankedSelf = ranked.find((r) => String(r._id) === String(updated._id));
+    const responseDoc = updated.toObject ? updated.toObject() : { ...updated };
+    if (rankedSelf?.finalRank) responseDoc.finalRank = rankedSelf.finalRank;
+
     return res.status(200).json({
       success: true,
-      attempt: updated,
+      result: responseDoc,
+      attempt: responseDoc,
       message: isViolation
         ? 'Your contest was automatically submitted with zero marks due to an examination rule violation.'
         : 'Contest submitted successfully!'
@@ -582,44 +778,48 @@ exports.submitContestAttempt = async (req, res) => {
 
 /**
  * GET /api/learners/weekly-challenges/:contestId/leaderboard
- * Returns the complete eligible leaderboard for a contest (without exposing private emails).
+ * Computes global competition ranks across all submitted ContestResult entries
+ * (marks DESC, time taken ASC; equal marks + time share rank) before pagination.
  */
 exports.getLearnerContestLeaderboard = async (req, res) => {
   try {
+    await syncContestStatuses();
     const contest = await WeeklyContest.findById(req.params.contestId).select('title status').lean();
     if (!contest || ['DRAFT', 'CANCELLED'].includes(contest.status)) {
       return res.status(404).json({ success: false, message: 'Contest not found.' });
     }
 
-    const attempts = await QuizAttempt.find({
-      quizId: String(contest._id),
+    const results = await ContestResult.find({
+      contestId: contest._id,
       status: { $ne: 'in_progress' }
     })
       .populate('learnerId', 'fullName username')
-      .select('learnerId totalScore startedAt submittedAt')
-      .sort({ totalScore: -1, submittedAt: 1 })
+      .select('learnerId learnerName totalScore timeTakenSeconds startedAt submittedAt status submittedDueToViolation violationReason')
       .lean();
 
+    const rankedAll = rankContestResults(results);
+    const { items: pageRows, pagination } = paginateRankedResults(rankedAll, req.query);
+
     const currentUserId = String(req.user?.id || '');
-    const leaderboard = attempts.map((a, idx) => {
-      const startMs = a.startedAt ? new Date(a.startedAt).getTime() : 0;
-      const endMs = a.submittedAt ? new Date(a.submittedAt).getTime() : 0;
-      const timeTakenSeconds = startMs && endMs && endMs >= startMs ? Math.round((endMs - startMs) / 1000) : 0;
-      return {
-        rank: idx + 1,
-        quizName: contest.title,
-        username: a.learnerId?.username || '-',
-        studentName: a.learnerId?.fullName || 'Learner',
-        marks: a.totalScore ?? 0,
-        timeTakenSeconds,
-        isCurrentUser: String(a.learnerId?._id || a.learnerId || '') === currentUserId
-      };
-    });
+    const leaderboard = pageRows.map((r) => ({
+      _id: r._id,
+      rank: r.rank,
+      quizName: contest.title,
+      username: r.learnerId?.username || '-',
+      studentName: r.learnerId?.fullName || r.learnerName || 'Learner',
+      marks: r.totalScore ?? 0,
+      timeTakenSeconds: r.timeTakenSeconds,
+      status: r.status,
+      submittedDueToViolation: Boolean(r.submittedDueToViolation),
+      violationReason: r.violationReason || null,
+      isCurrentUser: String(r.learnerId?._id || r.learnerId || '') === currentUserId
+    }));
 
     return res.status(200).json({
       success: true,
       contestTitle: contest.title,
-      leaderboard
+      leaderboard,
+      pagination
     });
   } catch (error) {
     console.error('getLearnerContestLeaderboard error:', error);
@@ -629,12 +829,14 @@ exports.getLearnerContestLeaderboard = async (req, res) => {
 
 /**
  * GET /api/learners/contest-history
- * Returns only the authenticated learner's personal results from COMPLETED Weekly Contests, newest first.
+ * Fetches only the authenticated learner's finalized ContestResult records for COMPLETED contests,
+ * preserves competition ranks computed across all contest participants, sorts newest first,
+ * and supports optional pagination without altering global ranks.
  */
 exports.getLearnerContestHistory = async (req, res) => {
   try {
     await syncContestStatuses();
-    const learnerId = String(req.user.id);
+    const learnerId = req.user.id;
 
     const completedContests = await WeeklyContest.find({ status: 'COMPLETED' })
       .select('title endTime')
@@ -642,49 +844,88 @@ exports.getLearnerContestHistory = async (req, res) => {
       .lean();
 
     if (completedContests.length === 0) {
-      return res.status(200).json({ success: true, history: [] });
+      return res.status(200).json({
+        success: true,
+        history: [],
+        pagination: { currentPage: 1, pageSize: 10, totalRecords: 0, totalPages: 1 }
+      });
     }
 
-    const contestIds = completedContests.map((c) => String(c._id));
-    const allAttempts = await QuizAttempt.find({
-      quizId: { $in: contestIds },
-      status: { $ne: 'in_progress' }
+    const contestMap = new Map(completedContests.map((c) => [String(c._id), c]));
+    const completedContestIds = completedContests.map((c) => c._id);
+
+    // Fetch strictly the authenticated learner's finalized ContestResult rows
+    const myFinalizedResults = await ContestResult.find({
+      learnerId,
+      contestId: { $in: completedContestIds },
+      status: { $in: ['submitted', 'graded', 'disqualified'] }
     })
-      .select('quizId learnerId totalScore maxScore startedAt submittedAt')
-      .sort({ totalScore: -1, submittedAt: 1 })
+      .select('contestId learnerId totalScore maxScore timeTakenSeconds startedAt submittedAt finalRank status')
       .lean();
 
-    const attemptsByContest = new Map();
-    for (const a of allAttempts) {
-      if (!attemptsByContest.has(a.quizId)) attemptsByContest.set(a.quizId, []);
-      attemptsByContest.get(a.quizId).push(a);
+    if (myFinalizedResults.length === 0) {
+      return res.status(200).json({
+        success: true,
+        history: [],
+        pagination: { currentPage: 1, pageSize: 10, totalRecords: 0, totalPages: 1 }
+      });
+    }
+
+    const participatedContestIds = myFinalizedResults.map((r) => r.contestId);
+
+    // Fetch all eligible finalized results only for the contests this learner joined
+    // so competition ranking always reflects all participants across the contest.
+    const allParticipantsForMyContests = await ContestResult.find({
+      contestId: { $in: participatedContestIds },
+      status: { $in: ['submitted', 'graded', 'disqualified'] }
+    })
+      .select('contestId learnerId totalScore maxScore timeTakenSeconds startedAt submittedAt status submittedDueToViolation')
+      .lean();
+
+    const byContest = new Map();
+    for (const r of allParticipantsForMyContests) {
+      const cid = String(r.contestId);
+      if (!byContest.has(cid)) byContest.set(cid, []);
+      byContest.get(cid).push(r);
     }
 
     const history = [];
     for (const c of completedContests) {
-      const list = attemptsByContest.get(String(c._id)) || [];
-      const idx = list.findIndex((a) => String(a.learnerId) === learnerId);
-      if (idx === -1) continue;
+      const entries = byContest.get(String(c._id));
+      if (!entries || entries.length === 0) continue;
 
-      const myAttempt = list[idx];
-      const startMs = myAttempt.startedAt ? new Date(myAttempt.startedAt).getTime() : 0;
-      const endMs = myAttempt.submittedAt ? new Date(myAttempt.submittedAt).getTime() : 0;
-      const timeTakenSeconds = startMs && endMs && endMs >= startMs ? Math.round((endMs - startMs) / 1000) : 0;
+      const ranked = rankContestResults(entries);
+      const mine = ranked.find((r) => String(r.learnerId) === String(learnerId));
+      if (!mine) continue;
 
       history.push({
         contestId: c._id,
-        rank: idx + 1,
+        rank: mine.rank,
         contestName: c.title,
-        marks: myAttempt.totalScore ?? 0,
-        totalMarks: myAttempt.maxScore ?? 0,
-        timeTakenSeconds,
-        completedAt: c.endTime
+        marks: mine.totalScore ?? 0,
+        totalMarks: mine.maxScore ?? 0,
+        timeTakenSeconds: mine.timeTakenSeconds,
+        completedAt: c.endTime || mine.submittedAt
       });
     }
 
-    return res.status(200).json({ success: true, history });
+    history.sort(
+      (a, b) => new Date(b.completedAt || 0).getTime() - new Date(a.completedAt || 0).getTime()
+    );
+
+    const { items: paginatedHistory, pagination } = paginateRankedResults(history, req.query);
+
+    return res.status(200).json({
+      success: true,
+      history: paginatedHistory,
+      pagination
+    });
   } catch (error) {
     console.error('getLearnerContestHistory error:', error);
     return res.status(500).json({ success: false, message: 'Failed to load contest history.' });
   }
 };
+
+exports.syncContestStatuses = syncContestStatuses;
+exports.syncContestRankings = syncContestRankings;
+exports.finalizeCompletedContestsAndRewards = finalizeCompletedContestsAndRewards;

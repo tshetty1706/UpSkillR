@@ -109,11 +109,16 @@ const runDbMigration = async () => {
       console.log(`[MIGRATION] Dropped singular 'instructor' collection.`);
     }
 
-    // 3. Migrate 'InstructorApplication' details to 'Instructor'
+    // 3. Migrate legacy contest attempts out of QuizAttempt into dedicated ContestResult collection
     try {
-      const { runMigration } = require('./scripts/migrate_instructor_schema');
-      // Already executed, can safely run
-    } catch (migErr) {}
+      const { migrateContestAttemptsToContestResults } = require('./services/contestMigrationService');
+      const migrationRes = await migrateContestAttemptsToContestResults();
+      if (migrationRes.migrated > 0 || migrationRes.removedFromQuizAttempt > 0) {
+        console.log('[MIGRATION] Migrated WeeklyContest results to ContestResult:', migrationRes);
+      }
+    } catch (migErr) {
+      console.warn('[MIGRATION WARNING] ContestResult migration warning:', migErr.message);
+    }
   } catch (error) {
     console.error('[MIGRATION ERROR] Database migration failed:', error);
   }

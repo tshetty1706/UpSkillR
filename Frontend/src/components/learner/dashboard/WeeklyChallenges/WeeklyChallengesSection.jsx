@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Megaphone, HelpCircle, Trophy, Calendar, Clock, Lock, Sparkles, Maximize2, X } from 'lucide-react';
+import { Megaphone, HelpCircle, Trophy, Calendar, Clock, Lock, Sparkles, Maximize2 } from 'lucide-react';
 import { API_BASE } from '../../../../config/api';
 
 function formatCountdown(ms) {
@@ -20,35 +20,9 @@ export function WeeklyChallengesSection() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [remainingMs, setRemainingMs] = useState(0);
-  const [showFullLeaderboard, setShowFullLeaderboard] = useState(false);
-  const [leaderboardData, setLeaderboardData] = useState([]);
-  const [lbLoading, setLbLoading] = useState(false);
-  const [lbError, setLbError] = useState('');
   const serverOffsetRef = useRef(0);
 
-  const openFullLeaderboard = async () => {
-    if (!contest?._id) return;
-    setShowFullLeaderboard(true);
-    setLbLoading(true);
-    setLbError('');
-    try {
-      const token = sessionStorage.getItem('upskillr_token');
-      const res = await fetch(`${API_BASE}/learners/weekly-challenges/${contest._id}/leaderboard`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        credentials: 'include'
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || 'Failed to load leaderboard.');
-      setLeaderboardData(data.leaderboard || []);
-    } catch (err) {
-      setLbError(err.message || 'Failed to load leaderboard.');
-    } finally {
-      setLbLoading(false);
-    }
-  };
-
   const fetchChallenge = useCallback(async () => {
-    setError('');
     try {
       const token = sessionStorage.getItem('upskillr_token');
       const res = await fetch(`${API_BASE}/learners/weekly-challenge`, {
@@ -61,7 +35,12 @@ export function WeeklyChallengesSection() {
       if (data.serverTime) {
         serverOffsetRef.current = new Date(data.serverTime).getTime() - Date.now();
       }
-      setContest(data.contest || null);
+      const nextContest =
+        data.contest && (data.contest.status === 'LIVE' || data.contest.status === 'SCHEDULED')
+          ? data.contest
+          : null;
+      setError('');
+      setContest(nextContest);
     } catch (err) {
       setError(err.message || 'Unable to load weekly challenges.');
     } finally {
@@ -70,28 +49,86 @@ export function WeeklyChallengesSection() {
   }, []);
 
   useEffect(() => {
-    fetchChallenge();
+    const initialFetchId = setTimeout(() => {
+      fetchChallenge();
+    }, 0);
+    const handleRefresh = () => {
+      if (document.visibilityState === 'visible') {
+        fetchChallenge();
+      }
+    };
+    const handleFocus = () => fetchChallenge();
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleRefresh);
+    const pollId = setInterval(() => {
+      if (!document.hidden) {
+        fetchChallenge();
+      }
+    }, 30000);
+    return () => {
+      clearTimeout(initialFetchId);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleRefresh);
+      clearInterval(pollId);
+    };
   }, [fetchChallenge]);
 
   useEffect(() => {
     if (!contest || contest.status !== 'SCHEDULED' || !contest.startTime) {
-      setRemainingMs(0);
-      return;
+      const resetId = setTimeout(() => setRemainingMs(0), 0);
+      return () => clearTimeout(resetId);
     }
     const startMs = new Date(contest.startTime).getTime();
+    let lastSyncAt = 0;
     const tick = () => {
       const serverNow = Date.now() + serverOffsetRef.current;
       const diff = startMs - serverNow;
       if (diff <= 0) {
         setRemainingMs(0);
-        fetchChallenge();
+        if (Date.now() - lastSyncAt >= 2500) {
+          lastSyncAt = Date.now();
+          fetchChallenge();
+        }
       } else {
         setRemainingMs(diff);
       }
     };
-    tick();
+    const initialId = setTimeout(tick, 0);
     const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
+    return () => {
+      clearTimeout(initialId);
+      clearInterval(id);
+    };
+  }, [contest, fetchChallenge]);
+
+  useEffect(() => {
+    if (!contest || contest.status !== 'LIVE' || !contest.endTime) {
+      return undefined;
+    }
+    const endMs = new Date(contest.endTime).getTime();
+    if (!Number.isFinite(endMs)) {
+      return undefined;
+    }
+
+    let lastExpirySyncAt = 0;
+    const syncIfExpired = () => {
+      const serverNow = Date.now() + serverOffsetRef.current;
+      if (serverNow >= endMs && Date.now() - lastExpirySyncAt >= 2500) {
+        lastExpirySyncAt = Date.now();
+        fetchChallenge();
+      }
+    };
+
+    const delayMs = endMs - (Date.now() + serverOffsetRef.current);
+    const exactTimeoutId = delayMs <= 2147483000
+      ? setTimeout(syncIfExpired, Math.max(0, delayMs + 200))
+      : null;
+    const intervalId = setInterval(syncIfExpired, 1000);
+
+    return () => {
+      if (exactTimeoutId !== null) clearTimeout(exactTimeoutId);
+      clearInterval(intervalId);
+    };
   }, [contest, fetchChallenge]);
 
   return (
@@ -238,89 +275,6 @@ export function WeeklyChallengesSection() {
                 </p>
               )}
             </div>
-          </div>
-        </div>
-      )}
-
-      {showFullLeaderboard && (
-        <div
-          style={{
-            marginTop: '16px',
-            background: '#070b09',
-            color: '#f3f6f4',
-            borderRadius: '14px',
-            border: '1px solid rgba(255,255,255,0.1)',
-            padding: '24px'
-          }}
-        >
-          <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', gap: '16px', flexWrap: 'wrap' }}>
-              <div>
-                <span style={{ fontSize: '11.5px', color: '#4ade80', fontWeight: 700, textTransform: 'uppercase' }}>
-                  Weekly Contest Leaderboard
-                </span>
-                <h2 style={{ margin: '4px 0 0', fontSize: '24px', fontWeight: 700 }}>{contest?.title}</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowFullLeaderboard(false)}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', minHeight: '40px', padding: '8px 16px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.16)', background: 'rgba(255,255,255,0.05)', color: '#f3f6f4', fontWeight: 600, cursor: 'pointer' }}
-              >
-                <X size={16} />
-                <span>Close</span>
-              </button>
-            </div>
-
-            {lbError && (
-              <div style={{ padding: '12px 16px', borderRadius: '10px', background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.35)', color: '#f87171', marginBottom: '16px' }}>
-                {lbError}
-              </div>
-            )}
-
-            {lbLoading ? (
-              <div style={{ padding: '40px 0', opacity: 0.75 }}>Loading leaderboard...</div>
-            ) : leaderboardData.length === 0 ? (
-              <div style={{ padding: '48px 24px', textAlign: 'center', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.02)' }}>
-                <Trophy size={32} style={{ color: '#4ade80', margin: '0 auto 10px' }} />
-                <h3 style={{ margin: '0 0 6px' }}>No participants yet</h3>
-                <p style={{ margin: 0, opacity: 0.7, fontSize: '13.5px' }}>
-                  Rankings will appear here once learners submit the contest.
-                </p>
-              </div>
-            ) : (
-              <div style={{ borderRadius: '14px', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.02)', overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '14px' }}>
-                  <thead>
-                    <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', background: 'rgba(10,79,37,0.22)' }}>
-                      <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Quiz Name</th>
-                      <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Rank</th>
-                      <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Username</th>
-                      <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Student Name</th>
-                      <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Marks</th>
-                      <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Time</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {leaderboardData.map((row) => (
-                      <tr
-                        key={`${row.rank}-${row.username}`}
-                        style={{
-                          borderBottom: '1px solid rgba(255,255,255,0.06)',
-                          background: row.isCurrentUser ? 'rgba(34,197,94,0.12)' : 'transparent'
-                        }}
-                      >
-                        <td style={{ padding: '14px 16px' }}>{row.quizName}</td>
-                        <td style={{ padding: '14px 16px', fontWeight: 700, color: '#4ade80' }}>#{row.rank}</td>
-                        <td style={{ padding: '14px 16px' }}>{row.username}</td>
-                        <td style={{ padding: '14px 16px', fontWeight: row.isCurrentUser ? 700 : 400 }}>{row.studentName}</td>
-                        <td style={{ padding: '14px 16px', fontWeight: 600 }}>{row.marks}</td>
-                        <td style={{ padding: '14px 16px' }}>{Math.floor(row.timeTakenSeconds / 60)}m {row.timeTakenSeconds % 60}s</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
           </div>
         </div>
       )}

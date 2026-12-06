@@ -523,16 +523,18 @@ export function AdminWeeklyContests() {
                   <th>Rank</th>
                   <th>Learner</th>
                   <th>Score</th>
+                  <th>Time Taken</th>
                   <th>Percentage</th>
                   <th>Status</th>
                 </tr>
               </thead>
               <tbody>
-                {leaderboard.map((row) => (
-                  <tr key={`${row.rank}-${row.learnerName}`}>
-                    <td>#{row.rank}</td>
+                {leaderboard.map((row, idx) => (
+                  <tr key={row._id || `${row.rank}-${row.learnerName}-${idx}`}>
+                    <td>{row.rank ? `#${row.rank}` : '-'}</td>
                     <td>{row.learnerName}</td>
                     <td>{row.score}</td>
+                    <td>{Math.floor((row.timeTakenSeconds || 0) / 60)}m {(row.timeTakenSeconds || 0) % 60}s</td>
                     <td>{row.percentage}%</td>
                     <td><span className="admin-status-pill">{row.status}</span></td>
                   </tr>

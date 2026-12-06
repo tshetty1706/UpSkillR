@@ -48,7 +48,7 @@ export function WeeklyContestTakingPage({ contestId }) {
       });
       const data = await res.json();
       setResult({
-        attempt: data.attempt,
+        attempt: data.result || data.attempt,
         message: data.message || 'Contest submitted.'
       });
     } catch (err) {
@@ -84,7 +84,7 @@ export function WeeklyContestTakingPage({ contestId }) {
         submittedRef.current = true;
         await exitFullscreenSafely();
         setResult({
-          attempt: data.attempt,
+          attempt: data.result || data.attempt,
           message: data.message
         });
       } else if (data.warning) {
