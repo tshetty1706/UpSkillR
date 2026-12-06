@@ -246,7 +246,7 @@ export const LearnerMyLearningView = ({
             className={`mylearning-tab-btn ${activeTab === 'enrolled' ? 'active' : ''}`}
             onClick={() => setActiveTab('enrolled')}
           >
-            <span>Enrolled</span>
+            <span>In progress</span>
             <span className="tab-badge">({enrolledCourses.length})</span>
           </button>
 

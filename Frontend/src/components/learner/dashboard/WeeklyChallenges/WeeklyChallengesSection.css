@@ -1,0 +1,233 @@
+/* Weekly Challenges Section Styles (Theme-Synchronized Light & Dark) */
+
+.weekly-challenges-section {
+  margin-top: 28px;
+  width: 100%;
+}
+
+.weekly-challenges-header {
+  margin-bottom: 18px;
+}
+
+.weekly-challenges-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.weekly-challenges-subtitle {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.weekly-challenges-error {
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-error-bg);
+  border: 1px solid var(--color-error-border);
+  color: var(--color-error);
+  margin-bottom: 16px;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.weekly-challenges-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 18px;
+}
+
+.weekly-challenge-card {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.weekly-challenge-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+.weekly-challenge-skeleton {
+  height: 210px;
+  background-color: var(--surface);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--card-shadow);
+}
+
+.weekly-challenge-empty {
+  padding: 40px 24px;
+  text-align: center;
+}
+
+.weekly-challenge-empty-title {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.weekly-challenge-empty-desc {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+}
+
+.weekly-card-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.weekly-card-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--brand-primary);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.weekly-card-title {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.weekly-card-desc {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  flex: 1;
+}
+
+.weekly-card-quiz-meta {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.weekly-card-footer-meta {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.weekly-card-meta-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.weekly-enter-btn {
+  margin-top: auto;
+  min-height: 44px;
+  padding: 10px 18px;
+  font-family: var(--font-family);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.weekly-scheduled-stack {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.weekly-countdown-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.weekly-countdown-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.weekly-countdown-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--brand-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.weekly-locked-note {
+  font-size: 12px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.weekly-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 5px 12px;
+  font-family: var(--font-family);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.weekly-leaderboard-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 16px 8px;
+  gap: 10px;
+}
+
+.weekly-trophy-icon {
+  color: var(--brand-primary);
+}
+
+.weekly-trophy-icon-centered {
+  color: var(--brand-primary);
+  margin: 0 auto 10px;
+}
+
+.weekly-rank-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.weekly-rank-value {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--brand-primary);
+}
+
+.weekly-lb-empty-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}

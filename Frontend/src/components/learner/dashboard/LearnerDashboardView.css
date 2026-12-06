@@ -28,7 +28,7 @@
 
 .dashboard-motivating-message {
   font-size: 0.96rem;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   margin: 0;
   font-style: italic;
   line-height: 1.45;
@@ -59,21 +59,21 @@
 
 .dashboard-stat-card {
   background-color: var(--surface);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--card-border);
   border-radius: var(--radius-lg);
   padding: 18px 20px;
   display: flex;
   align-items: center;
   gap: 16px;
   cursor: pointer;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--card-shadow);
   transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
   min-height: 84px;
 }
 
 .dashboard-stat-card:hover {
   transform: translateY(-2px);
-  border-color: var(--border);
+  border-color: var(--border-strong);
   box-shadow: var(--shadow-md);
 }
 
@@ -93,18 +93,22 @@
 }
 
 .stat-card-icon-box.in-progress {
-  background-color: var(--color-warning-bg, rgba(217, 119, 6, 0.12));
-  color: var(--color-warning, #d97706);
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning);
+  color: var(--color-warning-text);
+  border: 1px solid var(--color-warning-border);
 }
 
 .stat-card-icon-box.completed {
-  background-color: var(--color-success-bg, rgba(22, 163, 74, 0.12));
-  color: var(--color-success, #16a34a);
+  background-color: var(--color-success-bg);
+  color: var(--color-success-text);
+  border: 1px solid var(--color-success-border);
 }
 
 .stat-card-icon-box.not-started {
   background-color: var(--brand-soft);
   color: var(--brand-primary);
+  border: 1px solid var(--stats-border);
 }
 
 [data-theme="dark"] .stat-card-icon-box.not-started,
@@ -128,7 +132,7 @@
 .stat-card-label {
   font-size: 0.82rem;
   font-weight: 500;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 /* 4. Quick Navigation Cards Grid */
@@ -140,14 +144,14 @@
 
 .quicknav-card {
   background-color: var(--surface);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--card-border);
   border-radius: var(--radius-lg);
   padding: 20px;
   display: flex;
   align-items: flex-start;
   gap: 16px;
   cursor: pointer;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--card-shadow);
   transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
   min-height: 104px;
 }

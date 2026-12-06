@@ -11,6 +11,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
+import { StatusBadge } from '../../components/common/StatusBadge/StatusBadge';
 
 const TABS = [
   { id: 'ALL', label: 'All Contests' },
@@ -248,8 +249,8 @@ export function AdminWeeklyContests() {
         </div>
 
         {formError && (
-          <div style={{ padding: '12px 16px', borderRadius: '10px', background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.35)', color: '#f87171', fontSize: '13.5px' }}>
-            {formError}
+          <div className="admin-feedback-banner error" role="alert">
+            <span>{formError}</span>
           </div>
         )}
 
@@ -276,7 +277,7 @@ export function AdminWeeklyContests() {
             <div>
               <h3 className="admin-analytics-title">2. Quiz Questions ({questions.length})</h3>
               <p className="admin-analytics-sub" style={{ marginTop: '4px' }}>
-                Total Contest Score: <strong style={{ color: '#4ade80' }}>{totalContestMarks} Marks</strong>
+                Total Contest Score: <strong className="admin-contest-total-score">{totalContestMarks} Marks</strong>
               </p>
             </div>
             <button
@@ -297,15 +298,7 @@ export function AdminWeeklyContests() {
           {questions.map((q, qIdx) => (
             <div
               key={qIdx}
-              style={{
-                padding: '16px',
-                borderRadius: '12px',
-                border: '1px solid rgba(255,255,255,0.08)',
-                background: 'rgba(255,255,255,0.02)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '12px'
-              }}
+              className="admin-contest-question-card"
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <strong style={{ fontSize: '14px' }}>Question {qIdx + 1}</strong>
@@ -412,7 +405,7 @@ export function AdminWeeklyContests() {
             </div>
             <div className="admin-form-group">
               <label className="admin-form-label">Calculated End Time</label>
-              <div style={{ padding: '10px 12px', borderRadius: '9px', border: '1px solid rgba(255,255,255,0.08)', fontSize: '13.5px', opacity: 0.85 }}>
+              <div className="admin-computed-readonly">
                 {computedEnd}
               </div>
             </div>
@@ -536,7 +529,7 @@ export function AdminWeeklyContests() {
                     <td>{row.score}</td>
                     <td>{Math.floor((row.timeTakenSeconds || 0) / 60)}m {(row.timeTakenSeconds || 0) % 60}s</td>
                     <td>{row.percentage}%</td>
-                    <td><span className="admin-status-pill">{row.status}</span></td>
+                    <td><StatusBadge status={row.status} label={row.status} size="sm" /></td>
                   </tr>
                 ))}
               </tbody>
@@ -592,13 +585,13 @@ export function AdminWeeklyContests() {
         ))}
       </div>
 
-      {error && <div className="admin-alert-empty" style={{ color: '#f87171' }}>{error}</div>}
+      {error && <div className="admin-alert-empty is-error">{error}</div>}
 
       {loading ? (
         <div className="admin-alert-empty"><Loader2 size={16} className="animate-spin" /> Loading contests...</div>
       ) : contests.length === 0 ? (
         <section className="admin-cd-card" style={{ textAlign: 'center', padding: '48px 24px' }}>
-          <Trophy size={36} style={{ color: '#4ade80', margin: '0 auto 12px' }} />
+          <Trophy size={36} className="admin-contest-empty-icon" />
           <h3 className="admin-analytics-title">No contests created yet.</h3>
           <p className="admin-analytics-sub" style={{ marginBottom: '18px' }}>
             Create your first weekly contest to engage learners through competitive quizzes and rewards.
@@ -625,7 +618,7 @@ export function AdminWeeklyContests() {
                 <tr key={c._id}>
                   <td style={{ fontWeight: 600 }}>{c.title}</td>
                   <td>{c.category}</td>
-                  <td><span className="admin-status-pill">{c.status}</span></td>
+                  <td><StatusBadge status={c.status} label={c.status} size="sm" /></td>
                   <td>{c.startTime ? new Date(c.startTime).toLocaleString() : 'Not scheduled'}</td>
                   <td style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                     <button type="button" className="admin-view-details-btn" onClick={() => openContestDetails(c._id)}>
@@ -676,9 +669,10 @@ export function AdminWeeklyContests() {
                 </button>
                 <button
                   type="button"
+                  className="btn btn-destructive"
                   disabled={deleting}
                   onClick={handleConfirmDelete}
-                  style={{ minHeight: '38px', padding: '0 16px', borderRadius: '8px', border: 'none', background: '#dc2626', color: '#fff', fontWeight: 600, cursor: 'pointer' }}
+                  style={{ minHeight: '38px', padding: '0 16px' }}
                 >
                   {deleting ? 'Deleting...' : 'Delete'}
                 </button>

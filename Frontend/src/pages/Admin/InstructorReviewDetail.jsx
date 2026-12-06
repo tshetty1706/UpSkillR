@@ -28,6 +28,7 @@ import {
   Link as LinkIcon
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
+import { Avatar } from '../../components/common/Avatar/Avatar';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -35,14 +36,6 @@ const TABS = [
   { id: 'experience', label: 'Experience & Expertise' },
   { id: 'documents', label: 'Documents' }
 ];
-
-const getInitials = (name) => {
-  if (!name) return 'IN';
-  const parts = name.trim().split(/\s+/);
-  return parts.length >= 2
-    ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-    : name.slice(0, 2).toUpperCase();
-};
 
 const formatDateTime = (dateVal) => {
   if (!dateVal) return '';
@@ -106,7 +99,6 @@ export function InstructorReviewDetail({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [detail, setDetail] = useState(null);
-  const [avatarError, setAvatarError] = useState(false);
 
   // Notes & Application Actions State
   const [reviewNotes, setReviewNotes] = useState('');
@@ -160,7 +152,6 @@ export function InstructorReviewDetail({
     if (!targetId) return;
     setLoading(true);
     setError('');
-    setAvatarError(false);
     try {
       const endpoint =
         mode === 'instructor'
@@ -624,19 +615,12 @@ export function InstructorReviewDetail({
         {/* Profile Header */}
         <div className="admin-review-header">
           <div className="admin-review-identity">
-            {instructor?.avatar && !avatarError ? (
-              <img
-                src={instructor.avatar}
-                alt={instructor.fullName}
-                className="admin-review-avatar"
-                referrerPolicy="no-referrer"
-                onError={() => setAvatarError(true)}
-              />
-            ) : (
-              <div className="admin-review-avatar-initials">
-                {getInitials(instructor?.fullName)}
-              </div>
-            )}
+            <Avatar
+              image={instructor?.avatar}
+              name={instructor?.fullName || 'Instructor'}
+              size="medium"
+              style={{ width: '58px', height: '58px', fontSize: '20px' }}
+            />
             <div className="admin-review-identity-text">
               <h1 className="admin-review-name">{instructor?.fullName || 'Instructor'}</h1>
               <div className="admin-review-email">{instructor?.email}</div>

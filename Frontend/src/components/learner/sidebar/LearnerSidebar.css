@@ -129,7 +129,7 @@
 .sidebar-nav-btn.active {
   background-color: var(--brand-soft);
   color: var(--brand-primary);
-  border-color: rgba(17, 104, 48, 0.2);
+  border-color: var(--stats-border);
   font-weight: 600;
 }
 
@@ -144,7 +144,7 @@
 [data-theme="dark"] .sidebar-nav-btn.active,
 .dark .sidebar-nav-btn.active {
   background-color: var(--brand-light);
-  border-color: rgba(57, 217, 95, 0.25);
+  border-color: var(--stats-border);
   color: var(--brand-primary);
 }
 
@@ -345,13 +345,13 @@
 
 .sidebar-profile-card.active {
   background-color: var(--brand-soft);
-  border-color: rgba(17, 104, 48, 0.25);
+  border-color: var(--stats-border);
 }
 
 [data-theme="dark"] .sidebar-profile-card.active,
 .dark .sidebar-profile-card.active {
   background-color: var(--brand-light);
-  border-color: rgba(57, 217, 95, 0.25);
+  border-color: var(--stats-border);
 }
 
 .sidebar-user-avatar {

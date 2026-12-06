@@ -86,15 +86,16 @@
 
 .course-row-wrapper {
   background-color: var(--surface);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--card-shadow);
   border-radius: var(--radius-md);
   transition: border-color 0.18s ease, box-shadow 0.18s ease;
   overflow: visible;
 }
 
 .course-row-wrapper:hover {
-  border-color: var(--border);
-  box-shadow: var(--shadow-sm);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
 }
 
 /* Individual Row */

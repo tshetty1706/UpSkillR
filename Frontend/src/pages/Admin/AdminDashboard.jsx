@@ -17,7 +17,6 @@ import {
   ArrowUpRight,
   Menu,
   X,
-  TrendingUp,
   Eye,
   Search,
   ArrowLeft,
@@ -36,6 +35,7 @@ import {
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 import { useTheme } from '../../context/ThemeContext';
+import { Avatar } from '../../components/common/Avatar/Avatar';
 import { InstructorReviewDetail, getStatusDisplay } from './InstructorReviewDetail';
 import { AdminWeeklyContests } from './AdminWeeklyContests';
 import './AdminDashboard.css';
@@ -113,6 +113,7 @@ export function AdminDashboard({ user, onLogout }) {
   const { theme, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState('overview');
   const [timeframe, setTimeframe] = useState('30D');
+  const [hoveredPointIdx, setHoveredPointIdx] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [overview, setOverview] = useState({
@@ -146,7 +147,6 @@ export function AdminDashboard({ user, onLogout }) {
   const [instructorStatusFilter, setInstructorStatusFilter] = useState('all');
   const [instructorSearch, setInstructorSearch] = useState('');
   const [selectedInstructorId, setSelectedInstructorId] = useState(null);
-  const [brokenAvatars, setBrokenAvatars] = useState({});
 
   const [appPage, setAppPage] = useState(1);
   const [appPagination, setAppPagination] = useState(INITIAL_PAGINATION);
@@ -411,12 +411,12 @@ export function AdminDashboard({ user, onLogout }) {
       <aside className={`admin-sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div>
           <div className="admin-brand">
-            <div className="admin-brand-icon">
-              <TrendingUp size={18} />
+            <div className="admin-brand-icon upskillr-brand-logo-box">
+              <BookOpen size={19} />
             </div>
             <div>
               <div className="admin-brand-title">UpSkillR</div>
-              <div className="admin-brand-sub">ADMIN WORKSPACE</div>
+              <div className="admin-brand-sub upskillr-role-chip">ADMIN WORKSPACE</div>
             </div>
           </div>
 
@@ -428,7 +428,7 @@ export function AdminDashboard({ user, onLogout }) {
                 <button
                   key={item.id}
                   type="button"
-                  className={`admin-nav-item ${activeTab === item.id ? 'active' : ''}`}
+                  className={`admin-nav-item upskillr-sidebar-nav-item ${activeTab === item.id ? 'active' : ''}`}
                   onClick={() => {
                     setActiveTab(item.id);
                     setSelectedApplicationId(null);
@@ -452,10 +452,10 @@ export function AdminDashboard({ user, onLogout }) {
 
         <div className="admin-sidebar-footer">
           <div className="admin-profile-mini">
-            <div className="admin-avatar">A</div>
+            <Avatar image={user?.avatar} name={user?.fullName || 'Administrator'} size="small" />
             <div>
               <div className="admin-profile-name">{user?.fullName || 'Administrator'}</div>
-              <div className="admin-profile-role">Admin</div>
+              <div className="admin-profile-role upskillr-role-chip">Admin</div>
             </div>
           </div>
           <button
@@ -475,7 +475,7 @@ export function AdminDashboard({ user, onLogout }) {
           <div className="admin-topbar-left">
             <button
               type="button"
-              className="admin-mobile-menu-btn"
+              className="admin-mobile-menu-btn upskillr-icon-btn"
               onClick={() => setSidebarOpen((prev) => !prev)}
               aria-label="Toggle sidebar"
             >
@@ -503,18 +503,18 @@ export function AdminDashboard({ user, onLogout }) {
 
             <button
               type="button"
-              className="admin-icon-btn"
+              className="admin-icon-btn upskillr-icon-btn"
               onClick={toggleTheme}
               aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
               title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
             >
               {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
             </button>
-            <button type="button" className="admin-icon-btn" aria-label="Notifications">
+            <button type="button" className="admin-icon-btn upskillr-icon-btn" aria-label="Notifications">
               <Bell size={16} />
             </button>
-            <div className="admin-avatar" title={user?.email || 'Administrator'}>
-              A
+            <div title={user?.email || 'Administrator'} style={{ display: 'inline-flex', alignItems: 'center' }}>
+              <Avatar image={user?.avatar} name={user?.fullName || 'Administrator'} size="small" />
             </div>
           </div>
         </header>
@@ -533,7 +533,7 @@ export function AdminDashboard({ user, onLogout }) {
                 </div>
               </div>
 
-              <section className="admin-welcome-banner">
+              <section className="admin-welcome-banner upskillr-course-hero-surface">
                 <div>
                   <span className="admin-banner-pill">YOUR PLATFORM, AT A GLANCE</span>
                   <h2 className="admin-banner-title">Welcome back, Administrator.</h2>
@@ -695,37 +695,90 @@ export function AdminDashboard({ user, onLogout }) {
                             <span key={ratio}>{Math.round(maxVal * ratio)}</span>
                           ))}
                         </div>
-                        <div className="admin-svg-area">
+                        <div
+                          className="admin-svg-area"
+                          onMouseLeave={() => setHoveredPointIdx(null)}
+                        >
                           <svg viewBox="0 0 800 180" width="100%" height="100%" preserveAspectRatio="none">
                             <defs>
                               <linearGradient id="adminEnrollGrad" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stopColor="#22c55e" stopOpacity="0.28" />
-                                <stop offset="100%" stopColor="#22c55e" stopOpacity="0.0" />
+                                <stop offset="0%" stopColor="var(--brand-primary)" stopOpacity="0.24" />
+                                <stop offset="100%" stopColor="var(--brand-primary)" stopOpacity="0.0" />
                               </linearGradient>
                             </defs>
-                            <line x1="0" y1="160" x2="800" y2="160" stroke="currentColor" strokeOpacity="0.12" strokeWidth="1" />
-                            <line x1="0" y1="127.5" x2="800" y2="127.5" stroke="currentColor" strokeOpacity="0.06" strokeDasharray="4 4" />
-                            <line x1="0" y1="95" x2="800" y2="95" stroke="currentColor" strokeOpacity="0.06" strokeDasharray="4 4" />
-                            <line x1="0" y1="62.5" x2="800" y2="62.5" stroke="currentColor" strokeOpacity="0.06" strokeDasharray="4 4" />
-                            <line x1="0" y1="30" x2="800" y2="30" stroke="currentColor" strokeOpacity="0.06" strokeDasharray="4 4" />
+                            <line x1="0" y1="160" x2="800" y2="160" stroke="var(--border)" strokeWidth="1" />
+                            <line x1="0" y1="127.5" x2="800" y2="127.5" stroke="var(--border-subtle)" strokeDasharray="4 4" />
+                            <line x1="0" y1="95" x2="800" y2="95" stroke="var(--border-subtle)" strokeDasharray="4 4" />
+                            <line x1="0" y1="62.5" x2="800" y2="62.5" stroke="var(--border-subtle)" strokeDasharray="4 4" />
+                            <line x1="0" y1="30" x2="800" y2="30" stroke="var(--border-subtle)" strokeDasharray="4 4" />
                             <polygon
                               fill="url(#adminEnrollGrad)"
                               points={`0,160 ${buildPoints('enrollments')} 800,160`}
                             />
                             <polyline
                               fill="none"
-                              stroke="#94a3b8"
+                              stroke="var(--color-warning)"
                               strokeWidth="2"
                               strokeDasharray="5 4"
                               points={buildPoints('signups')}
                             />
                             <polyline
                               fill="none"
-                              stroke="#22c55e"
+                              stroke="var(--brand-primary)"
                               strokeWidth="2.5"
                               points={buildPoints('enrollments')}
                             />
+                            {series.map((d, idx) => {
+                              const x = series.length === 1 ? 400 : (idx / (series.length - 1)) * 800;
+                              const yEnroll = 160 - (d.enrollments / maxVal) * 130;
+                              const ySignup = 160 - (d.signups / maxVal) * 130;
+                              const colWidth = series.length <= 1 ? 800 : 800 / (series.length - 1);
+                              return (
+                                <g key={d.label || idx}>
+                                  {hoveredPointIdx === idx && (
+                                    <>
+                                      <line
+                                        x1={x}
+                                        y1="20"
+                                        x2={x}
+                                        y2="160"
+                                        stroke="var(--border-strong)"
+                                        strokeDasharray="3 3"
+                                      />
+                                      <circle cx={x} cy={ySignup} r="4.5" fill="var(--surface)" stroke="var(--color-warning)" strokeWidth="2" />
+                                      <circle cx={x} cy={yEnroll} r="5" fill="var(--surface)" stroke="var(--brand-primary)" strokeWidth="2.5" />
+                                    </>
+                                  )}
+                                  <rect
+                                    x={Math.max(0, x - colWidth / 2)}
+                                    y="0"
+                                    width={colWidth}
+                                    height="180"
+                                    fill="transparent"
+                                    onMouseEnter={() => setHoveredPointIdx(idx)}
+                                  />
+                                </g>
+                              );
+                            })}
                           </svg>
+                          {hoveredPointIdx !== null && series[hoveredPointIdx] && (
+                            <div
+                              className="admin-chart-tooltip"
+                              style={{
+                                left: `${series.length === 1 ? 50 : Math.min(88, Math.max(12, (hoveredPointIdx / (series.length - 1)) * 100))}%`
+                              }}
+                            >
+                              <div className="admin-chart-tooltip-title">{series[hoveredPointIdx].label}</div>
+                              <div className="admin-chart-tooltip-row">
+                                <span className="admin-dot enrollments" />
+                                <span>Enrollments: <strong>{series[hoveredPointIdx].enrollments}</strong></span>
+                              </div>
+                              <div className="admin-chart-tooltip-row">
+                                <span className="admin-dot signups" />
+                                <span>Signups: <strong>{series[hoveredPointIdx].signups}</strong></span>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </div>
                       <div className="admin-x-axis">
@@ -821,13 +874,6 @@ export function AdminDashboard({ user, onLogout }) {
           )}
 
           {activeTab === 'applications' && !selectedApplicationId && (() => {
-            const getInitials = (name) => {
-              if (!name) return 'IN';
-              const parts = name.trim().split(/\s+/);
-              return parts.length >= 2
-                ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-                : name.slice(0, 2).toUpperCase();
-            };
             const q = appSearch.trim().toLowerCase();
             const filteredApps = applications.filter((app) => {
               const normStatus = app.normalizedStatus || (app.applicationStatus === 'submitted' ? 'pending' : app.applicationStatus);
@@ -948,7 +994,6 @@ export function AdminDashboard({ user, onLogout }) {
                             const expertiseText = skills.length > 0
                               ? skills.slice(0, 3).join(' / ')
                               : (app.coursesExpertise?.primaryCategory || app.personalInfo?.professionalTitle || '—');
-                            const avatarBroken = Boolean(brokenAvatars[inst._id]);
 
                             return (
                               <tr key={app._id}>
@@ -958,17 +1003,7 @@ export function AdminDashboard({ user, onLogout }) {
                                     className="admin-row-identity-btn"
                                     onClick={() => setSelectedApplicationId(app._id)}
                                   >
-                                    {inst.avatar && !avatarBroken ? (
-                                      <img
-                                        src={inst.avatar}
-                                        alt={inst.fullName}
-                                        className="admin-user-avatar-img"
-                                        referrerPolicy="no-referrer"
-                                        onError={() => setBrokenAvatars((prev) => ({ ...prev, [inst._id]: true }))}
-                                      />
-                                    ) : (
-                                      <div className="admin-user-avatar-initials">{getInitials(inst.fullName)}</div>
-                                    )}
+                                    <Avatar image={inst.avatar} name={inst.fullName || 'Instructor'} size="small" style={{ width: '36px', height: '36px' }} />
                                     <div style={{ textAlign: 'left' }}>
                                       <div className="admin-user-name">{inst.fullName || 'Instructor'}</div>
                                       <div className="admin-user-email">{inst.email || '—'}</div>
@@ -1031,13 +1066,6 @@ export function AdminDashboard({ user, onLogout }) {
           )}
 
           {activeTab === 'instructors' && !selectedInstructorId && (() => {
-            const getInitials = (name) => {
-              if (!name) return 'IN';
-              const parts = name.trim().split(/\s+/);
-              return parts.length >= 2
-                ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-                : name.slice(0, 2).toUpperCase();
-            };
             const q = instructorSearch.trim().toLowerCase();
             const filteredInstructors = instructorsData.filter((inst) => {
               const acctStatus = inst.accountStatus === 'paused' ? 'paused' : 'active';
@@ -1141,7 +1169,6 @@ export function AdminDashboard({ user, onLogout }) {
                         ) : (
                           filteredInstructors.map((inst) => {
                             const isPaused = inst.accountStatus === 'paused';
-                            const avatarBroken = Boolean(brokenAvatars[inst._id]);
 
                             return (
                               <tr key={inst._id}>
@@ -1151,17 +1178,7 @@ export function AdminDashboard({ user, onLogout }) {
                                     className="admin-row-identity-btn"
                                     onClick={() => setSelectedInstructorId(inst._id)}
                                   >
-                                    {inst.avatar && !avatarBroken ? (
-                                      <img
-                                        src={inst.avatar}
-                                        alt={inst.fullName}
-                                        className="admin-user-avatar-img"
-                                        referrerPolicy="no-referrer"
-                                        onError={() => setBrokenAvatars((prev) => ({ ...prev, [inst._id]: true }))}
-                                      />
-                                    ) : (
-                                      <div className="admin-user-avatar-initials">{getInitials(inst.fullName)}</div>
-                                    )}
+                                    <Avatar image={inst.avatar} name={inst.fullName || 'Instructor'} size="small" style={{ width: '36px', height: '36px' }} />
                                     <div style={{ textAlign: 'left' }}>
                                       <div className="admin-user-name">{inst.fullName}</div>
                                       {inst.designation && (
@@ -1223,13 +1240,6 @@ export function AdminDashboard({ user, onLogout }) {
               if (provider === 'github') return 'GitHub';
               return 'Email';
             };
-            const getInitials = (name) => {
-              if (!name) return 'L';
-              const parts = name.trim().split(/\s+/);
-              return parts.length >= 2
-                ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-                : name.slice(0, 2).toUpperCase();
-            };
             const q = userSearch.trim().toLowerCase();
             const filteredLearners = usersData.filter((u) =>
               !q ||
@@ -1273,11 +1283,7 @@ export function AdminDashboard({ user, onLogout }) {
                         <tr key={u._id}>
                           <td>
                             <div className="admin-user-cell">
-                              {u.avatar ? (
-                                <img src={u.avatar} alt={u.fullName} className="admin-user-avatar-img" />
-                              ) : (
-                                <div className="admin-user-avatar-initials">{getInitials(u.fullName)}</div>
-                              )}
+                              <Avatar image={u.avatar} name={u.fullName || 'Learner'} size="small" style={{ width: '36px', height: '36px' }} />
                               <div>
                                 <div className="admin-user-name">{u.fullName}</div>
                                 <div className="admin-user-email">{u.email}</div>
@@ -1388,7 +1394,7 @@ export function AdminDashboard({ user, onLogout }) {
                           <td>{c.enrollmentCount ?? 0}</td>
                           <td>
                             <span className="admin-rating-inline">
-                              <Star size={14} fill="#fbbf24" color="#fbbf24" />
+                              <Star size={14} className="admin-rating-star-active" />
                               <span>{c.avgRating > 0 ? c.avgRating.toFixed(1) : '—'}</span>
                             </span>
                           </td>
@@ -1465,13 +1471,7 @@ export function AdminDashboard({ user, onLogout }) {
                   <section className="admin-cd-card admin-cd-instructor-section">
                     <div className="admin-cd-instructor-box">
                       <div className="admin-user-cell">
-                        {instructor.avatar ? (
-                          <img src={instructor.avatar} alt={instructor.fullName} className="admin-user-avatar-img" />
-                        ) : (
-                          <div className="admin-user-avatar-initials">
-                            {(instructor.fullName || 'I').slice(0, 2).toUpperCase()}
-                          </div>
-                        )}
+                        <Avatar image={instructor.avatar} name={instructor.fullName || 'Instructor'} size="small" style={{ width: '36px', height: '36px' }} />
                         <div className="admin-cd-instructor-meta">
                           <div className="admin-user-name">{instructor.fullName}</div>
                           <div className="admin-user-email">{instructor.designation || instructor.email}</div>
@@ -1551,8 +1551,7 @@ export function AdminDashboard({ user, onLogout }) {
                           <Star
                             key={s}
                             size={16}
-                            fill={s <= Math.round(rating.average) ? '#fbbf24' : 'none'}
-                            color={s <= Math.round(rating.average) ? '#fbbf24' : '#6b7c73'}
+                            className={s <= Math.round(rating.average) ? 'admin-rating-star-active' : 'admin-rating-star-empty'}
                           />
                         ))}
                       </div>
@@ -1594,13 +1593,7 @@ export function AdminDashboard({ user, onLogout }) {
                         <div key={rev._id} className="admin-cd-review-row">
                           <div className="admin-cd-review-top">
                             <div className="admin-user-cell">
-                              {rev.learnerId?.avatar ? (
-                                <img src={rev.learnerId.avatar} alt={rev.learnerId.fullName} className="admin-user-avatar-img" />
-                              ) : (
-                                <div className="admin-user-avatar-initials">
-                                  {(rev.learnerId?.fullName || 'L').slice(0, 2).toUpperCase()}
-                                </div>
-                              )}
+                              <Avatar image={rev.learnerId?.avatar} name={rev.learnerId?.fullName || 'Learner'} size="small" style={{ width: '36px', height: '36px' }} />
                               <div>
                                 <div className="admin-user-name">{rev.learnerId?.fullName || 'Learner'}</div>
                                 <div className="admin-user-email">
@@ -1609,7 +1602,7 @@ export function AdminDashboard({ user, onLogout }) {
                               </div>
                             </div>
                             <span className="admin-rating-inline">
-                              <Star size={14} fill="#fbbf24" color="#fbbf24" />
+                              <Star size={14} className="admin-rating-star-active" />
                               <span>{rev.rating}</span>
                             </span>
                           </div>
@@ -1700,15 +1693,18 @@ export function AdminDashboard({ user, onLogout }) {
 
               {annFeedback.message && (
                 <div
-                  className="admin-alert-empty"
-                  style={{
-                    padding: '12px 16px',
-                    borderRadius: '10px',
-                    border: `1px solid ${annFeedback.type === 'error' ? 'rgba(239,68,68,0.35)' : 'rgba(34,197,94,0.35)'}`,
-                    color: annFeedback.type === 'error' ? '#f87171' : '#4ade80'
-                  }}
+                  className={`admin-feedback-banner ${annFeedback.type === 'error' ? 'error' : 'success'}`}
+                  role="status"
                 >
-                  {annFeedback.message}
+                  <span>{annFeedback.message}</span>
+                  <button
+                    type="button"
+                    className="admin-feedback-close"
+                    onClick={() => setAnnFeedback({ type: '', message: '' })}
+                    aria-label="Dismiss notification"
+                  >
+                    <X size={15} />
+                  </button>
                 </div>
               )}
 
@@ -1853,7 +1849,7 @@ export function AdminDashboard({ user, onLogout }) {
                   {activitiesLoading ? (
                     <div className="admin-alert-empty">Loading recent activities...</div>
                   ) : activitiesError ? (
-                    <div className="admin-alert-empty" style={{ color: '#f87171' }}>{activitiesError}</div>
+                    <div className="admin-alert-empty is-error">{activitiesError}</div>
                   ) : (
                     <table className="admin-table">
                       <thead>
@@ -1913,13 +1909,6 @@ export function AdminDashboard({ user, onLogout }) {
           })()}
 
           {activeTab === 'inactivity' && (() => {
-            const getInitials = (name) => {
-              if (!name) return 'IN';
-              const parts = name.trim().split(/\s+/);
-              return parts.length >= 2
-                ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-                : name.slice(0, 2).toUpperCase();
-            };
             const thresholdLabel = [
               inactivityThreshold.months > 0 ? `${inactivityThreshold.months}m` : '',
               inactivityThreshold.days > 0 ? `${inactivityThreshold.days}d` : ''
@@ -2013,23 +2002,11 @@ export function AdminDashboard({ user, onLogout }) {
                             <td colSpan={5}>No instructors match the selected filter.</td>
                           </tr>
                         ) : (
-                          inactivityData.map((inst) => {
-                            const avatarBroken = Boolean(brokenAvatars[inst._id]);
-                            return (
+                          inactivityData.map((inst) => (
                               <tr key={inst._id}>
                                 <td>
                                   <div className="admin-user-cell">
-                                    {inst.avatar && !avatarBroken ? (
-                                      <img
-                                        src={inst.avatar}
-                                        alt={inst.fullName}
-                                        className="admin-user-avatar-img"
-                                        referrerPolicy="no-referrer"
-                                        onError={() => setBrokenAvatars((prev) => ({ ...prev, [inst._id]: true }))}
-                                      />
-                                    ) : (
-                                      <div className="admin-user-avatar-initials">{getInitials(inst.fullName)}</div>
-                                    )}
+                                    <Avatar image={inst.avatar} name={inst.fullName || 'Instructor'} size="small" style={{ width: '36px', height: '36px' }} />
                                     <div>
                                       <div className="admin-user-name">{inst.fullName}</div>
                                       <div className="admin-user-email">{inst.email}</div>
@@ -2060,8 +2037,7 @@ export function AdminDashboard({ user, onLogout }) {
                                   </button>
                                 </td>
                               </tr>
-                            );
-                          })
+                          ))
                         )}
                       </tbody>
                     </table>
@@ -2211,13 +2187,12 @@ export function AdminDashboard({ user, onLogout }) {
               </button>
 
               <div className="admin-modal-user-hero">
-                {selectedUser.avatar ? (
-                  <img src={selectedUser.avatar} alt={selectedUser.fullName} className="admin-modal-avatar-img" />
-                ) : (
-                  <div className="admin-modal-avatar-initials">
-                    {(selectedUser.fullName || 'L').trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase()}
-                  </div>
-                )}
+                <Avatar
+                  image={selectedUser.avatar}
+                  name={selectedUser.fullName || 'Learner'}
+                  size="medium"
+                  style={{ width: '60px', height: '60px', fontSize: '20px' }}
+                />
                 <div>
                   <div className="admin-modal-user-name">{selectedUser.fullName}</div>
                   <div className="admin-modal-user-email">{selectedUser.email}</div>

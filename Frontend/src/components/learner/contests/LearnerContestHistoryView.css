@@ -91,16 +91,16 @@
   padding: 0 16px;
   border-radius: var(--radius-md, 8px);
   border: none;
-  background: #0A4F25;
-  color: #ffffff;
+  background-color: var(--brand-primary);
+  color: var(--btn-primary-text);
   font-size: 0.85rem;
   font-weight: 700;
   cursor: pointer;
-  transition: opacity 0.18s ease;
+  transition: background-color 0.15s ease, opacity 0.18s ease;
 }
 
 .contest-history-retry-btn:hover {
-  opacity: 0.92;
+  background-color: var(--brand-primary-hover);
 }
 
 .contest-history-retry-btn:focus-visible,
@@ -113,8 +113,9 @@
   padding: 48px 24px;
   text-align: center;
   border-radius: var(--radius-lg, 14px);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--card-border);
   background: var(--surface);
+  box-shadow: var(--card-shadow);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -144,10 +145,10 @@
 .contest-history-table-card {
   width: 100%;
   border-radius: var(--radius-lg, 14px);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--card-border);
   background: var(--surface);
   overflow-x: auto;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--card-shadow);
 }
 
 .contest-history-table {
@@ -197,13 +198,9 @@
 
 .contest-history-rank-cell {
   font-weight: 800;
-  color: #0A4F25;
+  color: var(--brand-primary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-[data-theme="dark"] .contest-history-rank-cell {
-  color: var(--brand-primary);
 }
 
 .contest-history-name-cell {

@@ -166,7 +166,7 @@ export const MyLearningSection = ({
             className={`my-learning-tab ${activeTab === 'enrolled' ? 'active' : ''}`}
             onClick={() => setActiveTab('enrolled')}
           >
-            <span>Enrolled</span>
+            <span>In progress</span>
             <span className="tab-count-badge">({enrolledCourses.length})</span>
           </button>
 

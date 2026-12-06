@@ -362,7 +362,8 @@
 .progress-track {
   width: 100%;
   height: 8px;
-  background-color: var(--surface-muted);
+  background-color: var(--progress-track-bg);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   overflow: hidden;
 }

@@ -45,11 +45,11 @@ export const LearnerTopNav = ({
             onClick={handleBrandClick}
             aria-label="UpSkillr Learner Dashboard Home"
           >
-            <div className="brand-logo-badge">
+            <div className="brand-logo-badge upskillr-brand-logo-box">
               <BookOpen size={20} className="brand-book-icon" />
             </div>
             <span className="brand-title-text">UpSkillR</span>
-            <span className="brand-role-chip">Learner</span>
+            <span className="brand-role-chip upskillr-role-chip">Learner</span>
           </a>
         </div>
 
@@ -58,7 +58,7 @@ export const LearnerTopNav = ({
           {/* Theme Switcher Button */}
           <button
             type="button"
-            className="topnav-icon-btn theme-toggle-btn"
+            className="topnav-icon-btn upskillr-icon-btn theme-toggle-btn"
             onClick={toggleTheme}
             aria-label={isDarkMode ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
             title={isDarkMode ? 'Light Mode' : 'Dark Mode'}

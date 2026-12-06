@@ -25,15 +25,15 @@
   align-items: center;
   gap: 20px;
   background-color: var(--surface);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--card-border);
   border-radius: var(--radius-lg);
   padding: 16px 20px;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--card-shadow);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .recently-viewed-card:hover {
-  border-color: var(--border);
+  border-color: var(--border-strong);
   box-shadow: var(--shadow-md);
 }
 
@@ -118,7 +118,7 @@
 
 .recent-current-lesson {
   font-size: 0.86rem;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   margin: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -136,10 +136,10 @@
 .recent-progress-bar-wrap {
   flex: 1;
   height: 7px;
-  background-color: var(--surface-muted);
+  background-color: var(--progress-track-bg);
   border-radius: var(--radius-pill);
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border);
 }
 
 .recent-progress-bar-fill {
@@ -186,6 +186,10 @@
   box-shadow: 0 4px 12px var(--brand-emerald-glow, rgba(17, 104, 48, 0.25));
 }
 
+.btn-recent-continue:active {
+  transform: translateY(0);
+}
+
 .btn-recent-continue:focus-visible {
   outline: 2px solid var(--brand-primary);
   outline-offset: 2px;
@@ -198,7 +202,8 @@
   justify-content: space-between;
   gap: 16px;
   background-color: var(--surface);
-  border: 1px dashed var(--border);
+  border: 1px dashed var(--card-border);
+  box-shadow: var(--card-shadow);
   border-radius: var(--radius-lg);
   padding: 20px 24px;
 }
@@ -250,7 +255,7 @@
   padding: 9px 18px;
   background-color: var(--brand-soft);
   color: var(--brand-primary);
-  border: 1px solid rgba(17, 104, 48, 0.25);
+  border: 1px solid var(--stats-border);
   border-radius: var(--radius-md);
   font-family: var(--font-family);
   font-size: 0.88rem;
@@ -266,7 +271,7 @@
 [data-theme="dark"] .btn-explore-empty,
 .dark .btn-explore-empty {
   background-color: var(--brand-light);
-  border-color: rgba(57, 217, 95, 0.3);
+  border-color: var(--stats-border);
 }
 
 .btn-explore-empty:hover {

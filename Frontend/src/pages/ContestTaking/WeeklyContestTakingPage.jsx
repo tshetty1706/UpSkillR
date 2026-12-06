@@ -150,25 +150,26 @@ export function WeeklyContestTakingPage({ contestId }) {
   if (result) {
     const isViolation = result.attempt?.submittedDueToViolation;
     return (
-      <div style={{ minHeight: '100vh', background: '#070b09', color: '#f3f6f4', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
-        <div style={{ maxWidth: '520px', width: '100%', padding: '32px', borderRadius: '16px', background: '#0c1410', border: `1px solid ${isViolation ? 'rgba(239,68,68,0.4)' : 'rgba(34,197,94,0.35)'}`, textAlign: 'center' }}>
-          <Trophy size={36} style={{ color: isViolation ? '#f87171' : '#4ade80', margin: '0 auto 12px' }} />
-          <h2 style={{ margin: '0 0 10px' }}>{isViolation ? 'Contest Violation Submitted' : 'Contest Submitted!'}</h2>
-          <p style={{ margin: '0 0 20px', opacity: 0.8, fontSize: '14px', lineHeight: 1.5 }}>{result.message}</p>
-          <div style={{ padding: '16px', borderRadius: '12px', background: 'rgba(255,255,255,0.04)', marginBottom: '20px' }}>
-            <div style={{ fontSize: '28px', fontWeight: 700, color: isViolation ? '#f87171' : '#4ade80' }}>
+      <div style={{ minHeight: '100vh', backgroundColor: 'var(--background)', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
+        <div className="upskillr-surface-card" style={{ maxWidth: '520px', width: '100%', padding: '32px', borderColor: isViolation ? 'var(--color-error-border)' : 'var(--stats-border)', textAlign: 'center' }}>
+          <Trophy size={36} style={{ color: isViolation ? 'var(--color-error)' : 'var(--brand-primary)', margin: '0 auto 12px' }} />
+          <h2 style={{ margin: '0 0 10px', color: 'var(--text-primary)' }}>{isViolation ? 'Contest Violation Submitted' : 'Contest Submitted!'}</h2>
+          <p style={{ margin: '0 0 20px', color: 'var(--text-secondary)', fontSize: '14px', lineHeight: 1.5 }}>{result.message}</p>
+          <div style={{ padding: '16px', borderRadius: 'var(--radius-md)', backgroundColor: 'var(--surface-muted)', border: '1px solid var(--border-subtle)', marginBottom: '20px' }}>
+            <div style={{ fontSize: '28px', fontWeight: 700, color: isViolation ? 'var(--color-error)' : 'var(--brand-primary)' }}>
               {result.attempt?.totalScore ?? 0} / {result.attempt?.maxScore ?? contest?.totalMarks ?? 0}
             </div>
-            <div style={{ fontSize: '13px', opacity: 0.7 }}>{result.attempt?.percentage ?? 0}%</div>
+            <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>{result.attempt?.percentage ?? 0}%</div>
           </div>
           <button
             type="button"
+            className="upskillr-btn-primary"
             onClick={() => {
               exitFullscreenSafely();
               window.history.pushState({}, '', '/learner/dashboard');
               window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: '/learner/dashboard' } }));
             }}
-            style={{ minHeight: '44px', padding: '10px 22px', borderRadius: '10px', border: 'none', background: '#0A4F25', color: '#fff', fontWeight: 600, cursor: 'pointer' }}
+            style={{ minHeight: '44px', padding: '10px 22px', fontWeight: 600, cursor: 'pointer' }}
           >
             Return to Dashboard
           </button>
@@ -179,30 +180,32 @@ export function WeeklyContestTakingPage({ contestId }) {
 
   if (!examReady) {
     return (
-      <div style={{ minHeight: '100vh', background: '#070b09', color: '#f3f6f4', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
-        <div style={{ maxWidth: '560px', width: '100%', padding: '28px 32px', borderRadius: '16px', background: '#0c1410', border: '1px solid rgba(34,197,94,0.32)', boxShadow: '0 20px 50px rgba(0,0,0,0.55)' }}>
-          <h2 style={{ margin: '0 0 14px', color: '#4ade80', fontSize: '20px', fontWeight: 700 }}>Weekly Contest Rules</h2>
-          <ul style={{ marginBottom: '22px', paddingLeft: '20px', lineHeight: 1.75, fontSize: '14px', color: '#d7e0db' }}>
+      <div style={{ minHeight: '100vh', backgroundColor: 'var(--background)', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
+        <div className="upskillr-surface-card" style={{ maxWidth: '560px', width: '100%', padding: '28px 32px', borderColor: 'var(--stats-border)', boxShadow: 'var(--shadow-lg)' }}>
+          <h2 style={{ margin: '0 0 14px', color: 'var(--brand-primary)', fontSize: '20px', fontWeight: 700 }}>Weekly Contest Rules</h2>
+          <ul style={{ marginBottom: '22px', paddingLeft: '20px', lineHeight: 1.75, fontSize: '14px', color: 'var(--text-secondary)' }}>
             <li>The contest runs in fullscreen mode.</li>
             <li>Switching tabs or minimizing the browser causes automatic submission with <strong>0 marks</strong>.</li>
             <li>Exiting fullscreen causes automatic submission with <strong>0 marks</strong>.</li>
             <li>Repeated copy attempts cause automatic submission with <strong>0 marks</strong>.</li>
             <li>Once a violation occurs, the attempt cannot be restarted.</li>
           </ul>
-          {error && <p style={{ color: '#f87171', marginBottom: '14px', fontSize: '13.5px' }}>{error}</p>}
+          {error && <p style={{ color: 'var(--color-error)', marginBottom: '14px', fontSize: '13.5px' }}>{error}</p>}
           <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
             <button
               type="button"
+              className="upskillr-btn-primary"
               disabled={starting}
               onClick={handleStartContest}
-              style={{ backgroundColor: '#0A4F25', color: '#fff', minHeight: '44px', padding: '10px 22px', borderRadius: '10px', border: '1px solid rgba(34,197,94,0.45)', cursor: 'pointer', fontWeight: 600 }}
+              style={{ minHeight: '44px', padding: '10px 22px', cursor: 'pointer', fontWeight: 600 }}
             >
               {starting ? 'Starting...' : 'I Understand, Start Contest'}
             </button>
             <button
               type="button"
+              className="btn btn-outline"
               onClick={() => window.history.back()}
-              style={{ minHeight: '44px', padding: '10px 20px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(255,255,255,0.04)', color: '#e2e8e4', cursor: 'pointer' }}
+              style={{ minHeight: '44px', padding: '10px 20px' }}
             >
               Cancel
             </button>
@@ -219,26 +222,27 @@ export function WeeklyContestTakingPage({ contestId }) {
       {...examProtectionProps}
       onCopy={handleCopyAttempt}
       onCut={handleCopyAttempt}
-      style={{ minHeight: '100vh', background: '#070b09', color: '#f3f6f4', display: 'flex', flexDirection: 'column', userSelect: 'none' }}
+      style={{ minHeight: '100vh', backgroundColor: 'var(--background)', color: 'var(--text-primary)', display: 'flex', flexDirection: 'column', userSelect: 'none' }}
     >
-      <header style={{ padding: '16px 28px', borderBottom: '1px solid rgba(255,255,255,0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#0b110e' }}>
+      <header style={{ padding: '16px 28px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'var(--surface)' }}>
         <div>
-          <span style={{ fontSize: '11px', color: '#4ade80', fontWeight: 700, textTransform: 'uppercase' }}>UpSkillR Weekly Contest</span>
-          <h1 style={{ margin: '2px 0 0', fontSize: '18px', fontWeight: 700 }}>{contest?.title}</h1>
+          <span style={{ fontSize: '11px', color: 'var(--brand-primary)', fontWeight: 700, textTransform: 'uppercase' }}>UpSkillR Weekly Contest</span>
+          <h1 style={{ margin: '2px 0 0', fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)' }}>{contest?.title}</h1>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '8px 14px', borderRadius: '10px', background: 'rgba(10,79,37,0.25)', border: '1px solid rgba(34,197,94,0.35)', color: '#4ade80', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '8px 14px', borderRadius: 'var(--radius-md)', backgroundColor: 'var(--brand-soft)', border: '1px solid var(--stats-border)', color: 'var(--brand-primary)', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
             <Clock size={16} />
             <span>{formatTimer(remainingMs)}</span>
           </div>
           <button
             type="button"
+            className="upskillr-btn-primary"
             disabled={submitting}
             onClick={async () => {
               await exitFullscreenSafely();
               await handleSubmitContest(null);
             }}
-            style={{ minHeight: '40px', padding: '8px 18px', borderRadius: '10px', border: 'none', background: '#0A4F25', color: '#fff', fontWeight: 600, cursor: 'pointer' }}
+            style={{ minHeight: '40px', padding: '8px 18px', fontWeight: 600, cursor: 'pointer' }}
           >
             {submitting ? 'Submitting...' : 'Submit Contest'}
           </button>
@@ -247,12 +251,12 @@ export function WeeklyContestTakingPage({ contestId }) {
 
       <main style={{ flex: 1, maxWidth: '860px', width: '100%', margin: '0 auto', padding: '32px 24px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
         {currentQ && (
-          <div style={{ padding: '28px', borderRadius: '16px', background: '#0d1411', border: '1px solid rgba(255,255,255,0.08)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '14px', fontSize: '13px', opacity: 0.75 }}>
+          <div className="upskillr-surface-card" style={{ padding: '28px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '14px', fontSize: '13px', color: 'var(--text-muted)' }}>
               <span>Question {currentIdx + 1} of {questions.length}</span>
               <span>{currentQ.marks} {currentQ.marks === 1 ? 'Mark' : 'Marks'}</span>
             </div>
-            <h2 style={{ margin: '0 0 20px', fontSize: '18px', lineHeight: 1.5 }}>{currentQ.questionText}</h2>
+            <h2 style={{ margin: '0 0 20px', fontSize: '18px', lineHeight: 1.5, color: 'var(--text-primary)' }}>{currentQ.questionText}</h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {(currentQ.options || []).map((opt, oIdx) => {
                 const isSelected = answers[String(currentQ._id)] === oIdx;
@@ -264,10 +268,10 @@ export function WeeklyContestTakingPage({ contestId }) {
                     style={{
                       textAlign: 'left',
                       padding: '14px 16px',
-                      borderRadius: '10px',
-                      border: `1px solid ${isSelected ? '#22c55e' : 'rgba(255,255,255,0.1)'}`,
-                      background: isSelected ? 'rgba(34,197,94,0.14)' : 'rgba(255,255,255,0.02)',
-                      color: '#f3f6f4',
+                      borderRadius: 'var(--radius-md)',
+                      border: `1px solid ${isSelected ? 'var(--brand-primary)' : 'var(--border)'}`,
+                      backgroundColor: isSelected ? 'var(--brand-soft)' : 'var(--surface-muted)',
+                      color: 'var(--text-primary)',
                       fontSize: '14.5px',
                       cursor: 'pointer'
                     }}
@@ -283,17 +287,19 @@ export function WeeklyContestTakingPage({ contestId }) {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <button
             type="button"
+            className="btn btn-outline"
             disabled={currentIdx === 0}
             onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', minHeight: '40px', padding: '8px 16px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.14)', background: 'transparent', color: '#e2e8e4', cursor: currentIdx === 0 ? 'not-allowed' : 'pointer' }}
+            style={{ minHeight: '40px', padding: '8px 16px' }}
           >
             <ArrowLeft size={15} /> Previous
           </button>
           <button
             type="button"
+            className="upskillr-btn-primary"
             disabled={currentIdx >= questions.length - 1}
             onClick={() => setCurrentIdx((i) => Math.min(questions.length - 1, i + 1))}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', minHeight: '40px', padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#0A4F25', color: '#fff', cursor: currentIdx >= questions.length - 1 ? 'not-allowed' : 'pointer' }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', minHeight: '40px', padding: '8px 16px', cursor: currentIdx >= questions.length - 1 ? 'not-allowed' : 'pointer' }}
           >
             Next <ArrowRight size={15} />
           </button>
@@ -301,17 +307,18 @@ export function WeeklyContestTakingPage({ contestId }) {
       </main>
 
       {copyWarningMsg && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', zIndex: 90 }}>
-          <div style={{ maxWidth: '460px', width: '100%', padding: '24px', borderRadius: '14px', background: '#0c1410', border: '1px solid rgba(245,158,11,0.5)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#fbbf24', marginBottom: '10px' }}>
+        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(9, 15, 19, 0.55)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', zIndex: 90 }}>
+          <div className="upskillr-surface-card" style={{ maxWidth: '460px', width: '100%', padding: '24px', borderColor: 'var(--color-warning-border)', boxShadow: 'var(--shadow-lg)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--color-warning-text)', marginBottom: '10px' }}>
               <AlertTriangle size={20} />
-              <h3 style={{ margin: 0, fontSize: '17px' }}>Copying Restricted</h3>
+              <h3 style={{ margin: 0, fontSize: '17px', color: 'var(--text-primary)' }}>Copying Restricted</h3>
             </div>
-            <p style={{ margin: '0 0 18px', fontSize: '14px', lineHeight: 1.5, color: '#d7e0db' }}>{copyWarningMsg}</p>
+            <p style={{ margin: '0 0 18px', fontSize: '14px', lineHeight: 1.5, color: 'var(--text-secondary)' }}>{copyWarningMsg}</p>
             <button
               type="button"
+              className="upskillr-btn-primary"
               onClick={() => setCopyWarningMsg('')}
-              style={{ minHeight: '40px', padding: '8px 18px', borderRadius: '8px', border: 'none', background: '#0A4F25', color: '#fff', fontWeight: 600, cursor: 'pointer' }}
+              style={{ minHeight: '40px', padding: '8px 18px', fontWeight: 600, cursor: 'pointer' }}
             >
               I Understand
             </button>
