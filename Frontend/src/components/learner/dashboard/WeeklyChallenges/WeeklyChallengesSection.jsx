@@ -210,7 +210,12 @@ export function WeeklyChallengesSection() {
               </span>
               <button
                 type="button"
-                onClick={openFullLeaderboard}
+                onClick={() => {
+                  if (!contest?._id) return;
+                  const targetPath = `/contest/${contest._id}/leaderboard`;
+                  window.history.pushState({}, '', targetPath);
+                  window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: targetPath } }));
+                }}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 10px', borderRadius: '8px', border: '1px solid rgba(34,197,94,0.35)', background: 'rgba(10,79,37,0.22)', color: '#4ade80', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
                 title="Expand full leaderboard"
               >
@@ -240,13 +245,12 @@ export function WeeklyChallengesSection() {
       {showFullLeaderboard && (
         <div
           style={{
-            position: 'fixed',
-            inset: 0,
+            marginTop: '16px',
             background: '#070b09',
             color: '#f3f6f4',
-            zIndex: 1200,
-            overflowY: 'auto',
-            padding: '36px 32px'
+            borderRadius: '14px',
+            border: '1px solid rgba(255,255,255,0.1)',
+            padding: '24px'
           }}
         >
           <div style={{ maxWidth: '1200px', margin: '0 auto' }}>

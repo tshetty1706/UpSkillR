@@ -626,3 +626,65 @@ exports.getLearnerContestLeaderboard = async (req, res) => {
     return res.status(500).json({ success: false, message: 'Failed to load contest leaderboard.' });
   }
 };
+
+/**
+ * GET /api/learners/contest-history
+ * Returns only the authenticated learner's personal results from COMPLETED Weekly Contests, newest first.
+ */
+exports.getLearnerContestHistory = async (req, res) => {
+  try {
+    await syncContestStatuses();
+    const learnerId = String(req.user.id);
+
+    const completedContests = await WeeklyContest.find({ status: 'COMPLETED' })
+      .select('title endTime')
+      .sort({ endTime: -1 })
+      .lean();
+
+    if (completedContests.length === 0) {
+      return res.status(200).json({ success: true, history: [] });
+    }
+
+    const contestIds = completedContests.map((c) => String(c._id));
+    const allAttempts = await QuizAttempt.find({
+      quizId: { $in: contestIds },
+      status: { $ne: 'in_progress' }
+    })
+      .select('quizId learnerId totalScore maxScore startedAt submittedAt')
+      .sort({ totalScore: -1, submittedAt: 1 })
+      .lean();
+
+    const attemptsByContest = new Map();
+    for (const a of allAttempts) {
+      if (!attemptsByContest.has(a.quizId)) attemptsByContest.set(a.quizId, []);
+      attemptsByContest.get(a.quizId).push(a);
+    }
+
+    const history = [];
+    for (const c of completedContests) {
+      const list = attemptsByContest.get(String(c._id)) || [];
+      const idx = list.findIndex((a) => String(a.learnerId) === learnerId);
+      if (idx === -1) continue;
+
+      const myAttempt = list[idx];
+      const startMs = myAttempt.startedAt ? new Date(myAttempt.startedAt).getTime() : 0;
+      const endMs = myAttempt.submittedAt ? new Date(myAttempt.submittedAt).getTime() : 0;
+      const timeTakenSeconds = startMs && endMs && endMs >= startMs ? Math.round((endMs - startMs) / 1000) : 0;
+
+      history.push({
+        contestId: c._id,
+        rank: idx + 1,
+        contestName: c.title,
+        marks: myAttempt.totalScore ?? 0,
+        totalMarks: myAttempt.maxScore ?? 0,
+        timeTakenSeconds,
+        completedAt: c.endTime
+      });
+    }
+
+    return res.status(200).json({ success: true, history });
+  } catch (error) {
+    console.error('getLearnerContestHistory error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load contest history.' });
+  }
+};
