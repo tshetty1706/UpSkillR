@@ -100,10 +100,19 @@ export const useFolders = () => {
     const handleSync = () => {
       refreshFolders();
     };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshFolders();
+      }
+    };
     window.addEventListener(FOLDERS_UPDATED_EVENT, handleSync);
+    window.addEventListener('focus', handleSync);
+    document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       active = false;
       window.removeEventListener(FOLDERS_UPDATED_EVENT, handleSync);
+      window.removeEventListener('focus', handleSync);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [refreshFolders]);
 
@@ -209,19 +218,30 @@ export const useFolders = () => {
   }, [folders]);
 
   const deleteFolder = useCallback(async (folderId) => {
-    const { headers } = getAuthHeaders(false);
+    if (!folderId) {
+      return { success: false, error: 'Invalid folder ID.' };
+    }
+    const { token, headers } = getAuthHeaders(false);
+    if (!token) {
+      return { success: false, error: 'Please log in to delete folders.' };
+    }
     setFolders((prev) => prev.filter((f) => String(f._id) !== String(folderId)));
     try {
-      await fetch(`${API_BASE}/learners/me/folders/${folderId}`, {
+      const res = await fetch(`${API_BASE}/learners/me/folders/${folderId}`, {
         method: 'DELETE',
         headers,
         credentials: 'include'
       });
+      const resData = await res.json().catch(() => ({}));
+      if (!res.ok || !resData.success) {
+        await refreshFolders();
+        return { success: false, error: resData.message || 'Failed to delete folder.' };
+      }
       notifyFoldersChanged();
       return { success: true };
     } catch {
       await refreshFolders();
-      return { success: false };
+      return { success: false, error: 'Unable to delete folder. Please try again.' };
     }
   }, [refreshFolders]);
 

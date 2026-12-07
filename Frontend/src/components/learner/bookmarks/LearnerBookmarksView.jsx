@@ -733,12 +733,25 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
     return result;
   };
 
-  const handleDeleteFolder = async (folder) => {
-    if (String(selectedFolderId) === String(folder._id)) {
+  const handleDeleteFolder = async (folderOrId) => {
+    const folderId = typeof folderOrId === 'object' ? folderOrId?._id : folderOrId;
+    const folderObj =
+      typeof folderOrId === 'object'
+        ? folderOrId
+        : folders.find((f) => String(f._id) === String(folderId));
+    if (!folderId) {
+      toast.error('Invalid folder ID.');
+      return;
+    }
+    if (String(selectedFolderId) === String(folderId)) {
       setSelectedFolderId(null);
     }
-    toast.info(`Deleted folder "${folder.name}". Items moved to Unorganized.`);
-    await deleteFolder(folder._id);
+    const result = await deleteFolder(folderId);
+    if (result?.success) {
+      toast.info(`Deleted folder "${folderObj?.name || 'Folder'}". Items moved to Unorganized.`);
+    } else {
+      toast.error(result?.error || 'Failed to delete folder.');
+    }
     fetchLibraryData();
   };
 
@@ -1407,7 +1420,12 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
                         <button
                           type="button"
                           className="folder-action-btn delete"
-                          onClick={() => handleDeleteFolder(folder._id)}
+                          onClick={() =>
+                            setDeleteConfirmModal({
+                              type: 'folder',
+                              item: folder
+                            })
+                          }
                           title="Delete folder"
                         >
                           <Trash2 size={14} />
