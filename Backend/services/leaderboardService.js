@@ -3,6 +3,12 @@ const Enrolment = require('../model/Enrolment');
 const Learner = require('../model/Learner');
 const QuizAttempt = require('../model/QuizAttempt');
 const AssessmentAttempt = require('../model/AssessmentAttempt');
+const {
+  resolveServerTimeTakenSeconds,
+  resolveSubmittedTimestampMs,
+  rankEntriesSequentially,
+  paginateRankedEntries
+} = require('../utils/rankingUtils');
 
 const OFFICIAL_METHODOLOGY_TEXT =
   'Rankings use normalized percentage performance across the official first submitted attempts of quizzes and assessments you have attempted. Unattempted quizzes or assessments are excluded from your denominator, and practice retakes never alter official standings.';
@@ -217,7 +223,9 @@ async function calculateCourseLeaderboard({
     let quizMarks = 0;
     let quizTotalPossibleMarks = 0;
     let quizzesAttempted = 0;
+    let totalTimeTakenSeconds = 0;
     let lastSubmittedAt = null;
+    let earliestSubmittedMs = Number.MAX_SAFE_INTEGER;
 
     const qMap = learnerFirstQuizMap.get(lid);
     if (qMap && qMap.size > 0) {
@@ -231,7 +239,12 @@ async function calculateCourseLeaderboard({
         quizMarks += earned;
         quizTotalPossibleMarks += maxPossible;
         quizzesAttempted += 1;
+        totalTimeTakenSeconds += resolveServerTimeTakenSeconds(attempt);
 
+        const subMs = resolveSubmittedTimestampMs(attempt);
+        if (subMs < earliestSubmittedMs) {
+          earliestSubmittedMs = subMs;
+        }
         if (attempt.submittedAt) {
           const dt = new Date(attempt.submittedAt);
           if (!lastSubmittedAt || dt > new Date(lastSubmittedAt)) {
@@ -257,7 +270,12 @@ async function calculateCourseLeaderboard({
         assessmentEarnedMarks += earned;
         assessmentTotalPossibleMarks += maxPossible;
         assessmentsAttempted += 1;
+        totalTimeTakenSeconds += resolveServerTimeTakenSeconds(off);
 
+        const subMs = resolveSubmittedTimestampMs(off);
+        if (subMs < earliestSubmittedMs) {
+          earliestSubmittedMs = subMs;
+        }
         if (off.submittedAt) {
           const dt = new Date(off.submittedAt);
           if (!lastSubmittedAt || dt > new Date(lastSubmittedAt)) {
@@ -315,70 +333,39 @@ async function calculateCourseLeaderboard({
       overallEarnedMarks,
       overallPossibleMarks,
       overallPerformance,
+      totalTimeTakenSeconds,
       _overallExact: overallPerformanceExact,
-      _assessmentPctExact: hasAttemptedAssessment ? assessmentPercentageExact : -1,
+      _submittedMs: lastSubmittedAt ? new Date(lastSubmittedAt).getTime() : earliestSubmittedMs,
       lastSubmittedAt,
       isCurrentUser
     });
   }
 
-  // 4. Fair & Deterministic Global Ranking:
-  //    Rule 1: Highest Normalized Overall Performance % (DESC)
-  //    Rule 2: Most Quizzes Attempted (DESC)
-  //    Rule 3: Highest Assessment Performance % where applicable (DESC)
-  //    Rule 4: Highest Total Earned Marks across attempted components (DESC)
-  //    Rule 5: Earliest Official Completion Timestamp (ASC)
-  //    Rule 6: Display Name (ASC) + Learner ID (ASC)
-  leaderboardList.sort((a, b) => {
-    const perfDiff = b._overallExact - a._overallExact;
-    if (Math.abs(perfDiff) > 1e-9) {
-      return perfDiff;
-    }
-
-    if (b.quizzesAttempted !== a.quizzesAttempted) {
-      return b.quizzesAttempted - a.quizzesAttempted;
-    }
-
-    const assessDiff = b._assessmentPctExact - a._assessmentPctExact;
-    if (Math.abs(assessDiff) > 1e-9) {
-      return assessDiff;
-    }
-
-    if (b.overallEarnedMarks !== a.overallEarnedMarks) {
-      return b.overallEarnedMarks - a.overallEarnedMarks;
-    }
-
-    if (a.lastSubmittedAt && b.lastSubmittedAt) {
-      const timeDiff = new Date(a.lastSubmittedAt).getTime() - new Date(b.lastSubmittedAt).getTime();
-      if (timeDiff !== 0) return timeDiff;
-    } else if (a.lastSubmittedAt && !b.lastSubmittedAt) {
-      return -1;
-    } else if (!a.lastSubmittedAt && b.lastSubmittedAt) {
-      return 1;
-    }
-
-    const nameDiff = a.displayName.localeCompare(b.displayName);
-    if (nameDiff !== 0) return nameDiff;
-    return a.learnerId.localeCompare(b.learnerId);
+  // 4. Unified Deterministic Global Ranking:
+  //    Marks / Performance (DESC) -> Time Taken (ASC) -> Submission Timestamp (ASC) -> Learner ID Fallback (ASC)
+  const rankedList = rankEntriesSequentially(leaderboardList, (entry) => ({
+    marks: entry._overallExact,
+    timeTakenSeconds: entry.totalTimeTakenSeconds,
+    submittedAtMs: entry._submittedMs,
+    fallbackId: entry.learnerId,
+    learnerId: entry.learnerId
+  })).map((entry) => {
+    const cleaned = { ...entry };
+    delete cleaned._overallExact;
+    delete cleaned._submittedMs;
+    return cleaned;
   });
 
-  // Assign dense/sequential positions & clean internal sort keys
-  leaderboardList.forEach((entry, idx) => {
-    entry.rank = idx + 1;
-    delete entry._overallExact;
-    delete entry._assessmentPctExact;
-  });
-
-  // 5. Server-side pagination over ELIGIBLE learners only
+  // 5. Server-side pagination over ELIGIBLE learners AFTER global ranking
   const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 10, 1), 50);
-  const totalEligibleParticipants = leaderboardList.length;
+  const { items: paginatedRows, pagination } = paginateRankedEntries(rankedList, {
+    page,
+    limit: safeLimit
+  });
+  const totalEligibleParticipants = rankedList.length;
   const totalEnrolled = enrolledLearnerIdsSet.size;
-  const totalPages = Math.max(1, Math.ceil(totalEligibleParticipants / safeLimit));
-  const safePage = Math.min(Math.max(parseInt(page, 10) || 1, 1), totalPages);
-  const startIdx = (safePage - 1) * safeLimit;
-  const paginatedRows = leaderboardList.slice(startIdx, startIdx + safeLimit);
 
-  const currentUserEntry = leaderboardList.find(e => e.isCurrentUser) || null;
+  const currentUserEntry = rankedList.find(e => e.isCurrentUser) || null;
   const currentUserPage = currentUserEntry ? Math.ceil(currentUserEntry.rank / safeLimit) : 1;
 
   return {
@@ -391,14 +378,7 @@ async function calculateCourseLeaderboard({
     totalCourseAssessments,
     methodology: OFFICIAL_METHODOLOGY_TEXT,
     assessmentStatus: 'active',
-    pagination: {
-      currentPage: safePage,
-      limit: safeLimit,
-      totalLearners: totalEligibleParticipants,
-      totalPages,
-      hasPrevPage: safePage > 1,
-      hasNextPage: safePage < totalPages
-    },
+    pagination,
     leaderboard: paginatedRows,
     currentLearnerStatus: {
       isEnrolled: isCurrentUserEnrolled,

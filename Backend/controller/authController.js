@@ -2361,8 +2361,11 @@ exports.removeProfilePhoto = async (req, res) => {
 
 // 15. Logout (Clears auth cookies cleanly)
 exports.logout = (req, res) => {
-  res.clearCookie('token', { path: '/' });
-  res.clearCookie('upskillr_token', { path: '/' });
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  res.clearCookie('token', { httpOnly: true, sameSite: 'lax', path: '/' });
+  res.clearCookie('upskillr_token', { httpOnly: true, sameSite: 'lax', path: '/' });
   return res.status(200).json({ success: true, message: 'Logged out successfully.' });
 };
 

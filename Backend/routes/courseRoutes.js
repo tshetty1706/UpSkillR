@@ -124,8 +124,8 @@ router.post('/:courseId/quizzes/:quizId/start', protect, requireLearner, quizCon
 router.get('/:courseId/quizzes/:quizId/attempt/:attemptId', protect, requireLearner, quizController.getQuizAttempt);
 router.post('/:courseId/quizzes/:quizId/attempt/:attemptId/submit', protect, requireLearner, quizController.submitQuizAttempt);
 router.post('/:courseId/quizzes/:quizId/attempt/:attemptId/violation', protect, requireLearner, quizController.submitQuizViolation);
-router.get('/:courseId/quizzes/:quizId/leaderboard', protect, requireLearner, quizController.getQuizLeaderboard);
-router.get('/:courseId/course-leaderboard', protect, requireLearner, quizController.getCourseLeaderboard);
+router.get('/:courseId/quizzes/:quizId/leaderboard', protect, quizController.getQuizLeaderboard);
+router.get('/:courseId/course-leaderboard', protect, quizController.getCourseLeaderboard);
 
 // ─── Dedicated Learner Assessment System Routes ───
 router.get('/:courseId/learner-assessments', protect, requireLearner, learnerAssessmentController.getCourseAssessments);
@@ -136,6 +136,7 @@ router.get('/:courseId/assessments', protect, (req, res, next) => {
   return next();
 });
 router.get('/:courseId/assessments/:assessmentId/details', protect, requireLearner, learnerAssessmentController.getSingleAssessmentDetails);
+router.get('/:courseId/assessments/:assessmentId/leaderboard', protect, learnerAssessmentController.getAssessmentLeaderboard);
 router.post('/:courseId/assessments/:assessmentId/start', protect, requireLearner, learnerAssessmentController.startAssessmentAttempt);
 router.get('/:courseId/assessments/:assessmentId/attempt/:attemptId', protect, requireLearner, learnerAssessmentController.getAssessmentAttempt);
 router.patch('/:courseId/assessments/:assessmentId/attempt/:attemptId/answers', protect, requireLearner, learnerAssessmentController.saveAssessmentDraftAnswers);

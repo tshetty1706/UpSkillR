@@ -8,6 +8,7 @@ import { Avatar } from '../../common/Avatar/Avatar';
 import { DynamicTagInput } from './DynamicTagInput';
 import { useToast } from '../../../context/ToastContext';
 import { API_BASE } from '../../../config/api';
+import { clearAuthSession } from '../../../utils/authSession';
 import './LearnerSettingsView.css';
 
 // ─── Platform Icon Components ───
@@ -740,17 +741,12 @@ export const LearnerSettingsView = ({ user }) => {
       });
 
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
+        setShowDeleteModal(false);
+        setDeleteLoading(false);
+        clearAuthSession({ accountDeleted: true });
         toast.success('Your UpSkillR account has been permanently deleted.');
-        // Clear all authentication sessions
-        sessionStorage.removeItem('upskillr_token');
-        sessionStorage.removeItem('upskillr_user');
-        localStorage.removeItem('upskillr_token');
-        localStorage.removeItem('upskillr_user');
-
-        setTimeout(() => {
-          window.location.href = '/';
-        }, 800);
+        window.location.replace('/login?deleted=1');
       } else {
         setDeleteError(data.message || 'Failed to permanently delete account.');
         setDeleteLoading(false);

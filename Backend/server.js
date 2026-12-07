@@ -16,6 +16,7 @@ const adminContestRoutes = require('./routes/adminContestRoutes');
 const cronRoutes = require('./routes/cronRoutes');
 
 const app = express();
+app.set('etag', false);
 const PORT = process.env.PORT || 5000;
 
 // Middleware

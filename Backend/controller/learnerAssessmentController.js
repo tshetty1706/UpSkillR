@@ -18,6 +18,11 @@ const {
   evaluateAndFinalizeAttempt,
   finalizeExpiredAttemptIfNeeded
 } = require('../services/assessmentService');
+const {
+  resolveServerTimeTakenSeconds,
+  rankEntriesSequentially,
+  paginateRankedEntries
+} = require('../utils/rankingUtils');
 
 const MANUAL_SUBMIT_GRACE_MS = 3 * 1000;
 
@@ -250,6 +255,38 @@ exports.getSingleAssessmentDetails = async (req, res) => {
       activeAttempt,
       nowMs
     });
+
+    if (officialRecord && card.officialAttempt) {
+      const officialRows = await AssessmentAttempt.find({
+        courseId: course._id,
+        assessmentId: assessment._id,
+        submissionStatus: { $in: ['submitted', 'timed_out'] },
+        $or: [{ isOfficial: true }, { attemptType: 'OFFICIAL' }]
+      })
+        .select('_id learnerId obtainedMarks timeTakenSeconds startedAt submittedAt violationTimestamp submittedDueToViolation updatedAt createdAt')
+        .lean();
+
+      const dedupedOfficial = [];
+      const seenLearners = new Set();
+      for (const row of officialRows) {
+        const lid = String(row.learnerId || '');
+        if (!lid || seenLearners.has(lid)) continue;
+        seenLearners.add(lid);
+        dedupedOfficial.push(row);
+      }
+
+      const rankedOfficial = rankEntriesSequentially(dedupedOfficial, (row) => ({
+        isDisqualified: Boolean(row.submittedDueToViolation),
+        marks: Number(row.obtainedMarks) || 0,
+        timeTakenSeconds: resolveServerTimeTakenSeconds(row),
+        fallbackId: String(row._id)
+      }));
+      const mine = rankedOfficial.find((r) => String(r.learnerId) === String(req.user.id));
+      if (mine) {
+        card.officialAttempt.rank = mine.rank;
+        card.officialAttempt.totalParticipants = rankedOfficial.length;
+      }
+    }
 
     return res.json({
       success: true,
@@ -908,6 +945,21 @@ exports.submitAssessmentViolation = async (req, res) => {
     const reason = allowedReasons.includes(req.body?.reason) ? req.body.reason : 'TAB_SWITCH';
     const now = new Date();
 
+    const activeAttempt = await AssessmentAttempt.findOne({
+      _id: attemptId,
+      courseId,
+      assessmentId,
+      learnerId,
+      submissionStatus: 'in_progress'
+    })
+      .select('startedAt durationMinutes')
+      .lean();
+
+    const startMs = activeAttempt?.startedAt ? new Date(activeAttempt.startedAt).getTime() : now.getTime();
+    const elapsedSec = Math.max(1, Math.round((now.getTime() - startMs) / 1000));
+    const maxDurationSec = Math.max(60, (activeAttempt?.durationMinutes || 30) * 60);
+    const timeTakenSeconds = Math.min(maxDurationSec, elapsedSec);
+
     const updated = await AssessmentAttempt.findOneAndUpdate(
       {
         _id: attemptId,
@@ -919,10 +971,11 @@ exports.submitAssessmentViolation = async (req, res) => {
       {
         $set: {
           submissionStatus: 'submitted',
-          totalScore: 0,
+          obtainedMarks: 0,
           percentage: 0,
           resultStatus: 'FAIL',
           submittedAt: now,
+          timeTakenSeconds,
           submittedDueToViolation: true,
           violationReason: reason,
           violationTimestamp: now
@@ -952,5 +1005,106 @@ exports.submitAssessmentViolation = async (req, res) => {
   } catch (error) {
     console.error('submitAssessmentViolation error:', error);
     return res.status(500).json({ success: false, message: 'Failed to record assessment violation.' });
+  }
+};
+
+/**
+ * GET /api/courses/:courseId/assessments/:assessmentId/leaderboard
+ * Official first-attempt assessment leaderboard with global sequential ranking:
+ * obtainedMarks DESC -> timeTakenSeconds ASC -> submittedAt ASC -> fallbackId ASC.
+ */
+exports.getAssessmentLeaderboard = async (req, res) => {
+  try {
+    const { courseId, assessmentId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(courseId) || !mongoose.Types.ObjectId.isValid(assessmentId)) {
+      return res.status(400).json({ success: false, message: 'Invalid course or assessment ID.' });
+    }
+
+    const course = await Course.findById(courseId).select('title instructorId instructor courseAssessments').lean();
+    if (!course) {
+      return res.status(404).json({ success: false, message: 'Course not found.' });
+    }
+
+    const role = req.user?.role;
+    if (role === 'learner') {
+      const [enrolment, userAttempt] = await Promise.all([
+        Enrolment.findOne({ courseId: course._id, learnerId: req.user.id }).select('_id').lean(),
+        AssessmentAttempt.findOne({
+          courseId: course._id,
+          assessmentId,
+          learnerId: req.user.id,
+          submissionStatus: { $in: ['submitted', 'timed_out'] }
+        }).select('_id').lean()
+      ]);
+      if (!enrolment && !userAttempt) {
+        return res.status(403).json({ success: false, message: 'Enrollment or completed attempt required to view this leaderboard.' });
+      }
+    } else if (role === 'instructor') {
+      if (String(course.instructorId || course.instructor || '') !== String(req.user.id)) {
+        return res.status(403).json({ success: false, message: 'Access denied.' });
+      }
+    } else if (role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'Access denied.' });
+    }
+
+    const officialAttempts = await AssessmentAttempt.find({
+      courseId: course._id,
+      assessmentId,
+      submissionStatus: { $in: ['submitted', 'timed_out'] },
+      $or: [{ isOfficial: true }, { attemptType: 'OFFICIAL' }]
+    })
+      .sort({ isOfficial: -1, attemptNumber: 1, submittedAt: 1, createdAt: 1 })
+      .populate('learnerId', 'fullName name username avatar profilePicture')
+      .lean();
+
+    // Retain strictly 1 official attempt per learner (ignore retakes)
+    const perLearnerMap = new Map();
+    for (const att of officialAttempts) {
+      if (att.attemptType === 'RETAKE' && !att.isOfficial) continue;
+      const lid = att.learnerId?._id ? String(att.learnerId._id) : String(att.learnerId || '');
+      if (!lid || perLearnerMap.has(lid)) continue;
+      perLearnerMap.set(lid, att);
+    }
+
+    const ranked = rankEntriesSequentially(Array.from(perLearnerMap.values()), (item) => ({
+      isDisqualified: Boolean(item.submittedDueToViolation),
+      marks: Number(item.obtainedMarks) || 0,
+      timeTakenSeconds: resolveServerTimeTakenSeconds(item),
+      fallbackId: String(item._id)
+    }));
+
+    const currentUserIdStr = String(req.user.id);
+    const allRows = ranked.map((item) => {
+      const learner = item.learnerId || {};
+      const lid = learner._id ? String(learner._id) : String(item.learnerId || '');
+      return {
+        attemptId: item._id,
+        rank: item.rank,
+        name: learner.fullName || learner.name || learner.username || item.learnerName || 'Learner',
+        avatar: learner.avatar || learner.profilePicture || '',
+        obtainedMarks: item.obtainedMarks ?? 0,
+        totalMarks: item.totalMarks ?? 0,
+        percentage: item.percentage ?? 0,
+        resultStatus: item.resultStatus,
+        timeTakenSeconds: item.timeTakenSeconds,
+        submittedAt: item.submittedAt,
+        isCurrentUser: lid === currentUserIdStr
+      };
+    });
+
+    const userEntry = allRows.find((r) => r.isCurrentUser) || null;
+    const { items: leaderboard, pagination } = paginateRankedEntries(allRows, req.query);
+
+    return res.json({
+      success: true,
+      courseTitle: course.title,
+      leaderboard,
+      pagination,
+      userRank: userEntry?.rank || null,
+      totalParticipants: allRows.length
+    });
+  } catch (error) {
+    console.error('getAssessmentLeaderboard error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load assessment leaderboard.' });
   }
 };

@@ -4,6 +4,22 @@ const InstructorApplication = require('../model/InstructorApplication');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'upskillr_jwt_secret_key_2026_super_secure';
 
+const clearAuthCookies = (res) => {
+  const cookieOpts = {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/'
+  };
+  res.clearCookie('token', cookieOpts);
+  res.clearCookie('upskillr_token', cookieOpts);
+};
+
+const applyNoStoreHeaders = (res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+};
+
 /**
  * Protect middleware: validates JWT token and establishes authenticated user.
  *
@@ -11,10 +27,13 @@ const JWT_SECRET = process.env.JWT_SECRET || 'upskillr_jwt_secret_key_2026_super
  * - Missing token -> 401
  * - Invalid, expired, or malformed token -> 401
  * - Establishes normalized req.user
+ * - Verifies user account still exists in MongoDB on every request
  * - Checks passwordChangedAt to invalidate tokens issued before password reset
  * - Never trusts client-supplied user identity
  */
 const protect = async (req, res, next) => {
+  applyNoStoreHeaders(res);
+
   let token;
 
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
@@ -31,8 +50,10 @@ const protect = async (req, res, next) => {
   }
 
   if (!token || token === 'null' || token === 'undefined') {
+    clearAuthCookies(res);
     return res.status(401).json({
       success: false,
+      code: 'AUTH_TOKEN_MISSING',
       message: 'Unauthorized. Access token missing or empty.'
     });
   }
@@ -41,8 +62,10 @@ const protect = async (req, res, next) => {
     const decoded = jwt.verify(token, JWT_SECRET);
 
     if (!decoded || !decoded.id) {
+      clearAuthCookies(res);
       return res.status(401).json({
         success: false,
+        code: 'INVALID_TOKEN_PAYLOAD',
         message: 'Unauthorized. Invalid token payload.'
       });
     }
@@ -62,22 +85,33 @@ const protect = async (req, res, next) => {
       return next();
     }
 
-    // Verify user exists and token has not been revoked by password reset or account deletion
-    let user = await Learner.findById(decoded.id).select('passwordChangedAt deletionStatus');
-    if (!user) {
+    // Verify user exists in the matching role collection and has not been deleted
+    let user = null;
+    if (decoded.role === 'learner') {
+      user = await Learner.findById(decoded.id).select('passwordChangedAt deletionStatus');
+    } else if (decoded.role === 'instructor') {
       user = await Instructor.findById(decoded.id).select('passwordChangedAt accountStatus');
+    } else {
+      user = await Learner.findById(decoded.id).select('passwordChangedAt deletionStatus');
+      if (!user) {
+        user = await Instructor.findById(decoded.id).select('passwordChangedAt accountStatus');
+      }
     }
 
     if (!user) {
+      clearAuthCookies(res);
       return res.status(401).json({
         success: false,
+        code: 'ACCOUNT_NOT_FOUND',
         message: 'Unauthorized. Account not found or has been permanently deleted.'
       });
     }
 
     if (user.deletionStatus === 'pending_deletion' && !req.originalUrl?.includes('/delete-account/confirm')) {
+      clearAuthCookies(res);
       return res.status(403).json({
         success: false,
+        code: 'ACCOUNT_PENDING_DELETION',
         message: 'This account is pending deletion and cannot perform operations.'
       });
     }
@@ -85,8 +119,10 @@ const protect = async (req, res, next) => {
     if (user.passwordChangedAt && decoded.iat) {
       const changedTimestamp = parseInt(user.passwordChangedAt.getTime() / 1000, 10);
       if (decoded.iat < changedTimestamp) {
+        clearAuthCookies(res);
         return res.status(401).json({
           success: false,
+          code: 'PASSWORD_CHANGED',
           message: 'Your password was recently changed. Please log in again.'
         });
       }
@@ -108,8 +144,10 @@ const protect = async (req, res, next) => {
 
     next();
   } catch (error) {
+    clearAuthCookies(res);
     return res.status(401).json({
       success: false,
+      code: 'INVALID_OR_EXPIRED_TOKEN',
       message: 'Invalid or expired token. Please log in again.'
     });
   }

@@ -18,6 +18,7 @@ import { useToast } from '../../context/ToastContext';
 import { useNavigationLoading, usePageLoading } from '../../context/useNavigationLoading';
 import { API_BASE } from '../../config/api';
 import { recordCourseReturnUrl } from '../../utils/navigationHelper';
+import { clearAuthSession } from '../../utils/authSession';
 import './LearnerDashboard.css';
 
 export const LearnerDashboard = ({ user }) => {
@@ -414,13 +415,12 @@ export const LearnerDashboard = ({ user }) => {
       });
     } catch (e) {}
 
-    sessionStorage.removeItem('upskillr_token');
-    sessionStorage.removeItem('upskillr_user');
-    localStorage.removeItem('upskillr_token');
-    localStorage.removeItem('upskillr_user');
+    clearAuthSession();
+    setEnrolments([]);
+    setTrendingItems([]);
 
-    window.history.pushState({}, '', '/');
-    window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: '/' } }));
+    window.history.replaceState({}, '', '/login');
+    window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: '/login' } }));
   };
 
   if (loading) {

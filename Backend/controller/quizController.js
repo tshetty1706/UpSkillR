@@ -4,6 +4,11 @@ const Enrolment = require('../model/Enrolment');
 const Learner = require('../model/Learner');
 const QuizAttempt = require('../model/QuizAttempt');
 const { calculateCourseLeaderboard, findCourseQuizzesOnly } = require('../services/leaderboardService');
+const {
+  resolveServerTimeTakenSeconds,
+  rankEntriesSequentially,
+  paginateRankedEntries
+} = require('../utils/rankingUtils');
 
 /**
  * Helper to locate quiz inside Course schema:
@@ -918,24 +923,34 @@ exports.getMyQuizAttempts = async (req, res) => {
   }
 };
 
-// ─── 5. Quiz Leaderboard (First Attempt Only + Strict Access Control) ───
+// ─── 5. Quiz Leaderboard (Official First Attempt Only + Global Sequential Tie-Breaker) ───
 exports.getQuizLeaderboard = async (req, res) => {
   try {
     const { courseId, quizId } = req.params;
+    const role = req.user?.role;
 
-    // Strict access control: Student MUST have completed at least one attempt
-    const userCompletedAttempt = await QuizAttempt.findOne({
-      quizId,
-      learnerId: req.user.id,
-      status: { $in: ['submitted', 'graded'] }
-    });
-
-    if (!userCompletedAttempt) {
-      return res.status(403).json({
-        success: false,
-        code: 'ATTEMPT_REQUIRED',
-        message: 'You must complete at least one attempt to view the leaderboard.'
+    if (role === 'learner') {
+      // Strict access control: Learner MUST have completed at least one attempt
+      const userCompletedAttempt = await QuizAttempt.findOne({
+        quizId,
+        learnerId: req.user.id,
+        status: { $in: ['submitted', 'graded'] }
       });
+
+      if (!userCompletedAttempt) {
+        return res.status(403).json({
+          success: false,
+          code: 'ATTEMPT_REQUIRED',
+          message: 'You must complete at least one attempt to view the leaderboard.'
+        });
+      }
+    } else if (role === 'instructor') {
+      const course = await Course.findById(courseId).select('instructorId instructor').lean();
+      if (!course || String(course.instructorId || course.instructor || '') !== String(req.user.id)) {
+        return res.status(403).json({ success: false, message: 'Access denied.' });
+      }
+    } else if (role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'Access denied.' });
     }
 
     // Fetch all submitted attempts for this quiz, populated with learner display info
@@ -943,13 +958,18 @@ exports.getQuizLeaderboard = async (req, res) => {
       quizId,
       status: { $in: ['submitted', 'graded'] }
     })
-      .sort({ submittedAt: 1, attemptNumber: 1 })
-      .populate('learnerId', 'name fullName profilePicture avatar username');
+      .sort({ isOfficial: -1, attemptNumber: 1, submittedAt: 1, createdAt: 1 })
+      .populate('learnerId', 'name fullName profilePicture avatar username')
+      .lean();
 
-    // Filter to retain ONLY each student's FIRST submitted attempt
+    // Filter to retain ONLY each student's official / first submitted attempt (skip retakes)
     const studentFirstAttemptMap = new Map();
 
     for (const sub of submissions) {
+      if (sub.attemptType === 'RETAKE' && !sub.isOfficial) {
+        continue;
+      }
+
       const learner = sub.learnerId;
       const lid = learner?._id ? String(learner._id) : (sub.learnerId ? String(sub.learnerId) : null);
       if (!lid) continue;
@@ -957,30 +977,31 @@ exports.getQuizLeaderboard = async (req, res) => {
       if (!studentFirstAttemptMap.has(lid)) {
         studentFirstAttemptMap.set(lid, sub);
       } else if (sub.isOfficial) {
-        // Prefer explicit official attempt flag if present
         studentFirstAttemptMap.set(lid, sub);
       }
     }
 
     const firstAttempts = Array.from(studentFirstAttemptMap.values());
 
-    // Sort by Total Score DESC, then Time Taken ASC (tie-breaker)
-    firstAttempts.sort((a, b) => {
-      const scoreDiff = (b.totalScore || 0) - (a.totalScore || 0);
-      if (scoreDiff !== 0) return scoreDiff;
-      return (a.timeTakenSeconds || 0) - (b.timeTakenSeconds || 0);
-    });
+    // Global sequential ranking: marks DESC -> timeTaken ASC -> submittedAt ASC -> fallbackId ASC
+    const rankedAttempts = rankEntriesSequentially(firstAttempts, (item) => ({
+      isDisqualified: Boolean(item.submittedDueToViolation),
+      marks: Number(item.totalScore) || 0,
+      timeTakenSeconds: resolveServerTimeTakenSeconds(item),
+      fallbackId: String(item._id)
+    }));
 
     const currentUserIdStr = String(req.user.id);
 
-    const leaderboard = firstAttempts.map((item, index) => {
+    const allLeaderboardRows = rankedAttempts.map((item) => {
       const learner = item.learnerId || {};
       const displayName = learner.name || learner.fullName || learner.username || item.learnerName || 'Student';
       const avatar = learner.profilePicture || learner.avatar || '';
       const isCurrentUser = (learner._id ? String(learner._id) : String(item.learnerId)) === currentUserIdStr;
 
       return {
-        rank: index + 1,
+        attemptId: item._id,
+        rank: item.rank,
         name: displayName,
         avatar,
         score: item.totalScore || 0,
@@ -994,13 +1015,15 @@ exports.getQuizLeaderboard = async (req, res) => {
       };
     });
 
-    const userEntry = leaderboard.find(l => l.isCurrentUser);
+    const userEntry = allLeaderboardRows.find((l) => l.isCurrentUser);
+    const { items: leaderboard, pagination } = paginateRankedEntries(allLeaderboardRows, req.query);
 
     return res.json({
       success: true,
       leaderboard,
+      pagination,
       userRank: userEntry?.rank || null,
-      totalParticipants: leaderboard.length
+      totalParticipants: allLeaderboardRows.length
     });
   } catch (err) {
     console.error('getQuizLeaderboard error:', err);
@@ -1011,17 +1034,27 @@ exports.getQuizLeaderboard = async (req, res) => {
 /**
  * ─── 6. Course-Level Aggregate Leaderboard ───
  * Delegates to centralized leaderboardService calculating Official Quiz Marks (1st attempt)
- * + Official Assessment Marks (1st attempt), global rank, and server-side pagination.
+ * + Official Assessment Marks (1st attempt), global sequential rank, and server-side pagination.
  */
 exports.getCourseLeaderboard = async (req, res) => {
   try {
     const { courseId } = req.params;
+    const role = req.user?.role;
+    if (role === 'instructor') {
+      const course = await Course.findById(courseId).select('instructorId instructor').lean();
+      if (!course || String(course.instructorId || course.instructor || '') !== String(req.user.id)) {
+        return res.status(403).json({ success: false, message: 'Access denied.' });
+      }
+    } else if (role !== 'learner' && role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'Access denied.' });
+    }
+
     const page = parseInt(req.query.page, 10) || 1;
     const limit = parseInt(req.query.limit, 10) || 10;
 
     const result = await calculateCourseLeaderboard({
       courseId,
-      currentLearnerId: req.user.id,
+      currentLearnerId: role === 'learner' ? req.user.id : null,
       page,
       limit
     });
@@ -1052,6 +1085,21 @@ exports.submitQuizViolation = async (req, res) => {
     const reason = allowedReasons.includes(req.body?.reason) ? req.body.reason : 'TAB_SWITCH';
     const now = new Date();
 
+    const activeAttempt = await QuizAttempt.findOne({
+      _id: attemptId,
+      courseId,
+      quizId,
+      learnerId,
+      status: 'in_progress'
+    })
+      .select('startedAt durationMinutes')
+      .lean();
+
+    const startMs = activeAttempt?.startedAt ? new Date(activeAttempt.startedAt).getTime() : now.getTime();
+    const elapsedSec = Math.max(1, Math.round((now.getTime() - startMs) / 1000));
+    const maxDurationSec = Math.max(60, (activeAttempt?.durationMinutes || 10) * 60);
+    const timeTakenSeconds = Math.min(maxDurationSec, elapsedSec);
+
     const updated = await QuizAttempt.findOneAndUpdate(
       {
         _id: attemptId,
@@ -1067,6 +1115,7 @@ exports.submitQuizViolation = async (req, res) => {
           percentage: 0,
           passed: false,
           submittedAt: now,
+          timeTakenSeconds,
           submittedDueToViolation: true,
           violationReason: reason,
           violationTimestamp: now

@@ -32,6 +32,7 @@ import { InstructorApplication } from './components/instructor/application/Instr
 import { InstructorExploreCourses } from './components/home/InstructorExploreCourses/InstructorExploreCourses';
 import { CertificateVerificationPage } from './pages/CertificateVerification/CertificateVerificationPage';
 import { isCourseInternalUrl, recordCourseReturnUrl } from './utils/navigationHelper';
+import { clearAuthSession, isProtectedPath } from './utils/authSession';
 import { AnnouncementDetailsView } from './components/learner/trending/AnnouncementDetailsView';
 import { getAnnouncementBySlug, MOCK_TRENDING_ANNOUNCEMENTS } from './data/trendingAnnouncements';
 import { API_BASE } from './config/api';
@@ -58,6 +59,7 @@ function AppContent() {
   });
   const currentUserRef = useRef(currentUser);
   currentUserRef.current = currentUser;
+  const suppressRedirectSaveRef = useRef(false);
   const [authChecking, setAuthChecking] = useState(true);
   usePageLoading(authChecking, 'auth-session');
 
@@ -66,15 +68,61 @@ function AppContent() {
     localStorage.removeItem('upskillr_token');
     localStorage.removeItem('upskillr_user');
 
+    const revalidateSession = async ({ blockUi = false } = {}) => {
+      if (blockUi) {
+        setAuthChecking(true);
+      }
+      const sessionToken = sessionStorage.getItem('upskillr_token');
+      try {
+        const headers = {};
+        if (sessionToken) {
+          headers['Authorization'] = `Bearer ${sessionToken}`;
+        }
+        const res = await fetch(`${API_BASE}/auth/me`, {
+          headers,
+          credentials: 'include',
+          cache: 'no-store'
+        });
+        const data = await res.json();
+        if (res.ok && data.success && data.user) {
+          suppressRedirectSaveRef.current = false;
+          setCurrentUser(data.user);
+          sessionStorage.setItem('upskillr_user', JSON.stringify(data.user));
+          if (data.token) {
+            sessionStorage.setItem('upskillr_token', data.token);
+          }
+          return true;
+        }
+        // Account deleted, token invalid, or session expired -> invalidate immediately
+        suppressRedirectSaveRef.current = true;
+        clearAuthSession();
+        setCurrentUser(null);
+        if (isProtectedPath(window.location.pathname)) {
+          window.history.replaceState({}, '', '/login');
+          setCurrentPath('/login');
+        }
+        return false;
+      } catch (err) {
+        if (!sessionToken) {
+          clearAuthSession();
+          setCurrentUser(null);
+        }
+        return false;
+      } finally {
+        if (blockUi) {
+          setAuthChecking(false);
+        }
+      }
+    };
+
     const checkAuthStatus = async () => {
       // 1. Support legacy / direct URL params if present (session-only)
       const urlParams = new URLSearchParams(window.location.search);
 
-      // If an error query parameter is present (e.g. no_account, invalid_oauth_state),
-      // strictly clear any stale session tokens and do NOT auto-redirect to dashboard.
-      if (urlParams.has('error')) {
-        sessionStorage.removeItem('upskillr_token');
-        sessionStorage.removeItem('upskillr_user');
+      // Clear session state cleanly on OAuth error or post-deletion landing
+      if (urlParams.has('error') || urlParams.get('deleted') === '1') {
+        suppressRedirectSaveRef.current = true;
+        clearAuthSession({ accountDeleted: urlParams.get('deleted') === '1' });
         setCurrentUser(null);
         setAuthChecking(false);
         return;
@@ -110,7 +158,7 @@ function AppContent() {
         }
       }
 
-      // 2. Validate session via backend /api/auth/me (sends HttpOnly session cookie)
+      // 2. Validate session via backend /api/auth/me (sends HttpOnly session cookie + checks MongoDB existence)
       const sessionToken = sessionStorage.getItem('upskillr_token');
       try {
         const headers = {};
@@ -119,10 +167,12 @@ function AppContent() {
         }
         const res = await fetch(`${API_BASE}/auth/me`, {
           headers,
-          credentials: 'include'
+          credentials: 'include',
+          cache: 'no-store'
         });
         const data = await res.json();
-        if (data.success && data.user) {
+        if (res.ok && data.success && data.user) {
+          suppressRedirectSaveRef.current = false;
           setCurrentUser(data.user);
           sessionStorage.setItem('upskillr_user', JSON.stringify(data.user));
           if (data.token) {
@@ -141,17 +191,20 @@ function AppContent() {
             setCurrentPath(targetPath);
           }
         } else {
-          // Unauthenticated in current session -> clear session state
+          // Unauthenticated or deleted in current session -> clear session state
+          suppressRedirectSaveRef.current = true;
+          clearAuthSession();
           setCurrentUser(null);
-          sessionStorage.removeItem('upskillr_user');
-          sessionStorage.removeItem('upskillr_token');
+          if (isProtectedPath(window.location.pathname)) {
+            window.history.replaceState({}, '', '/login');
+            setCurrentPath('/login');
+          }
         }
       } catch (err) {
         // Backend not reachable or network error
         if (!sessionToken) {
+          clearAuthSession();
           setCurrentUser(null);
-          sessionStorage.removeItem('upskillr_user');
-          sessionStorage.removeItem('upskillr_token');
         }
       } finally {
         setAuthChecking(false);
@@ -160,14 +213,102 @@ function AppContent() {
 
     checkAuthStatus();
 
+    // Global 401 / deleted-account guard across authenticated API requests
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = async (input, init = {}) => {
+      const response = await originalFetch(input, init);
+      try {
+        const urlStr = typeof input === 'string' ? input : (input?.url || '');
+        const isApiCall = urlStr.startsWith(API_BASE);
+        const isCredentialEndpoint = /\/auth\/(login|signup|send-otp|verify-otp|verify-login-otp|forgot-password|reset-password|me)(\?|$)/.test(urlStr);
+        if (isApiCall && !isCredentialEndpoint && response.status === 401) {
+          const hadSession = Boolean(currentUserRef.current || sessionStorage.getItem('upskillr_token'));
+          if (hadSession) {
+            suppressRedirectSaveRef.current = true;
+            currentUserRef.current = null;
+            clearAuthSession();
+            setCurrentUser(null);
+            if (isProtectedPath(window.location.pathname)) {
+              window.history.replaceState({}, '', '/login');
+              setCurrentPath('/login');
+            }
+          }
+        }
+      } catch (_) {}
+      return response;
+    };
+
     const handlePopState = () => {
-      setCurrentPath(window.location.pathname + window.location.search);
+      const nextPath = window.location.pathname + window.location.search;
+      if (isProtectedPath(nextPath)) {
+        const hasToken = Boolean(sessionStorage.getItem('upskillr_token'));
+        const hasUser = Boolean(sessionStorage.getItem('upskillr_user'));
+        if (!hasToken || !hasUser || !currentUserRef.current) {
+          suppressRedirectSaveRef.current = true;
+          clearAuthSession();
+          setCurrentUser(null);
+          window.history.replaceState({}, '', '/login');
+          setCurrentPath('/login');
+          return;
+        }
+        setCurrentPath(nextPath);
+        revalidateSession();
+        return;
+      }
+      setCurrentPath(nextPath);
+    };
+
+    const handlePageShow = (event) => {
+      const pathNow = window.location.pathname + window.location.search;
+      if (isProtectedPath(pathNow)) {
+        const hasToken = Boolean(sessionStorage.getItem('upskillr_token'));
+        const hasUser = Boolean(sessionStorage.getItem('upskillr_user'));
+        if (!hasToken || !hasUser) {
+          suppressRedirectSaveRef.current = true;
+          clearAuthSession();
+          setCurrentUser(null);
+          window.history.replaceState({}, '', '/login');
+          setCurrentPath('/login');
+          return;
+        }
+        // Always revalidate against backend when restored from browser back-forward cache
+        if (event.persisted) {
+          revalidateSession({ blockUi: true });
+        } else {
+          revalidateSession();
+        }
+      }
+    };
+
+    const handleAuthInvalidated = () => {
+      suppressRedirectSaveRef.current = true;
+      currentUserRef.current = null;
+      setCurrentUser(null);
+      if (isProtectedPath(window.location.pathname)) {
+        window.history.replaceState({}, '', '/login');
+        setCurrentPath('/login');
+      }
     };
 
     // Custom event listener for seamless internal SPA navigation
     const handleNavigate = (e) => {
       const nextPath = e?.detail?.path || (window.location.pathname + window.location.search);
       const prevPath = currentPathRef.current;
+
+      // Block SPA navigation into protected routes without an active valid session
+      if (isProtectedPath(nextPath)) {
+        const storedUserStr = sessionStorage.getItem('upskillr_user');
+        const storedTok = sessionStorage.getItem('upskillr_token');
+        if (!storedUserStr || !storedTok) {
+          suppressRedirectSaveRef.current = true;
+          clearAuthSession();
+          setCurrentUser(null);
+          window.history.replaceState({}, '', '/login');
+          setCurrentPath('/login');
+          return;
+        }
+        suppressRedirectSaveRef.current = false;
+      }
 
       // Trigger full-screen loader immediately for learner/course route transitions
       try {
@@ -222,15 +363,31 @@ function AppContent() {
     };
 
     window.addEventListener('popstate', handlePopState);
+    window.addEventListener('pageshow', handlePageShow);
+    window.addEventListener('upskillr_auth_invalidated', handleAuthInvalidated);
     window.addEventListener('upskillr_navigate', handleNavigate);
     window.addEventListener('upskillr_user_updated', handleUserUpdate);
 
     return () => {
+      window.fetch = originalFetch;
       window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('pageshow', handlePageShow);
+      window.removeEventListener('upskillr_auth_invalidated', handleAuthInvalidated);
       window.removeEventListener('upskillr_navigate', handleNavigate);
       window.removeEventListener('upskillr_user_updated', handleUserUpdate);
     };
   }, []);
+
+  // Normalize unauthenticated protected routes cleanly to /login
+  useEffect(() => {
+    if (!authChecking && !currentUser && isProtectedPath(currentPath)) {
+      if (!suppressRedirectSaveRef.current) {
+        sessionStorage.setItem('upskillr_redirect_after_login', currentPath);
+      }
+      window.history.replaceState({}, '', '/login');
+      setCurrentPath('/login');
+    }
+  }, [authChecking, currentUser, currentPath]);
 
   const handleLogout = async () => {
     try {
@@ -239,14 +396,11 @@ function AppContent() {
         credentials: 'include'
       });
     } catch (e) { }
-    sessionStorage.removeItem('upskillr_token');
-    sessionStorage.removeItem('upskillr_user');
-    sessionStorage.removeItem('upskillr_redirect_after_login');
-    localStorage.removeItem('upskillr_token');
-    localStorage.removeItem('upskillr_user');
+    suppressRedirectSaveRef.current = true;
+    clearAuthSession();
     setCurrentUser(null);
-    window.history.pushState({}, '', '/');
-    window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: '/' } }));
+    window.history.replaceState({}, '', '/login');
+    window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: '/login' } }));
   };
 
   const renderContent = () => {

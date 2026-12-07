@@ -1,12 +1,19 @@
+const {
+  resolveServerTimeTakenSeconds,
+  rankEntriesSequentially,
+  paginateRankedEntries
+} = require('./rankingUtils');
+
 /**
  * Single source of truth for Weekly Contest ranking, server-side time-taken
  * validation, pagination slicing, and podium reward mapping.
  *
- * Ranking priority:
+ * Ranking priority (strictly unique sequential ranks, no shared ranks):
  *   1. Eligible non-disqualified results before disqualified violations
  *   2. Obtained marks / totalScore (descending)
  *   3. Completion time / timeTakenSeconds (ascending)
- *   4. Competition ranking (1, 1, 3) when both marks and time taken are equal
+ *   4. Backend submission timestamp / submittedAt (ascending)
+ *   5. Deterministic result/learner ID fallback (ascending)
  */
 
 function isContestEntryDisqualified(entry) {
@@ -15,11 +22,6 @@ function isContestEntryDisqualified(entry) {
   );
 }
 
-/**
- * Computes validated completion duration exclusively from server-side timestamps
- * (`startedAt` and `submittedAt`). Falls back to persisted non-negative `timeTakenSeconds`
- * only if timestamps are missing. Never trusts unvalidated client duration values.
- */
 function resolveContestTimeTakenSeconds(entry) {
   if (!entry) return 0;
 
@@ -31,141 +33,40 @@ function resolveContestTimeTakenSeconds(entry) {
     }
   }
 
-  const stored = Number(entry.timeTakenSeconds);
-  if (Number.isFinite(stored) && stored >= 0) {
-    return Math.round(stored);
-  }
-  return 0;
+  return resolveServerTimeTakenSeconds(entry);
 }
 
 /**
- * Sorts all submitted contest results globally and assigns standard competition ranks (1, 1, 3).
- * Both equal marks AND equal timeTakenSeconds receive identical rank; next distinct entry skips
- * to its 1-based position index (e.g., 1, 2, 3, 3, 5).
+ * Globally ranks all submitted contest results sequentially (1, 2, 3, 4...).
+ * Shared ranks are never assigned.
  */
 function rankContestResults(entries = []) {
-  if (!Array.isArray(entries) || entries.length === 0) {
-    return [];
-  }
-
-  const normalized = entries.map((entry) => {
-    const isDisqualified = isContestEntryDisqualified(entry);
-    const totalScore = isDisqualified
-      ? 0
-      : Math.max(0, Number(entry.totalScore ?? entry.marks ?? 0));
-    const timeTakenSeconds = resolveContestTimeTakenSeconds(entry);
-    const submittedMs = entry.submittedAt ? new Date(entry.submittedAt).getTime() : Number.MAX_SAFE_INTEGER;
-    const stableId = String(entry._id || entry.learnerId || '');
-
-    return {
-      ...entry,
-      isDisqualified,
-      totalScore,
-      timeTakenSeconds,
-      _submittedMs: Number.isNaN(submittedMs) ? Number.MAX_SAFE_INTEGER : submittedMs,
-      _stableId: stableId
-    };
-  });
-
-  normalized.sort((a, b) => {
-    if (a.isDisqualified !== b.isDisqualified) {
-      return a.isDisqualified ? 1 : -1;
-    }
-    if (b.totalScore !== a.totalScore) {
-      return b.totalScore - a.totalScore;
-    }
-    if (a.timeTakenSeconds !== b.timeTakenSeconds) {
-      return a.timeTakenSeconds - b.timeTakenSeconds;
-    }
-    if (a._submittedMs !== b._submittedMs) {
-      return a._submittedMs - b._submittedMs;
-    }
-    return a._stableId.localeCompare(b._stableId);
-  });
-
-  let prevScore = null;
-  let prevTime = null;
-  let prevDisqualified = null;
-  let prevRank = 1;
-
-  return normalized.map((item, idx) => {
-    let rank = 1;
-    if (idx > 0) {
-      const sameTier =
-        item.isDisqualified === prevDisqualified &&
-        item.totalScore === prevScore &&
-        item.timeTakenSeconds === prevTime;
-
-      rank = sameTier ? prevRank : idx + 1;
-    }
-
-    prevScore = item.totalScore;
-    prevTime = item.timeTakenSeconds;
-    prevDisqualified = item.isDisqualified;
-    prevRank = rank;
-
-    const cleanItem = { ...item };
-    delete cleanItem._submittedMs;
-    delete cleanItem._stableId;
-    delete cleanItem.isDisqualified;
-
-    return {
-      ...cleanItem,
-      rank,
-      finalRank: rank
-    };
-  });
+  return rankEntriesSequentially(entries, (entry) => ({
+    isDisqualified: isContestEntryDisqualified(entry),
+    marks: isContestEntryDisqualified(entry) ? 0 : Math.max(0, Number(entry?.totalScore ?? entry?.marks ?? 0)),
+    timeTakenSeconds: resolveContestTimeTakenSeconds(entry),
+    fallbackId: String(entry?._id || entry?.learnerId?._id || entry?.learnerId || '')
+  }));
 }
 
 /**
- * Determines podium reward points from a learner's finalized competition rank.
- * Disqualified or 0-score submissions are strictly ineligible for rewards.
+ * Determines podium reward points from a learner's final sequential rank (1, 2, 3).
+ * Disqualified violation entries are never eligible for podium rewards.
  */
 function getPodiumRewardForRank(rank, rewards, entry) {
-  if (!entry || isContestEntryDisqualified(entry)) return 0;
-  const score = Number(entry.totalScore ?? entry.marks ?? 0);
-  if (!Number.isFinite(score) || score <= 0) return 0;
-
-  if (rank === 1) return Math.max(0, Number(rewards?.first ?? 0));
-  if (rank === 2) return Math.max(0, Number(rewards?.second ?? 0));
-  if (rank === 3) return Math.max(0, Number(rewards?.third ?? 0));
+  if (isContestEntryDisqualified(entry)) return 0;
+  if (!rewards) return 0;
+  if (rank === 1) return Math.max(0, Number(rewards.first ?? 20) || 0);
+  if (rank === 2) return Math.max(0, Number(rewards.second ?? 10) || 0);
+  if (rank === 3) return Math.max(0, Number(rewards.third ?? 5) || 0);
   return 0;
 }
 
 /**
- * Applies pagination AFTER global competition ranks have already been calculated.
+ * Applies pagination AFTER global sequential ranking so a learner's rank stays constant across pages.
  */
-function paginateRankedResults(rankedList = [], { page, limit } = {}) {
-  const totalRecords = rankedList.length;
-  const hasPage = page !== undefined && page !== null && String(page).trim() !== '';
-  const hasLimit = limit !== undefined && limit !== null && String(limit).trim() !== '';
-
-  if (!hasPage && !hasLimit) {
-    return {
-      items: rankedList,
-      pagination: {
-        currentPage: 1,
-        pageSize: totalRecords || 1,
-        totalRecords,
-        totalPages: 1
-      }
-    };
-  }
-
-  const pageSize = Math.min(200, Math.max(1, parseInt(limit, 10) || 20));
-  const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
-  const currentPage = Math.min(totalPages, Math.max(1, parseInt(page, 10) || 1));
-  const start = (currentPage - 1) * pageSize;
-
-  return {
-    items: rankedList.slice(start, start + pageSize),
-    pagination: {
-      currentPage,
-      pageSize,
-      totalRecords,
-      totalPages
-    }
-  };
+function paginateRankedResults(rankedList = [], query = {}) {
+  return paginateRankedEntries(rankedList, query);
 }
 
 module.exports = {

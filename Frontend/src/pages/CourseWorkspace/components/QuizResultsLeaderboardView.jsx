@@ -144,7 +144,7 @@ export const QuizResultsLeaderboardView = ({
             <div>
               <h2 className="leaderboard-main-heading">Quiz Leaderboard</h2>
               <p className="leaderboard-subheading">
-                Ranked by first-attempt marks; faster completion time breaks ties.
+                Ranked by first-attempt marks; faster completion time and earlier submission break ties.
               </p>
             </div>
           </div>

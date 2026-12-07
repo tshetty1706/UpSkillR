@@ -61,6 +61,14 @@ export default function Login() {
 
   const [authAlert, setAuthAlert] = useState(() => {
     const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('deleted') === '1') {
+      return {
+        type: 'success',
+        message: 'Your UpSkillR account has been permanently deleted.',
+        actionText: null,
+        actionPath: null
+      };
+    }
     const errorParam = urlParams.get('error');
     const providerParam = urlParams.get('provider');
     if (!errorParam) return null;

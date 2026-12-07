@@ -242,8 +242,8 @@ exports.createContest = async (req, res) => {
 
 /**
  * GET /api/admin/contests/:id
- * Reads contest leaderboard strictly from ContestResult using global competition ranking
- * (marks DESC, time taken ASC; equal marks + time share rank) before optional pagination.
+ * Reads contest leaderboard strictly from ContestResult using unified global sequential ranking
+ * (marks DESC -> time taken ASC -> submittedAt ASC -> fallback ID ASC) before pagination.
  */
 exports.getContestDetails = async (req, res) => {
   try {
@@ -783,8 +783,8 @@ exports.submitContestAttempt = async (req, res) => {
 
 /**
  * GET /api/learners/weekly-challenges/:contestId/leaderboard
- * Computes global competition ranks across all submitted ContestResult entries
- * (marks DESC, time taken ASC; equal marks + time share rank) before pagination.
+ * Computes global sequential ranks across all submitted ContestResult entries
+ * (marks DESC -> time taken ASC -> submittedAt ASC -> fallback ID ASC) before pagination.
  */
 exports.getLearnerContestLeaderboard = async (req, res) => {
   try {

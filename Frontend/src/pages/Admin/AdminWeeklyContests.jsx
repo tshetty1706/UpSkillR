@@ -57,6 +57,7 @@ export function AdminWeeklyContests() {
 
   const [selectedContest, setSelectedContest] = useState(null);
   const [leaderboard, setLeaderboard] = useState([]);
+  const [contestSummary, setContestSummary] = useState(null);
 
   const getAuthHeaders = () => {
     const token = sessionStorage.getItem('upskillr_token');
@@ -97,6 +98,7 @@ export function AdminWeeklyContests() {
       if (data.success) {
         setSelectedContest(data.contest);
         setLeaderboard(data.leaderboard || []);
+        setContestSummary(data.summary || null);
       }
     } catch (err) {
       setError('Failed to load contest details.');
@@ -452,6 +454,10 @@ export function AdminWeeklyContests() {
   }
 
   if (selectedContest) {
+    const totalParticipants = contestSummary?.totalParticipants ?? leaderboard.length;
+    const topFiveLeaderboard = leaderboard
+      .filter((row) => row.status !== 'in_progress' && row.rank !== null && row.rank !== undefined)
+      .slice(0, 5);
     const totalContestMarks = questions.reduce(
       (sum, q) => sum + (Number(q.marks) > 0 ? Number(q.marks) : 1),
       0
@@ -459,7 +465,15 @@ export function AdminWeeklyContests() {
 
     return (
       <div className="admin-announcements-wrap">
-        <button type="button" className="admin-back-link" onClick={() => setSelectedContest(null)}>
+        <button
+          type="button"
+          className="admin-back-link"
+          onClick={() => {
+            setSelectedContest(null);
+            setLeaderboard([]);
+            setContestSummary(null);
+          }}
+        >
           <ArrowLeft size={15} />
           <span>Back to Weekly Contests</span>
         </button>
@@ -499,13 +513,13 @@ export function AdminWeeklyContests() {
           </div>
           <div className="admin-stat-card">
             <span className="admin-stat-label">PARTICIPANTS</span>
-            <span className="admin-stat-value">{leaderboard.length}</span>
+            <span className="admin-stat-value">{totalParticipants}</span>
           </div>
         </section>
 
         <section className="admin-table-card">
           <h3 className="admin-analytics-title" style={{ marginBottom: '12px' }}>Contest Leaderboard</h3>
-          {leaderboard.length === 0 ? (
+          {topFiveLeaderboard.length === 0 ? (
             <div className="admin-alert-empty">
               No participants yet. The leaderboard will populate when learners start submitting the contest.
             </div>
@@ -522,7 +536,7 @@ export function AdminWeeklyContests() {
                 </tr>
               </thead>
               <tbody>
-                {leaderboard.map((row, idx) => (
+                {topFiveLeaderboard.map((row, idx) => (
                   <tr key={row._id || `${row.rank}-${row.learnerName}-${idx}`}>
                     <td>{row.rank ? `#${row.rank}` : '-'}</td>
                     <td>{row.learnerName}</td>
