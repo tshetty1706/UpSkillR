@@ -3,7 +3,6 @@ const Instructor = require('../model/Instructor');
 const InstructorApplication = require('../model/InstructorApplication');
 const InstructorMessage = require('../model/InstructorMessage');
 const Course = require('../model/Course');
-const { logAdminActivity } = require('./adminController');
 const {
   sendInstructorApprovalEmail,
   sendInstructorRejectionEmail,
@@ -285,13 +284,6 @@ exports.approveApplication = async (req, res) => {
     await instructor.save();
     await application.save();
 
-    await logAdminActivity({
-      adminName,
-      action: 'Approved instructor application',
-      type: 'Application',
-      target: instructor.fullName || instructor.email
-    });
-
     // Send approval email only if not already delivered for this decision
     let emailResult = { success: false, skipped: true };
     const alreadySentApproval = (application.emailNotifications || []).some(
@@ -359,13 +351,6 @@ exports.rejectApplication = async (req, res) => {
 
     await InstructorApplication.deleteOne({ _id: application._id });
 
-    await logAdminActivity({
-      adminName,
-      action: reason ? `Rejected instructor application (${reason})` : 'Rejected instructor application',
-      type: 'Application',
-      target: instructor.fullName || instructor.email
-    });
-
     return res.status(200).json({
       success: true,
       removed: true,
@@ -432,13 +417,6 @@ exports.requestChanges = async (req, res) => {
 
     await instructor.save();
     await application.save();
-
-    await logAdminActivity({
-      adminName,
-      action: 'Requested changes on instructor application',
-      type: 'Application',
-      target: instructor.fullName || instructor.email
-    });
 
     let emailResult = { success: false, skipped: true };
     if (instructor.email) {
@@ -683,13 +661,6 @@ exports.sendMessageToInstructor = async (req, res) => {
     });
     await application.save();
 
-    await logAdminActivity({
-      adminName,
-      action: 'Sent message to instructor',
-      type: 'Instructor',
-      target: instructor.fullName || instructor.email
-    });
-
     const messages = await InstructorMessage.find({ instructorId: instructor._id })
       .sort({ createdAt: -1 })
       .lean();
@@ -820,13 +791,6 @@ exports.pauseInstructorAccount = async (req, res) => {
     });
     await application.save();
 
-    await logAdminActivity({
-      adminName,
-      action: 'Paused instructor account',
-      type: 'Instructor',
-      target: instructor.fullName || instructor.email
-    });
-
     const detail = await formatHydratedDetail(application, instructor);
     return res.status(200).json({
       success: true,
@@ -882,13 +846,6 @@ exports.resumeInstructorAccount = async (req, res) => {
       createdAt: now
     });
     await application.save();
-
-    await logAdminActivity({
-      adminName,
-      action: 'Resumed instructor account',
-      type: 'Instructor',
-      target: instructor.fullName || instructor.email
-    });
 
     const detail = await formatHydratedDetail(application, instructor);
     return res.status(200).json({
@@ -1037,13 +994,6 @@ exports.updateInactivityConfig = async (req, res) => {
 
     const totalDays = computeTotalThresholdDays(updated.months, updated.days);
 
-    await logAdminActivity({
-      adminName,
-      action: `Updated inactivity threshold (${months}m ${days}d / ${totalDays} days)`,
-      type: 'Configuration',
-      target: 'Inactivity Monitoring'
-    });
-
     // Immediately evaluate inactivity against the newly saved threshold
     runInactivityCheck().catch(() => {});
 
@@ -1073,7 +1023,7 @@ exports.getPausedInstructorMessages = async (req, res) => {
     const pageSize = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
     const search = (req.query.search || '').trim();
 
-    const filter = { senderRole: 'instructor' };
+    const filter = { senderRole: 'instructor', deletedByAdmin: { $ne: true } };
     if (search) {
       filter.$or = [
         { senderName: { $regex: search, $options: 'i' } },
@@ -1105,5 +1055,60 @@ exports.getPausedInstructorMessages = async (req, res) => {
   } catch (error) {
     console.error('Admin getPausedInstructorMessages error:', error);
     return res.status(500).json({ success: false, message: 'Failed to load instructor messages.' });
+  }
+};
+
+/**
+ * PATCH /api/admin/instructor-messages/:id/read
+ * Marks an instructor message as read using shared readAt timestamp.
+ */
+exports.markPausedInstructorMessageRead = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid message ID.' });
+    }
+    const msg = await InstructorMessage.findOne({
+      _id: id,
+      senderRole: 'instructor',
+      deletedByAdmin: { $ne: true }
+    });
+    if (!msg) {
+      return res.status(404).json({ success: false, message: 'Message not found.' });
+    }
+    if (!msg.readAt) {
+      msg.readAt = new Date();
+      await msg.save();
+    }
+    return res.status(200).json({ success: true, messageRecord: msg });
+  } catch (error) {
+    console.error('Admin markPausedInstructorMessageRead error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to mark message as read.' });
+  }
+};
+
+/**
+ * DELETE /api/admin/instructor-messages/:id
+ * Soft-deletes for admin; permanently deletes if instructor also deleted it.
+ */
+exports.deletePausedInstructorMessage = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid message ID.' });
+    }
+    const msg = await InstructorMessage.findById(id);
+    if (!msg || msg.deletedByAdmin) {
+      return res.status(404).json({ success: false, message: 'Message not found.' });
+    }
+    if (msg.deletedByInstructor) {
+      await InstructorMessage.deleteOne({ _id: id });
+    } else {
+      await InstructorMessage.updateOne({ _id: id }, { $set: { deletedByAdmin: true } });
+    }
+    return res.status(200).json({ success: true, message: 'Message deleted.' });
+  } catch (error) {
+    console.error('Admin deletePausedInstructorMessage error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to delete message.' });
   }
 };

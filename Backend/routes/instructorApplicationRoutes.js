@@ -18,6 +18,7 @@ const {
   getInstructorMessages,
   markInstructorMessageRead,
   markAllInstructorMessagesRead,
+  deleteInstructorMessage,
   submitPausedInstructorMessage
 } = require('../controller/instructorApplicationController');
 
@@ -73,6 +74,7 @@ router.post('/contact-admin', protect, requireInstructor, submitPausedInstructor
 router.get('/messages', protect, requireSubmittedInstructor, getInstructorMessages);
 router.patch('/messages/read-all', protect, requireSubmittedInstructor, markAllInstructorMessagesRead);
 router.patch('/messages/:id/read', protect, requireSubmittedInstructor, markInstructorMessageRead);
+router.delete('/messages/:id', protect, requireSubmittedInstructor, deleteInstructorMessage);
 
 // All subsequent routes require authentication & instructor role
 router.use(protect, requireInstructor);

@@ -3,7 +3,6 @@ const InstructorApplication = require('../model/InstructorApplication');
 const Course = require('../model/Course');
 const Enrolment = require('../model/Enrolment');
 const InactivityConfig = require('../model/InactivityConfig');
-const AdminActivity = require('../model/AdminActivity');
 const { sendInactivityWarningEmail } = require('./emailService');
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -300,12 +299,6 @@ exports.runInactivityCheck = async () => {
             }
           );
 
-          await AdminActivity.create({
-            adminName: 'System',
-            action: 'Auto-paused instructor 5 days after Warning 2',
-            type: 'Instructor',
-            target: snap.fullName || snap.email
-          }).catch(() => {});
         }
       }
     }

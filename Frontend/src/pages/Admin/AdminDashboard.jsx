@@ -6,12 +6,10 @@ import {
   Users,
   BookOpen,
   Megaphone,
-  Activity,
   LogOut,
   RefreshCw,
   Sun,
   Moon,
-  Bell,
   ChevronRight,
   GraduationCap,
   ArrowUpRight,
@@ -28,6 +26,7 @@ import {
   HelpCircle,
   Plus,
   Trash2,
+  Pencil,
   Send,
   Mail,
   Sliders,
@@ -49,8 +48,7 @@ const NAV_ITEMS = [
   { id: 'contests', label: 'Weekly Contests', icon: Trophy },
   { id: 'instructors', label: 'Instructor', icon: GraduationCap },
   { id: 'users', label: 'Learner', icon: Users },
-  { id: 'courses', label: 'Courses', icon: BookOpen },
-  { id: 'activities', label: 'Recent Activities', icon: Activity }
+  { id: 'courses', label: 'Courses', icon: BookOpen }
 ];
 
 const TIMEFRAMES = ['7D', '30D', '3M', '6M', '1Y'];
@@ -130,8 +128,7 @@ export function AdminDashboard({ user, onLogout }) {
       enrollmentsInRange: 0,
       newLearnersInRange: 0,
       series: []
-    },
-    recentAlerts: []
+    }
   });
   const [applications, setApplications] = useState([]);
   const [applicationsCounts, setApplicationsCounts] = useState({ all: 0, pending: 0, changes_requested: 0 });
@@ -158,8 +155,6 @@ export function AdminDashboard({ user, onLogout }) {
   const [coursePagination, setCoursePagination] = useState(INITIAL_PAGINATION);
   const [annPage, setAnnPage] = useState(1);
   const [annPagination, setAnnPagination] = useState(INITIAL_PAGINATION);
-  const [activityPage, setActivityPage] = useState(1);
-  const [activityPagination, setActivityPagination] = useState(INITIAL_PAGINATION);
 
   const [inactivityData, setInactivityData] = useState([]);
   const [inactivityCounts, setInactivityCounts] = useState({ all: 0, warning_1: 0, warning_2: 0, admin_review: 0 });
@@ -193,16 +188,12 @@ export function AdminDashboard({ user, onLogout }) {
   const [announcements, setAnnouncements] = useState([]);
   const [showCreateAnnouncement, setShowCreateAnnouncement] = useState(false);
   const [newAnnouncementTitle, setNewAnnouncementTitle] = useState('');
+  const [newAnnouncementRecipient, setNewAnnouncementRecipient] = useState('both');
+  const [editingAnnouncement, setEditingAnnouncement] = useState(null);
   const [newAnnouncementCategory, setNewAnnouncementCategory] = useState('Technology Trends');
   const [newAnnouncementMessage, setNewAnnouncementMessage] = useState('');
   const [annSubmitting, setAnnSubmitting] = useState(false);
   const [annFeedback, setAnnFeedback] = useState({ type: '', message: '' });
-  const [activitiesData, setActivitiesData] = useState([]);
-  const [activitiesTotalCount, setActivitiesTotalCount] = useState(0);
-  const [activitiesLoading, setActivitiesLoading] = useState(false);
-  const [activitiesError, setActivitiesError] = useState('');
-  const [activitySearch, setActivitySearch] = useState('');
-  const [activityTypeFilter, setActivityTypeFilter] = useState('All');
 
   const getAuthHeaders = useCallback(() => {
     const token = sessionStorage.getItem('upskillr_token');
@@ -220,8 +211,7 @@ export function AdminDashboard({ user, onLogout }) {
       if (data.success) {
         setOverview({
           stats: data.stats,
-          analytics: data.analytics,
-          recentAlerts: (data.recentAlerts || []).slice(0, 3)
+          analytics: data.analytics
         });
       }
     } catch (err) {
@@ -287,26 +277,6 @@ export function AdminDashboard({ user, onLogout }) {
           setCoursesData(data.courses || []);
           if (data.pagination) setCoursePagination(data.pagination);
         }
-      } else if (tab === 'activities') {
-        const page = overrides.page ?? activityPage;
-        const search = overrides.search ?? activitySearch;
-        const type = overrides.type ?? activityTypeFilter;
-        setActivitiesLoading(true);
-        setActivitiesError('');
-        try {
-          const qs = new URLSearchParams({ page, limit: DEFAULT_PAGE_SIZE, search, type });
-          const res = await fetch(`${API_BASE}/admin/activities?${qs}`, { headers: getAuthHeaders(), credentials: 'include' });
-          const data = await res.json();
-          if (data.success) {
-            setActivitiesData(data.activities || []);
-            setActivitiesTotalCount(data.totalCount ?? (data.activities || []).length);
-            if (data.pagination) setActivityPagination(data.pagination);
-          } else {
-            setActivitiesError(data.message || 'Failed to load recent activities.');
-          }
-        } finally {
-          setActivitiesLoading(false);
-        }
       } else if (tab === 'inactivity') {
         const page = overrides.page ?? inactivityPage;
         const status = overrides.status ?? inactivityStatusFilter;
@@ -357,7 +327,7 @@ export function AdminDashboard({ user, onLogout }) {
     } catch (err) {
       console.error(`Failed to fetch ${tab}:`, err);
     }
-  }, [getAuthHeaders, appPage, appStatusFilter, appSearch, instructorPage, instructorStatusFilter, instructorSearch, userPage, userSearch, coursePage, courseSearch, activityPage, activitySearch, activityTypeFilter, annPage, inactivityPage, inactivityStatusFilter, inactivitySearch, pausedMsgPage, pausedMsgSearch]);
+  }, [getAuthHeaders, appPage, appStatusFilter, appSearch, instructorPage, instructorStatusFilter, instructorSearch, userPage, userSearch, coursePage, courseSearch, annPage, inactivityPage, inactivityStatusFilter, inactivitySearch, pausedMsgPage, pausedMsgSearch]);
 
   const openCourseDetails = async (courseId) => {
     setCourseDetailsLoading(true);
@@ -509,9 +479,6 @@ export function AdminDashboard({ user, onLogout }) {
               title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
             >
               {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-            </button>
-            <button type="button" className="admin-icon-btn upskillr-icon-btn" aria-label="Notifications">
-              <Bell size={16} />
             </button>
             <div title={user?.email || 'Administrator'} style={{ display: 'inline-flex', alignItems: 'center' }}>
               <Avatar image={user?.avatar} name={user?.fullName || 'Administrator'} size="small" />
@@ -797,57 +764,6 @@ export function AdminDashboard({ user, onLogout }) {
                 </div>
               </section>
 
-              <section className="admin-alerts-card" aria-label="Recent Alerts">
-                <div className="admin-alerts-header">
-                  <div className="admin-alerts-title-row">
-                    <h3 className="admin-analytics-title">Recent Alerts</h3>
-                    <span className="admin-alerts-count">{(overview.recentAlerts || []).slice(0, 3).length}</span>
-                  </div>
-                  <p className="admin-analytics-sub">Important items that need your attention.</p>
-                </div>
-
-                <div className="admin-alerts-list">
-                  {(overview.recentAlerts || []).slice(0, 3).length === 0 ? (
-                    <div className="admin-alert-empty">No pending admin alerts right now.</div>
-                  ) : (
-                    (overview.recentAlerts || []).slice(0, 3).map((alert) => (
-                      <div key={alert.id} className="admin-alert-row">
-                        <div className="admin-alert-left">
-                          <div className="admin-alert-icon">
-                            <UserCheck size={16} />
-                          </div>
-                          <div>
-                            <div className="admin-alert-title-line">
-                              <span className="admin-alert-title">{alert.title}</span>
-                              <span className="admin-alert-time">
-                                · {new Date(alert.time).toLocaleDateString()}
-                              </span>
-                            </div>
-                            <div className="admin-alert-subtitle">{alert.subtitle}</div>
-                          </div>
-                        </div>
-
-                        <div className="admin-alert-right">
-                          {alert.status && (
-                            <span className="admin-alert-badge">
-                              <span className="admin-alert-badge-dot" />
-                              {alert.status}
-                            </span>
-                          )}
-                          <button
-                            type="button"
-                            className="admin-alert-action"
-                            onClick={() => setActiveTab(alert.targetTab || 'applications')}
-                          >
-                            <span>{alert.actionLabel || 'Review'}</span>
-                            <ChevronRight size={14} />
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </section>
             </>
           )}
 
@@ -1742,6 +1658,23 @@ export function AdminDashboard({ user, onLogout }) {
                         <button
                           type="button"
                           className="admin-ann-delete-btn"
+                          onClick={() => {
+                            setEditingAnnouncement(ann);
+                            setNewAnnouncementTitle(ann.title || '');
+                            setNewAnnouncementCategory(ann.category || 'Technology Trends');
+                            setNewAnnouncementMessage(ann.message || '');
+                            setNewAnnouncementRecipient(ann.recipientType || 'both');
+                            setAnnFeedback({ type: '', message: '' });
+                            setShowCreateAnnouncement(true);
+                          }}
+                          aria-label={`Edit ${ann.title}`}
+                          title="Edit announcement"
+                        >
+                          <Pencil size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          className="admin-ann-delete-btn"
                           onClick={async () => {
                             const targetId = ann._id || ann.id;
                             setAnnFeedback({ type: '', message: '' });
@@ -1783,130 +1716,6 @@ export function AdminDashboard({ user, onLogout }) {
           )}
 
           {activeTab === 'contests' && <AdminWeeklyContests />}
-
-          {activeTab === 'activities' && (() => {
-            const q = activitySearch.trim().toLowerCase();
-            const filteredActivities = activitiesData.filter((act) => {
-              const matchesType = activityTypeFilter === 'All' || act.type === activityTypeFilter;
-              const matchesSearch =
-                !q ||
-                (act.action || '').toLowerCase().includes(q) ||
-                (act.adminName || '').toLowerCase().includes(q) ||
-                (act.target || '').toLowerCase().includes(q) ||
-                (act.type || '').toLowerCase().includes(q);
-              return matchesType && matchesSearch;
-            });
-            return (
-              <div className="admin-announcements-wrap">
-                <div className="admin-page-header">
-                  <div>
-                    <h1 className="admin-page-title">Recent Activities</h1>
-                    <p className="admin-page-subtitle">A read-only history of admin actions.</p>
-                  </div>
-                  <div className="admin-workspace-tag">
-                    <Activity size={15} />
-                    <span>{activitiesTotalCount} recorded actions</span>
-                  </div>
-                </div>
-
-                <section className="admin-table-card">
-                  <div className="admin-users-toolbar" style={{ gap: '12px', flexWrap: 'wrap' }}>
-                    <div className="admin-users-search">
-                      <Search size={15} />
-                      <input
-                        type="text"
-                        placeholder="Search actions, people, or targets..."
-                        value={activitySearch}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setActivitySearch(val);
-                          setActivityPage(1);
-                          fetchTabData('activities', { page: 1, search: val });
-                        }}
-                        aria-label="Search activities"
-                      />
-                    </div>
-                    <select
-                      className="admin-activity-filter-select"
-                      value={activityTypeFilter}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setActivityTypeFilter(val);
-                        setActivityPage(1);
-                        fetchTabData('activities', { page: 1, type: val });
-                      }}
-                      aria-label="Filter by action type"
-                    >
-                      <option value="All">All actions</option>
-                      <option value="Instructor">Instructor</option>
-                      <option value="Student">Student</option>
-                      <option value="Application">Application</option>
-                      <option value="Course">Course</option>
-                      <option value="Configuration">Configuration</option>
-                    </select>
-                  </div>
-
-                  {activitiesLoading ? (
-                    <div className="admin-alert-empty">Loading recent activities...</div>
-                  ) : activitiesError ? (
-                    <div className="admin-alert-empty is-error">{activitiesError}</div>
-                  ) : (
-                    <table className="admin-table">
-                      <thead>
-                        <tr>
-                          <th>Time</th>
-                          <th>Admin</th>
-                          <th>Action</th>
-                          <th>Type</th>
-                          <th>Target</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredActivities.length === 0 ? (
-                          <tr>
-                            <td colSpan={5}>No recorded admin activities found.</td>
-                          </tr>
-                        ) : (
-                          filteredActivities.map((act) => (
-                            <tr key={act._id}>
-                              <td>
-                                <div className="admin-user-name" style={{ fontSize: '13px', fontWeight: 500 }}>
-                                  {act.createdAt
-                                    ? new Date(act.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-                                    : '—'}
-                                </div>
-                                <div className="admin-user-email">
-                                  {act.createdAt
-                                    ? new Date(act.createdAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
-                                    : ''}
-                                </div>
-                              </td>
-                              <td>{act.adminName || 'Administrator'}</td>
-                              <td style={{ fontWeight: 600 }}>{act.action}</td>
-                              <td>
-                                <span className="admin-activity-type-pill">
-                                  <span className="admin-activity-type-dot" />
-                                  {act.type}
-                                </span>
-                              </td>
-                              <td>{act.target}</td>
-                            </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
-                  )}
-                  <AdminPagination
-                    pagination={activityPagination}
-                    onPageChange={(p) => {
-                      setActivityPage(p);
-                      fetchTabData('activities', { page: p });
-                    }}
-                  />
-                </section>
-              </div>
-            );
-          })()}
 
           {activeTab === 'inactivity' && (() => {
             const thresholdLabel = [
@@ -2003,40 +1812,40 @@ export function AdminDashboard({ user, onLogout }) {
                           </tr>
                         ) : (
                           inactivityData.map((inst) => (
-                              <tr key={inst._id}>
-                                <td>
-                                  <div className="admin-user-cell">
-                                    <Avatar image={inst.avatar} name={inst.fullName || 'Instructor'} size="small" style={{ width: '36px', height: '36px' }} />
-                                    <div>
-                                      <div className="admin-user-name">{inst.fullName}</div>
-                                      <div className="admin-user-email">{inst.email}</div>
-                                    </div>
+                            <tr key={inst._id}>
+                              <td>
+                                <div className="admin-user-cell">
+                                  <Avatar image={inst.avatar} name={inst.fullName || 'Instructor'} size="small" style={{ width: '36px', height: '36px' }} />
+                                  <div>
+                                    <div className="admin-user-name">{inst.fullName}</div>
+                                    <div className="admin-user-email">{inst.email}</div>
                                   </div>
-                                </td>
-                                <td>
-                                  {inst.lastActiveAt
-                                    ? new Date(inst.lastActiveAt).toLocaleDateString('en-US', {
-                                      month: 'short',
-                                      day: 'numeric',
-                                      year: 'numeric'
-                                    })
-                                    : '—'}
-                                </td>
-                                <td>{inst.inactiveDays} days</td>
-                                <td>{inst.warningsSent ?? 0}/2</td>
-                                <td>
-                                  <button
-                                    type="button"
-                                    className="admin-view-details-btn"
-                                    onClick={() => {
-                                      setActiveTab('instructors');
-                                      setSelectedInstructorId(inst._id);
-                                    }}
-                                  >
-                                    Review
-                                  </button>
-                                </td>
-                              </tr>
+                                </div>
+                              </td>
+                              <td>
+                                {inst.lastActiveAt
+                                  ? new Date(inst.lastActiveAt).toLocaleDateString('en-US', {
+                                    month: 'short',
+                                    day: 'numeric',
+                                    year: 'numeric'
+                                  })
+                                  : '—'}
+                              </td>
+                              <td>{inst.inactiveDays} days</td>
+                              <td>{inst.warningsSent ?? 0}/2</td>
+                              <td>
+                                <button
+                                  type="button"
+                                  className="admin-view-details-btn"
+                                  onClick={() => {
+                                    setActiveTab('instructors');
+                                    setSelectedInstructorId(inst._id);
+                                  }}
+                                >
+                                  Review
+                                </button>
+                              </td>
+                            </tr>
                           ))
                         )}
                       </tbody>
@@ -2128,13 +1937,59 @@ export function AdminDashboard({ user, onLogout }) {
                                 : '—'}
                             </td>
                             <td>
-                              <button
-                                type="button"
-                                className="admin-view-details-btn"
-                                onClick={() => setSelectedPausedMsg(msg)}
-                              >
-                                Read
-                              </button>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <button
+                                  type="button"
+                                  className="admin-view-details-btn"
+                                  onClick={async () => {
+                                    setSelectedPausedMsg(msg);
+                                    if (!msg.readAt) {
+                                      try {
+                                        const res = await fetch(`${API_BASE}/admin/instructor-messages/${msg._id}/read`, {
+                                          method: 'PATCH',
+                                          headers: getAuthHeaders(),
+                                          credentials: 'include'
+                                        });
+                                        const data = await res.json();
+                                        if (res.ok && data.success && data.messageRecord) {
+                                          setPausedMessages((prev) =>
+                                            prev.map((m) => (m._id === msg._id ? { ...m, readAt: data.messageRecord.readAt } : m))
+                                          );
+                                          setSelectedPausedMsg((prev) =>
+                                            prev && prev._id === msg._id ? { ...prev, readAt: data.messageRecord.readAt } : prev
+                                          );
+                                        }
+                                      } catch (_) { }
+                                    }
+                                  }}
+                                >
+                                  {msg.readAt ? 'Seen' : 'Unseen'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="admin-ann-delete-btn"
+                                  onClick={async () => {
+                                    try {
+                                      const res = await fetch(`${API_BASE}/admin/instructor-messages/${msg._id}`, {
+                                        method: 'DELETE',
+                                        headers: getAuthHeaders(),
+                                        credentials: 'include'
+                                      });
+                                      const data = await res.json();
+                                      if (res.ok && data.success) {
+                                        setPausedMessages((prev) => prev.filter((m) => m._id !== msg._id));
+                                        if (selectedPausedMsg?._id === msg._id) {
+                                          setSelectedPausedMsg(null);
+                                        }
+                                      }
+                                    } catch (_) { }
+                                  }}
+                                  aria-label={`Delete message from ${msg.senderName || 'Instructor'}`}
+                                  title="Delete message"
+                                >
+                                  <Trash2 size={16} />
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))
@@ -2414,16 +2269,24 @@ export function AdminDashboard({ user, onLogout }) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="admin-create-ann-title"
-          onClick={() => setShowCreateAnnouncement(false)}
+          onClick={() => {
+            setShowCreateAnnouncement(false);
+            setEditingAnnouncement(null);
+          }}
         >
           <div className="admin-modal-card admin-ann-modal" onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-header">
-              <h2 id="admin-create-ann-title" className="admin-modal-title">Create Announcement</h2>
+              <h2 id="admin-create-ann-title" className="admin-modal-title">
+                {editingAnnouncement ? 'Edit Announcement' : 'Create Announcement'}
+              </h2>
               <button
                 type="button"
                 className="admin-modal-close"
-                onClick={() => setShowCreateAnnouncement(false)}
-                aria-label="Close create announcement modal"
+                onClick={() => {
+                  setShowCreateAnnouncement(false);
+                  setEditingAnnouncement(null);
+                }}
+                aria-label="Close announcement modal"
               >
                 <X size={18} />
               </button>
@@ -2437,8 +2300,13 @@ export function AdminDashboard({ user, onLogout }) {
                 setAnnSubmitting(true);
                 setAnnFeedback({ type: '', message: '' });
                 try {
-                  const res = await fetch(`${API_BASE}/admin/announcements`, {
-                    method: 'POST',
+                  const isEdit = Boolean(editingAnnouncement);
+                  const targetId = editingAnnouncement?._id || editingAnnouncement?.id;
+                  const url = isEdit
+                    ? `${API_BASE}/admin/announcements/${targetId}`
+                    : `${API_BASE}/admin/announcements`;
+                  const res = await fetch(url, {
+                    method: isEdit ? 'PUT' : 'POST',
                     headers: {
                       'Content-Type': 'application/json',
                       ...getAuthHeaders()
@@ -2447,23 +2315,45 @@ export function AdminDashboard({ user, onLogout }) {
                     body: JSON.stringify({
                       title: newAnnouncementTitle.trim(),
                       category: newAnnouncementCategory,
-                      message: newAnnouncementMessage.trim()
+                      message: newAnnouncementMessage.trim(),
+                      recipientType: newAnnouncementRecipient
                     })
                   });
                   const data = await res.json();
                   if (!res.ok || !data.success) {
-                    setAnnFeedback({ type: 'error', message: data.message || 'Failed to publish announcement.' });
+                    setAnnFeedback({
+                      type: 'error',
+                      message: data.message || `Failed to ${isEdit ? 'update' : 'publish'} announcement.`
+                    });
                     return;
                   }
                   const saved = data.announcement;
-                  setAnnouncements((prev) => [{ ...saved, id: saved._id || `ann-${Date.now()}` }, ...prev]);
+                  if (isEdit) {
+                    setAnnouncements((prev) =>
+                      prev.map((item) =>
+                        (item._id || item.id) === targetId
+                          ? { ...saved, id: saved._id || targetId }
+                          : item
+                      )
+                    );
+                  } else {
+                    setAnnouncements((prev) => [{ ...saved, id: saved._id || `ann-${Date.now()}` }, ...prev]);
+                  }
                   setNewAnnouncementTitle('');
                   setNewAnnouncementCategory('Technology Trends');
                   setNewAnnouncementMessage('');
+                  setNewAnnouncementRecipient('both');
+                  setEditingAnnouncement(null);
                   setShowCreateAnnouncement(false);
-                  setAnnFeedback({ type: 'success', message: data.message || 'Announcement published successfully.' });
+                  setAnnFeedback({
+                    type: 'success',
+                    message: data.message || `Announcement ${isEdit ? 'updated' : 'published'} successfully.`
+                  });
                 } catch (err) {
-                  setAnnFeedback({ type: 'error', message: 'Network error while publishing announcement.' });
+                  setAnnFeedback({
+                    type: 'error',
+                    message: `Network error while ${editingAnnouncement ? 'updating' : 'publishing'} announcement.`
+                  });
                 } finally {
                   setAnnSubmitting(false);
                 }
@@ -2501,6 +2391,20 @@ export function AdminDashboard({ user, onLogout }) {
               </div>
 
               <div className="admin-form-group">
+                <label htmlFor="ann-recipient-input" className="admin-form-label">Recipients</label>
+                <select
+                  id="ann-recipient-input"
+                  className="admin-form-select"
+                  value={newAnnouncementRecipient}
+                  onChange={(e) => setNewAnnouncementRecipient(e.target.value)}
+                >
+                  <option value="learners">All Learners</option>
+                  <option value="instructors">All Instructors</option>
+                  <option value="both">Both Learners and Instructors</option>
+                </select>
+              </div>
+
+              <div className="admin-form-group">
                 <label htmlFor="ann-message-input" className="admin-form-label">Message</label>
                 <textarea
                   id="ann-message-input"
@@ -2517,13 +2421,20 @@ export function AdminDashboard({ user, onLogout }) {
                 <button
                   type="button"
                   className="admin-btn-cancel"
-                  onClick={() => setShowCreateAnnouncement(false)}
+                  onClick={() => {
+                    setShowCreateAnnouncement(false);
+                    setEditingAnnouncement(null);
+                  }}
                 >
                   Cancel
                 </button>
                 <button type="submit" className="admin-btn-publish" disabled={annSubmitting}>
                   <Send size={14} />
-                  <span>{annSubmitting ? 'Publishing...' : 'Publish announcement'}</span>
+                  <span>
+                    {annSubmitting
+                      ? (editingAnnouncement ? 'Saving...' : 'Publishing...')
+                      : (editingAnnouncement ? 'Save changes' : 'Publish announcement')}
+                  </span>
                 </button>
               </div>
             </form>
