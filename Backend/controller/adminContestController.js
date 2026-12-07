@@ -477,6 +477,11 @@ exports.getLearnerWeeklyChallenge = async (req, res) => {
       if (mine) myRank = mine.rank;
     }
 
+    const resolvedEndTime = contest.endTime
+      || (contest.startTime && contest.durationMinutes
+        ? new Date(new Date(contest.startTime).getTime() + Number(contest.durationMinutes) * 60000)
+        : null);
+
     return res.status(200).json({
       success: true,
       serverTime: new Date().toISOString(),
@@ -488,7 +493,7 @@ exports.getLearnerWeeklyChallenge = async (req, res) => {
         coverImage: contest.coverImage || '',
         status: contest.status,
         startTime: contest.startTime,
-        endTime: contest.endTime,
+        endTime: resolvedEndTime,
         durationMinutes: contest.durationMinutes,
         timezone: contest.timezone || 'Asia/Kolkata',
         rewards: contest.rewards,

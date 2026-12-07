@@ -27,7 +27,8 @@ app.use(cors({
     }
     return callback(null, true);
   },
-  credentials: true
+  credentials: true,
+  exposedHeaders: ['Content-Disposition']
 }));
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
@@ -118,6 +119,87 @@ const runDbMigration = async () => {
       }
     } catch (migErr) {
       console.warn('[MIGRATION WARNING] ContestResult migration warning:', migErr.message);
+    }
+
+    // 4. Backfill unique usernames for existing learners that currently lack one (idempotent)
+    try {
+      const { backfillMissingLearnerUsernames } = require('./utils/usernameGenerator');
+      const usernameBackfill = await backfillMissingLearnerUsernames();
+      if (usernameBackfill.updated > 0) {
+        console.log('[MIGRATION] Backfilled missing learner usernames:', usernameBackfill);
+      }
+    } catch (userMigErr) {
+      console.warn('[MIGRATION WARNING] Learner username backfill warning:', userMigErr.message);
+    }
+
+    // 5. Ensure unified `bookmarks` collection (folders, bookmarks, personal notes) & drop obsolete collections if present
+    try {
+      const bookmarksCol = db.collection('bookmarks');
+      const currentColls = (await db.listCollections().toArray()).map(c => c.name);
+      await bookmarksCol.updateMany({ type: { $exists: false } }, { $set: { type: 'bookmark' } });
+      await bookmarksCol.updateMany({ color: { $exists: true } }, { $unset: { color: '' } });
+
+      if (currentColls.includes('bookmark_folders')) {
+        const oldFolders = await db.collection('bookmark_folders').find({}).toArray();
+        for (const f of oldFolders) {
+          await bookmarksCol.updateOne(
+            { _id: f._id },
+            {
+              $setOnInsert: {
+                _id: f._id,
+                type: 'folder',
+                learnerId: f.learnerId,
+                name: f.name,
+                description: f.description || '',
+                createdAt: f.createdAt || new Date(),
+                updatedAt: f.updatedAt || new Date()
+              }
+            },
+            { upsert: true }
+          );
+        }
+        const folderIds = oldFolders.map(f => f._id);
+        const migrated = folderIds.length === 0 ? 0 : await bookmarksCol.countDocuments({ _id: { $in: folderIds }, type: 'folder' });
+        if (migrated === folderIds.length) {
+          await db.dropCollection('bookmark_folders');
+        }
+      }
+
+      if (currentColls.includes('personal_notes')) {
+        const oldNotes = await db.collection('personal_notes').find({}).toArray();
+        for (const n of oldNotes) {
+          await bookmarksCol.updateOne(
+            { _id: n._id },
+            {
+              $setOnInsert: {
+                _id: n._id,
+                type: 'note',
+                learnerId: n.learnerId,
+                title: n.title,
+                content: n.content,
+                courseId: n.courseId || null,
+                courseTitle: n.courseTitle || '',
+                moduleId: n.moduleId ?? null,
+                moduleTitle: n.moduleTitle || '',
+                lessonId: n.lessonId ?? null,
+                lessonTitle: n.lessonTitle || '',
+                folderId: n.folderId || null,
+                url: n.url || '',
+                createdAt: n.createdAt || new Date(),
+                updatedAt: n.updatedAt || new Date()
+              }
+            },
+            { upsert: true }
+          );
+        }
+        const noteIds = oldNotes.map(n => n._id);
+        const migratedNotes = noteIds.length === 0 ? 0 : await bookmarksCol.countDocuments({ _id: { $in: noteIds }, type: 'note' });
+        if (migratedNotes === noteIds.length) {
+          await db.dropCollection('personal_notes');
+        }
+      }
+    } catch (libMigErr) {
+      console.warn('[MIGRATION WARNING] Unified bookmarks migration warning:', libMigErr.message);
     }
   } catch (error) {
     console.error('[MIGRATION ERROR] Database migration failed:', error);

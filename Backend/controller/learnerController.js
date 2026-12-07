@@ -82,8 +82,9 @@ const getUsernameEligibility = (learner) => {
   if (!learner || !learner.username) {
     return { canChange: true, daysRemaining: 0, nextEligibleDate: null };
   }
-  // Safe migration for existing accounts with username but no timestamp
-  const lastChanged = learner.usernameLastChangedAt || learner.createdAt;
+  // Only enforce the 30-day cooldown after a voluntary username change;
+  // auto-generated initial usernames leave usernameLastChangedAt null so learners can customize once.
+  const lastChanged = learner.usernameLastChangedAt;
   if (!lastChanged) {
     return { canChange: true, daysRemaining: 0, nextEligibleDate: null };
   }
@@ -223,19 +224,16 @@ exports.updateUsername = async (req, res) => {
     }
 
     // ─── 30-Day Restriction Enforcement ───
-    if (learner.username) {
-      let lastChanged = learner.usernameLastChangedAt || learner.createdAt;
-      if (lastChanged) {
-        const timeSince = Date.now() - new Date(lastChanged).getTime();
-        if (timeSince < THIRTY_DAYS_MS) {
-          const daysRemaining = Math.max(1, Math.ceil((THIRTY_DAYS_MS - timeSince) / (1000 * 60 * 60 * 24)));
-          return res.status(403).json({
-            success: false,
-            message: `Username can only be changed once every 30 days. You can change your username again in ${daysRemaining} day${daysRemaining === 1 ? "" : "s"}.`,
-            daysRemaining,
-            nextEligibleDate: new Date(new Date(lastChanged).getTime() + THIRTY_DAYS_MS)
-          });
-        }
+    if (learner.username && learner.usernameLastChangedAt) {
+      const timeSince = Date.now() - new Date(learner.usernameLastChangedAt).getTime();
+      if (timeSince < THIRTY_DAYS_MS) {
+        const daysRemaining = Math.max(1, Math.ceil((THIRTY_DAYS_MS - timeSince) / (1000 * 60 * 60 * 24)));
+        return res.status(403).json({
+          success: false,
+          message: `Username can only be changed once every 30 days. You can change your username again in ${daysRemaining} day${daysRemaining === 1 ? "" : "s"}.`,
+          daysRemaining,
+          nextEligibleDate: new Date(new Date(learner.usernameLastChangedAt).getTime() + THIRTY_DAYS_MS)
+        });
       }
     }
 

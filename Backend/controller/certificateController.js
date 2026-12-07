@@ -5,6 +5,8 @@ const Learner = require('../model/Learner');
 const Instructor = require('../model/Instructor');
 const { issueCourseCertificate } = require('../services/certificateService');
 const { isCourseCertificateEnabled, buildLearnerCertificatesPayload } = require('../utils/courseCertificate');
+const { buildCertificatePdfFilename, fetchCertificatePdfBuffer } = require('../utils/certificatePdf');
+const mongoose = require('mongoose');
 
 /**
  * 1. GET /api/certificates/me
@@ -221,5 +223,71 @@ exports.getCourseCertificateStats = async (req, res) => {
   } catch (error) {
     console.error('Error fetching course certificate stats:', error);
     return res.status(500).json({ success: false, message: 'Failed to retrieve certificate statistics.' });
+  }
+};
+
+/**
+ * 5. GET /api/certificates/:id/download
+ * Authenticated learner endpoint: Verifies certificate ownership and streams a valid PDF attachment.
+ */
+exports.downloadCertificatePdf = async (req, res) => {
+  try {
+    const learnerId = req.user.id;
+    const rawId = String(req.params.id || '').trim();
+
+    if (!rawId) {
+      return res.status(400).json({ success: false, message: 'Certificate ID is required.' });
+    }
+
+    let query;
+    if (mongoose.Types.ObjectId.isValid(rawId)) {
+      query = { _id: rawId };
+    } else if (/^[A-Za-z0-9_-]{4,64}$/.test(rawId)) {
+      query = { certificateId: rawId.toUpperCase() };
+    } else {
+      return res.status(400).json({ success: false, message: 'Invalid certificate ID format.' });
+    }
+
+    const cert = await Certificate.findOne(query)
+      .populate('courseId', 'title certificate certificateSettings')
+      .lean();
+
+    if (!cert) {
+      return res.status(404).json({ success: false, message: 'Certificate not found.' });
+    }
+
+    if (String(cert.learnerId) !== String(learnerId)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Unauthorized: you can only download your own certificates.'
+      });
+    }
+
+    if (cert.courseId && typeof cert.courseId === 'object' && 'certificate' in cert.courseId) {
+      if (!isCourseCertificateEnabled(cert.courseId)) {
+        return res.status(404).json({
+          success: false,
+          message: 'Certificates are not enabled for this course.'
+        });
+      }
+    }
+
+    const pdfBuffer = await fetchCertificatePdfBuffer(cert);
+    const filename = buildCertificatePdfFilename(cert);
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.status(200).send(pdfBuffer);
+  } catch (error) {
+    console.error('Certificate Download Error:', error?.statusCode, error?.message || error);
+    const status = error?.statusCode || 500;
+    return res.status(status).json({
+      success: false,
+      message: error?.message || 'Failed to download certificate PDF.'
+    });
   }
 };

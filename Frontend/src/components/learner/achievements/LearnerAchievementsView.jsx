@@ -24,10 +24,13 @@ import {
   ArrowRight,
   Filter,
   Calendar,
-  Target
+  Target,
+  Loader2
 } from 'lucide-react';
 import { API_BASE } from '../../../config/api';
+import { useToast } from '../../../context/ToastContext';
 import { partitionAchievementBadges } from '../../../utils/badgeProgress';
+import { downloadCertificatePdf } from '../../../utils/certificateDownload';
 import './LearnerAchievementsView.css';
 
 // ─── 4 Continuous Streak Badges Configuration ───
@@ -216,6 +219,8 @@ export const LearnerAchievementsView = ({
   // ─── 3. Modal & Interactive State ───
   const [selectedCertModal, setSelectedCertModal] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
+  const [downloadingCertKey, setDownloadingCertKey] = useState(null);
+  const { toast } = useToast();
 
   // Fetch all achievements, certificates, badges, and milestones
   const loadDashboardData = useCallback(async () => {
@@ -405,15 +410,20 @@ export const LearnerAchievementsView = ({
     setTimeout(() => setCopiedId(null), 2200);
   };
 
-  const handleDownloadCertificate = (cert) => {
-    if (!cert.certificateImageUrl) return;
-    const link = document.createElement('a');
-    link.href = cert.certificateImageUrl;
-    link.download = `UpSkillR_Certificate_${cert.certificateId || 'Course'}.png`;
-    link.target = '_blank';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const handleDownloadCertificate = async (cert) => {
+    const certKey = cert?.certificateId || cert?._id;
+    if (!certKey || downloadingCertKey) return;
+
+    setDownloadingCertKey(certKey);
+    try {
+      await downloadCertificatePdf(cert);
+      toast.success('Certificate PDF downloaded.');
+    } catch (err) {
+      console.error('Certificate PDF download failed:', err);
+      toast.error(err?.message || 'Unable to download certificate PDF. Please try again.');
+    } finally {
+      setDownloadingCertKey(null);
+    }
   };
 
   const handlePrintCertificate = () => {
@@ -926,10 +936,20 @@ export const LearnerAchievementsView = ({
                           type="button"
                           className="btn-action-download"
                           onClick={() => handleDownloadCertificate(cert)}
-                          title="Download high-resolution PNG"
+                          disabled={Boolean(downloadingCertKey)}
+                          title="Download Certificate PDF"
                         >
-                          <Download size={15} />
-                          <span>Download</span>
+                          {downloadingCertKey === (cert.certificateId || cert._id) ? (
+                            <>
+                              <Loader2 size={15} className="spin" />
+                              <span>Preparing...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Download size={15} />
+                              <span>Download</span>
+                            </>
+                          )}
                         </button>
 
                         <a
@@ -1117,9 +1137,19 @@ export const LearnerAchievementsView = ({
                   type="button"
                   className="btn-viewer-download"
                   onClick={() => handleDownloadCertificate(selectedCertModal)}
+                  disabled={Boolean(downloadingCertKey)}
                 >
-                  <Download size={15} />
-                  <span>Download PNG</span>
+                  {downloadingCertKey === (selectedCertModal.certificateId || selectedCertModal._id) ? (
+                    <>
+                      <Loader2 size={15} className="spin" />
+                      <span>Preparing PDF...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download size={15} />
+                      <span>Download PDF</span>
+                    </>
+                  )}
                 </button>
               </div>
             </div>

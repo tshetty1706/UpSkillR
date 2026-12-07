@@ -5,10 +5,8 @@ const path = require('path');
 const nodemailer = require('nodemailer');
 
 const Learner = require('../model/Learner');
-const PersonalNote = require('../model/PersonalNote');
 const Bookmark = require('../model/Bookmark');
 const Enrolment = require('../model/Enrolment');
-const CompletionRecord = require('../model/CompletionRecord');
 const QuizAttempt = require('../model/QuizAttempt');
 const AssessmentAttempt = require('../model/AssessmentAttempt');
 const ContestResult = require('../model/ContestResult');
@@ -385,10 +383,8 @@ const executeTransactionalMongoCleanup = async (learnerId) => {
     const deletedReviewIdStrs = reviews.map((r) => String(r._id));
 
     // Delete all strictly learner-owned records
-    await PersonalNote.deleteMany({ learnerId }, sOpt);
     await Bookmark.deleteMany({ learnerId }, sOpt);
     await Enrolment.deleteMany({ learnerId }, sOpt);
-    await CompletionRecord.deleteMany({ learner_id: learnerId }, sOpt);
     await QuizAttempt.deleteMany({ learnerId }, sOpt);
     await AssessmentAttempt.deleteMany({ learnerId }, sOpt);
     await ContestResult.deleteMany({ learnerId }, sOpt);
@@ -466,13 +462,10 @@ const executeTransactionalMongoCleanup = async (learnerId) => {
     const remainingLearner = await Learner.findById(learnerId, '_id', sOpt);
     const remainingEnrolments = await Enrolment.countDocuments({ learnerId }).session(session || null);
     const remainingCerts = await Certificate.countDocuments({ learnerId }).session(session || null);
-    const remainingNotes = await PersonalNote.countDocuments({ learnerId }).session(session || null);
-    const remainingBookmarks = await Bookmark.countDocuments({ learnerId, type: { $ne: 'folder' } }).session(session || null);
-    const remainingFolders = await Bookmark.countDocuments({ learnerId, type: 'folder' }).session(session || null);
+    const remainingBookmarks = await Bookmark.countDocuments({ learnerId }).session(session || null);
     const remainingQuizAttempts = await QuizAttempt.countDocuments({ learnerId }).session(session || null);
     const remainingAssessmentAttempts = await AssessmentAttempt.countDocuments({ learnerId }).session(session || null);
     const remainingContestResults = await ContestResult.countDocuments({ learnerId }).session(session || null);
-    const remainingRecords = await CompletionRecord.countDocuments({ learner_id: learnerId }).session(session || null);
     const remainingPoints = await PointTransaction.countDocuments({ $or: [{ learnerId }, { userId: learnerId }] }).session(session || null);
     const remainingActivities = await LearnerActivity.countDocuments({ learnerId }).session(session || null);
     const remainingNotifs = await Notification.countDocuments({ recipientId: learnerId }).session(session || null);
@@ -483,13 +476,10 @@ const executeTransactionalMongoCleanup = async (learnerId) => {
       (remainingLearner ? 1 : 0) +
       remainingEnrolments +
       remainingCerts +
-      remainingNotes +
       remainingBookmarks +
-      remainingFolders +
       remainingQuizAttempts +
       remainingAssessmentAttempts +
       remainingContestResults +
-      remainingRecords +
       remainingPoints +
       remainingActivities +
       remainingNotifs +
@@ -573,10 +563,9 @@ const executePermanentDeletion = async (learnerId, email, authProvider = 'local'
       ratedEnrolments,
       learnerQuestions,
       enrolmentsCount,
-      personalNotesCount,
       bookmarksCount,
-      bookmarkFoldersCount,
-      completionRecordsCount,
+      foldersCount,
+      notesCount,
       quizAttemptsCount,
       assessmentAttemptsCount,
       pointTransactionsCount,
@@ -588,10 +577,9 @@ const executePermanentDeletion = async (learnerId, email, authProvider = 'local'
       Enrolment.find({ learnerId, rating: { $ne: null } }, 'courseId'),
       CourseQuestion.find({ userId: learnerId }, 'status instructorReply'),
       Enrolment.countDocuments({ learnerId }),
-      PersonalNote.countDocuments({ learnerId }),
-      Bookmark.countDocuments({ learnerId, type: { $ne: 'folder' } }),
+      Bookmark.countDocuments({ learnerId, type: 'bookmark' }),
       Bookmark.countDocuments({ learnerId, type: 'folder' }),
-      CompletionRecord.countDocuments({ learner_id: learnerId }),
+      Bookmark.countDocuments({ learnerId, type: 'note' }),
       QuizAttempt.countDocuments({ learnerId }),
       AssessmentAttempt.countDocuments({ learnerId }),
       PointTransaction.countDocuments({ $or: [{ learnerId }, { userId: learnerId }] }),
@@ -614,11 +602,10 @@ const executePermanentDeletion = async (learnerId, email, authProvider = 'local'
 
     const inventoryCounts = {
       enrolments: enrolmentsCount,
-      personalNotes: personalNotesCount,
+      notes: notesCount,
       bookmarks: bookmarksCount,
-      bookmarkFolders: bookmarkFoldersCount,
+      folders: foldersCount,
       certificates: certificates.length,
-      completionRecords: completionRecordsCount,
       quizAttempts: quizAttemptsCount,
       assessmentAttempts: assessmentAttemptsCount,
       pointTransactions: pointTransactionsCount,

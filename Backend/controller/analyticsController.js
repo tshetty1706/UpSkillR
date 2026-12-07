@@ -2,7 +2,6 @@ const Course = require('../model/Course');
 const Enrolment = require('../model/Enrolment');
 const QuizAttempt = require('../model/QuizAttempt');
 const AssessmentAttempt = require('../model/AssessmentAttempt');
-const CompletionRecord = require('../model/CompletionRecord');
 const mongoose = require('mongoose');
 
 /**
@@ -265,10 +264,14 @@ exports.getInstructorAnalytics = async (req, res) => {
     (course.modules || []).forEach((m) => {
       (m.lessons || []).forEach((l) => {
         lessonsCount += 1;
+        const lItems = Array.isArray(l.items) && l.items.length > 0
+          ? l.items
+          : (Array.isArray(l.contentItems) && l.contentItems.length > 0 ? l.contentItems : []);
         allLessons.push({
           lessonId: l._id,
           title: l.title,
-          order: l.order || allLessons.length + 1
+          order: l.order || allLessons.length + 1,
+          itemIds: lItems.map((it) => String(it._id))
         });
       });
     });
@@ -317,27 +320,37 @@ exports.getInstructorAnalytics = async (req, res) => {
       { category: 'Completed', count: completedCount }
     ];
 
-    // 3. Lesson Analytics
-    const lessonAnalyticsData = await Promise.all(
-      allLessons.map(async (l) => {
-        const completedCountForLesson = await CompletionRecord.countDocuments({
-          course_id: course._id,
-          lesson_id: l.lessonId
-        });
-        const completionPercent = learnersCount > 0
-          ? Math.round((completedCountForLesson / learnersCount) * 100)
-          : 0;
-
-        return {
-          lessonId: l.lessonId,
-          title: l.title,
-          order: l.order,
-          completionPercent,
-          completedLearnersCount: completedCountForLesson,
-          totalLearners: learnersCount
-        };
-      })
+    // 3. Lesson Analytics (derived from active Enrolment.completedLessons)
+    const enrolmentCompletedSets = courseEnrolments.map(
+      (e) => new Set((e.completedLessons || []).map((id) => String(id)))
     );
+
+    const lessonAnalyticsData = allLessons.map((l) => {
+      const lessonIdStr = String(l.lessonId);
+      let completedCountForLesson = 0;
+
+      for (const completedSet of enrolmentCompletedSets) {
+        const isDone = l.itemIds.length > 0
+          ? (completedSet.has(lessonIdStr) || l.itemIds.every((itemId) => completedSet.has(itemId)))
+          : completedSet.has(lessonIdStr);
+        if (isDone) {
+          completedCountForLesson += 1;
+        }
+      }
+
+      const completionPercent = learnersCount > 0
+        ? Math.round((completedCountForLesson / learnersCount) * 100)
+        : 0;
+
+      return {
+        lessonId: l.lessonId,
+        title: l.title,
+        order: l.order,
+        completionPercent,
+        completedLearnersCount: completedCountForLesson,
+        totalLearners: learnersCount
+      };
+    });
 
     // 4. Resource Analytics Status
     // Note: Backend does not log views/downloads on note objects, so return available: false

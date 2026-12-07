@@ -4,7 +4,22 @@ import { API_BASE } from '../../../../config/api';
 import { StatusBadge } from '../../../common/StatusBadge/StatusBadge';
 import './WeeklyChallengesSection.css';
 
-function formatCountdown(ms) {
+export function resolveContestEndMs(contest) {
+  if (!contest) return null;
+  if (contest.endTime) {
+    const parsedEnd = new Date(contest.endTime).getTime();
+    if (Number.isFinite(parsedEnd)) return parsedEnd;
+  }
+  if (contest.startTime && Number(contest.durationMinutes) > 0) {
+    const parsedStart = new Date(contest.startTime).getTime();
+    if (Number.isFinite(parsedStart)) {
+      return parsedStart + Number(contest.durationMinutes) * 60 * 1000;
+    }
+  }
+  return null;
+}
+
+export function formatCountdown(ms) {
   if (ms <= 0) return '00:00:00';
   const totalSec = Math.floor(ms / 1000);
   const days = Math.floor(totalSec / 86400);
@@ -15,6 +30,20 @@ function formatCountdown(ms) {
   return days > 0
     ? `${days}d ${pad(hrs)}:${pad(mins)}:${pad(secs)}`
     : `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
+}
+
+export function formatLiveRemainingTime(ms) {
+  const safeMs = Math.max(0, Number(ms) || 0);
+  const totalSec = Math.floor(safeMs / 1000);
+  const days = Math.floor(totalSec / 86400);
+  const hrs = Math.floor((totalSec % 86400) / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  if (days > 0) {
+    return `${pad(days)} Days : ${pad(hrs)} Hours : ${pad(mins)} Minutes : ${pad(secs)} Seconds`;
+  }
+  return `${pad(hrs)} Hours : ${pad(mins)} Minutes : ${pad(secs)} Seconds`;
 }
 
 export function WeeklyChallengesSection() {
@@ -34,13 +63,26 @@ export function WeeklyChallengesSection() {
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || 'Failed to load weekly challenges.');
 
-      if (data.serverTime) {
-        serverOffsetRef.current = new Date(data.serverTime).getTime() - Date.now();
+      const serverNowMs = data.serverTime ? new Date(data.serverTime).getTime() : Date.now();
+      if (Number.isFinite(serverNowMs)) {
+        serverOffsetRef.current = serverNowMs - Date.now();
       }
+
       const nextContest =
         data.contest && (data.contest.status === 'LIVE' || data.contest.status === 'SCHEDULED')
           ? data.contest
           : null;
+
+      if (nextContest?.status === 'SCHEDULED' && nextContest.startTime) {
+        const startMs = new Date(nextContest.startTime).getTime();
+        setRemainingMs(Number.isFinite(startMs) ? Math.max(0, startMs - serverNowMs) : 0);
+      } else if (nextContest?.status === 'LIVE') {
+        const endMs = resolveContestEndMs(nextContest);
+        setRemainingMs(endMs ? Math.max(0, endMs - serverNowMs) : 0);
+      } else {
+        setRemainingMs(0);
+      }
+
       setError('');
       setContest(nextContest);
     } catch (err) {
@@ -75,16 +117,26 @@ export function WeeklyChallengesSection() {
     };
   }, [fetchChallenge]);
 
+  // Authoritative 1-second timer for whichever single state is active (SCHEDULED -> startTime, LIVE -> endTime)
   useEffect(() => {
-    if (!contest || contest.status !== 'SCHEDULED' || !contest.startTime) {
-      const resetId = setTimeout(() => setRemainingMs(0), 0);
-      return () => clearTimeout(resetId);
+    if (!contest || (contest.status !== 'SCHEDULED' && contest.status !== 'LIVE')) {
+      setRemainingMs(0);
+      return undefined;
     }
-    const startMs = new Date(contest.startTime).getTime();
+
+    const targetMs = contest.status === 'LIVE'
+      ? resolveContestEndMs(contest)
+      : (contest.startTime ? new Date(contest.startTime).getTime() : null);
+
+    if (!Number.isFinite(targetMs)) {
+      setRemainingMs(0);
+      return undefined;
+    }
+
     let lastSyncAt = 0;
     const tick = () => {
       const serverNow = Date.now() + serverOffsetRef.current;
-      const diff = startMs - serverNow;
+      const diff = targetMs - serverNow;
       if (diff <= 0) {
         setRemainingMs(0);
         if (Date.now() - lastSyncAt >= 2500) {
@@ -95,43 +147,28 @@ export function WeeklyChallengesSection() {
         setRemainingMs(diff);
       }
     };
-    const initialId = setTimeout(tick, 0);
-    const id = setInterval(tick, 1000);
-    return () => {
-      clearTimeout(initialId);
-      clearInterval(id);
-    };
-  }, [contest, fetchChallenge]);
 
-  useEffect(() => {
-    if (!contest || contest.status !== 'LIVE' || !contest.endTime) {
-      return undefined;
-    }
-    const endMs = new Date(contest.endTime).getTime();
-    if (!Number.isFinite(endMs)) {
-      return undefined;
-    }
-
-    let lastExpirySyncAt = 0;
-    const syncIfExpired = () => {
-      const serverNow = Date.now() + serverOffsetRef.current;
-      if (serverNow >= endMs && Date.now() - lastExpirySyncAt >= 2500) {
-        lastExpirySyncAt = Date.now();
-        fetchChallenge();
-      }
-    };
-
-    const delayMs = endMs - (Date.now() + serverOffsetRef.current);
-    const exactTimeoutId = delayMs <= 2147483000
-      ? setTimeout(syncIfExpired, Math.max(0, delayMs + 200))
+    const initialTickId = setTimeout(tick, 0);
+    const initialDelay = targetMs - (Date.now() + serverOffsetRef.current);
+    const boundaryTimeoutId = initialDelay > 0 && initialDelay <= 2147483000
+      ? setTimeout(() => {
+          lastSyncAt = Date.now();
+          setRemainingMs(0);
+          fetchChallenge();
+        }, initialDelay + 150)
       : null;
-    const intervalId = setInterval(syncIfExpired, 1000);
 
+    const intervalId = setInterval(tick, 1000);
     return () => {
-      if (exactTimeoutId !== null) clearTimeout(exactTimeoutId);
+      clearTimeout(initialTickId);
+      if (boundaryTimeoutId !== null) clearTimeout(boundaryTimeoutId);
       clearInterval(intervalId);
     };
   }, [contest, fetchChallenge]);
+
+  const liveEndMs = contest?.status === 'LIVE' ? resolveContestEndMs(contest) : null;
+  const isLiveExpired = Boolean(contest?.status === 'LIVE' && liveEndMs && remainingMs <= 0);
+  const isEndingSoon = Boolean(contest?.status === 'LIVE' && remainingMs > 0 && remainingMs <= 5 * 60 * 1000);
 
   return (
     <section className="weekly-challenges-section" aria-label="Weekly Challenges">
@@ -196,22 +233,42 @@ export function WeeklyChallengesSection() {
             </div>
 
             {contest.status === 'LIVE' ? (
-              <button
-                type="button"
-                className="upskillr-btn-primary weekly-enter-btn"
-                onClick={() => {
-                  const targetPath = `/contest/${contest._id}`;
-                  window.history.pushState({}, '', targetPath);
-                  window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: targetPath } }));
-                }}
-              >
-                <Sparkles size={15} />
-                <span>Enter Contest</span>
-              </button>
+              <div className="weekly-scheduled-stack">
+                {liveEndMs && (
+                  <div
+                    className={`weekly-live-countdown-box${isEndingSoon ? ' is-urgent' : ''}`}
+                    role="timer"
+                    aria-live="off"
+                  >
+                    <div className="weekly-live-countdown-header">
+                      <span className="weekly-live-dot" aria-hidden="true" />
+                      <span className="weekly-live-countdown-label">Time Remaining</span>
+                    </div>
+                    <div className="weekly-live-countdown-value">
+                      {formatLiveRemainingTime(remainingMs)}
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  className="upskillr-btn-primary weekly-enter-btn"
+                  disabled={isLiveExpired}
+                  onClick={() => {
+                    if (isLiveExpired) return;
+                    const targetPath = `/contest/${contest._id}`;
+                    window.history.pushState({}, '', targetPath);
+                    window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: targetPath } }));
+                  }}
+                >
+                  <Sparkles size={15} />
+                  <span>{isLiveExpired ? 'Contest Ended' : 'Enter Contest'}</span>
+                </button>
+              </div>
             ) : (
               <div className="weekly-scheduled-stack">
                 <div className="weekly-countdown-box">
-                  <div className="weekly-countdown-label">Starts in</div>
+                  <div className="weekly-countdown-label">Starts In</div>
                   <div className="weekly-countdown-value">
                     {formatCountdown(remainingMs)}
                   </div>

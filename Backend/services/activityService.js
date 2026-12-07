@@ -7,7 +7,6 @@ const Certificate = mongoose.models.Certificate || require('../model/Certificate
 const QuizAttempt = mongoose.models.QuizAttempt || require('../model/QuizAttempt');
 const AssessmentAttempt = mongoose.models.AssessmentAttempt || require('../model/AssessmentAttempt');
 const Bookmark = mongoose.models.Bookmark || require('../model/Bookmark');
-const PersonalNote = mongoose.models.PersonalNote || require('../model/PersonalNote');
 const PointTransaction = mongoose.models.PointTransaction || require('../model/PointTransaction');
 
 /**
@@ -346,7 +345,8 @@ const syncLearnerActivities = async (learnerId) => {
     // 4. Bookmarks Added
     const Bookmark = mongoose.models.Bookmark || require('../model/Bookmark');
     const bookmarks = await Bookmark.find({
-      $or: [{ learnerId: lIdStr }, { learnerId: lIdObj }]
+      $or: [{ learnerId: lIdStr }, { learnerId: lIdObj }],
+      type: 'bookmark'
     }).lean();
 
     bookmarks.forEach((bm) => {
@@ -380,10 +380,10 @@ const syncLearnerActivities = async (learnerId) => {
       });
     });
 
-    // 5. Personal Notes Created
-    const PersonalNote = mongoose.models.PersonalNote || require('../model/PersonalNote');
-    const notes = await PersonalNote.find({
-      $or: [{ learnerId: lIdStr }, { learnerId: lIdObj }]
+    // 5. Personal Notes Created (stored in unified bookmarks collection with type === 'note')
+    const notes = await Bookmark.find({
+      $or: [{ learnerId: lIdStr }, { learnerId: lIdObj }],
+      type: 'note'
     }).lean();
 
     notes.forEach((nt) => {

@@ -1,24 +1,49 @@
 const mongoose = require('mongoose');
 const Bookmark = require('../model/Bookmark');
-const PersonalNote = require('../model/PersonalNote');
 const Course = require('../model/Course');
 const Enrolment = require('../model/Enrolment');
 
+const escapeRegex = (val) => String(val).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Validates that an optional destination folderId is syntactically valid and owned by learnerId.
+ * Rejects invalid ObjectIds and cross-learner folder access explicitly.
+ */
+const validateOwnedFolder = async (folderId, learnerId) => {
+  if (folderId === undefined || folderId === null || folderId === '' || folderId === 'unorganized') {
+    return { valid: true, folderId: null };
+  }
+  if (!mongoose.Types.ObjectId.isValid(folderId)) {
+    return { valid: false, status: 400, message: 'Invalid folder ID.' };
+  }
+  const folder = await Bookmark.findOne({ _id: folderId, learnerId, type: 'folder' })
+    .select('_id name description')
+    .lean();
+  if (!folder) {
+    return { valid: false, status: 404, message: 'Folder not found or access denied.' };
+  }
+  return { valid: true, folderId: folder._id, folder };
+};
+
 // ═════════════════════════════════════════════════════════════════════════════
-// 1. FOLDER MANAGEMENT
+// 1. FOLDER MANAGEMENT (Stored in `bookmarks` with type === 'folder')
 // ═════════════════════════════════════════════════════════════════════════════
 
 exports.getFolders = async (req, res) => {
   try {
     const learnerId = req.user.id;
 
-    const folders = await Bookmark.find({ learnerId, type: 'folder' }).sort({ createdAt: -1 }).lean();
+    const folders = await Bookmark.find({ learnerId, type: 'folder' })
+      .sort({ createdAt: -1 })
+      .lean();
 
-    // Compute item counts for each folder
+    // Compute item counts per folder using unified collection scoped strictly by type
     const enrichedFolders = await Promise.all(
       folders.map(async (folder) => {
-        const bookmarksCount = await Bookmark.countDocuments({ learnerId, folderId: folder._id });
-        const notesCount = await PersonalNote.countDocuments({ learnerId, folderId: folder._id });
+        const [bookmarksCount, notesCount] = await Promise.all([
+          Bookmark.countDocuments({ learnerId, type: 'bookmark', folderId: folder._id }),
+          Bookmark.countDocuments({ learnerId, type: 'note', folderId: folder._id })
+        ]);
         return {
           ...folder,
           bookmarksCount,
@@ -28,9 +53,10 @@ exports.getFolders = async (req, res) => {
       })
     );
 
-    // Also count unorganized items (folderId = null)
-    const unorganizedBookmarksCount = await Bookmark.countDocuments({ learnerId, folderId: null });
-    const unorganizedNotesCount = await PersonalNote.countDocuments({ learnerId, folderId: null });
+    const [unorganizedBookmarksCount, unorganizedNotesCount] = await Promise.all([
+      Bookmark.countDocuments({ learnerId, type: 'bookmark', folderId: null }),
+      Bookmark.countDocuments({ learnerId, type: 'note', folderId: null })
+    ]);
 
     return res.status(200).json({
       success: true,
@@ -51,7 +77,7 @@ exports.getFolders = async (req, res) => {
 exports.createFolder = async (req, res) => {
   try {
     const learnerId = req.user.id;
-    const { name, description = '', color = '#10b981' } = req.body;
+    const { name, description = '' } = req.body;
 
     if (!name || !name.trim()) {
       return res.status(400).json({ success: false, message: 'Folder name is required.' });
@@ -59,11 +85,10 @@ exports.createFolder = async (req, res) => {
 
     const trimmedName = name.trim();
 
-    // Check duplicate folder name for this learner
     const existing = await Bookmark.findOne({
       type: 'folder',
       learnerId,
-      name: { $regex: new RegExp(`^${trimmedName}$`, 'i') }
+      name: { $regex: new RegExp(`^${escapeRegex(trimmedName)}$`, 'i') }
     });
 
     if (existing) {
@@ -74,8 +99,7 @@ exports.createFolder = async (req, res) => {
       type: 'folder',
       learnerId,
       name: trimmedName,
-      description: description ? description.trim() : '',
-      color: color || '#10b981'
+      description: description ? description.trim() : ''
     });
 
     return res.status(201).json({
@@ -89,6 +113,9 @@ exports.createFolder = async (req, res) => {
       message: 'Folder created successfully.'
     });
   } catch (err) {
+    if (err?.code === 11000) {
+      return res.status(400).json({ success: false, message: 'A folder with this name already exists.' });
+    }
     console.error('createFolder error:', err);
     return res.status(500).json({ success: false, message: 'Failed to create folder.' });
   }
@@ -98,20 +125,27 @@ exports.updateFolder = async (req, res) => {
   try {
     const learnerId = req.user.id;
     const { id } = req.params;
-    const { name, description, color } = req.body;
+    const { name, description } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid folder ID.' });
+    }
 
     const folder = await Bookmark.findOne({ _id: id, learnerId, type: 'folder' });
     if (!folder) {
       return res.status(404).json({ success: false, message: 'Folder not found.' });
     }
 
-    if (name && name.trim()) {
-      const trimmedName = name.trim();
+    if (name !== undefined) {
+      const trimmedName = String(name || '').trim();
+      if (!trimmedName) {
+        return res.status(400).json({ success: false, message: 'Folder name is required.' });
+      }
       const duplicate = await Bookmark.findOne({
         type: 'folder',
         learnerId,
         _id: { $ne: id },
-        name: { $regex: new RegExp(`^${trimmedName}$`, 'i') }
+        name: { $regex: new RegExp(`^${escapeRegex(trimmedName)}$`, 'i') }
       });
       if (duplicate) {
         return res.status(400).json({ success: false, message: 'Another folder with this name already exists.' });
@@ -120,18 +154,16 @@ exports.updateFolder = async (req, res) => {
     }
 
     if (description !== undefined) {
-      folder.description = description.trim();
+      folder.description = String(description || '').trim();
     }
 
-    if (color) {
-      folder.color = color;
-    }
-
-    folder.updatedAt = Date.now();
+    folder.updatedAt = new Date();
     await folder.save();
 
-    const bookmarksCount = await Bookmark.countDocuments({ learnerId, folderId: folder._id });
-    const notesCount = await PersonalNote.countDocuments({ learnerId, folderId: folder._id });
+    const [bookmarksCount, notesCount] = await Promise.all([
+      Bookmark.countDocuments({ learnerId, type: 'bookmark', folderId: folder._id }),
+      Bookmark.countDocuments({ learnerId, type: 'note', folderId: folder._id })
+    ]);
 
     return res.status(200).json({
       success: true,
@@ -144,6 +176,9 @@ exports.updateFolder = async (req, res) => {
       message: 'Folder updated successfully.'
     });
   } catch (err) {
+    if (err?.code === 11000) {
+      return res.status(400).json({ success: false, message: 'Another folder with this name already exists.' });
+    }
     console.error('updateFolder error:', err);
     return res.status(500).json({ success: false, message: 'Failed to update folder.' });
   }
@@ -154,16 +189,22 @@ exports.deleteFolder = async (req, res) => {
     const learnerId = req.user.id;
     const { id } = req.params;
 
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid folder ID.' });
+    }
+
     const folder = await Bookmark.findOne({ _id: id, learnerId, type: 'folder' });
     if (!folder) {
       return res.status(404).json({ success: false, message: 'Folder not found.' });
     }
 
-    // Move all items inside this folder to unorganized (folderId = null)
-    await Bookmark.updateMany({ learnerId, folderId: id }, { $set: { folderId: null } });
-    await PersonalNote.updateMany({ learnerId, folderId: id }, { $set: { folderId: null } });
+    // Safely move all bookmarks and personal notes in this folder back to unfiled (folderId = null)
+    await Bookmark.updateMany(
+      { learnerId, type: { $in: ['bookmark', 'note'] }, folderId: id },
+      { $set: { folderId: null, updatedAt: new Date() } }
+    );
 
-    await Bookmark.findByIdAndDelete(id);
+    await Bookmark.findOneAndDelete({ _id: id, learnerId, type: 'folder' });
 
     return res.status(200).json({
       success: true,
@@ -176,7 +217,7 @@ exports.deleteFolder = async (req, res) => {
 };
 
 // ═════════════════════════════════════════════════════════════════════════════
-// 2. BOOKMARKS CRUD & WORKSPACE INTEGRATION
+// 2. BOOKMARKS CRUD & WORKSPACE INTEGRATION (type === 'bookmark')
 // ═════════════════════════════════════════════════════════════════════════════
 
 exports.getBookmarks = async (req, res) => {
@@ -184,7 +225,7 @@ exports.getBookmarks = async (req, res) => {
     const learnerId = req.user.id;
     const { courseId, resourceType, folderId, search } = req.query;
 
-    const query = { learnerId, type: { $ne: 'folder' } };
+    const query = { learnerId, type: 'bookmark' };
 
     if (courseId && courseId !== 'all') {
       query.courseId = courseId;
@@ -207,11 +248,13 @@ exports.getBookmarks = async (req, res) => {
         query.folderId = null;
       } else if (mongoose.Types.ObjectId.isValid(folderId)) {
         query.folderId = folderId;
+      } else {
+        return res.status(400).json({ success: false, message: 'Invalid folder ID.' });
       }
     }
 
     if (search && search.trim()) {
-      const searchRegex = new RegExp(search.trim(), 'i');
+      const searchRegex = new RegExp(escapeRegex(search.trim()), 'i');
       query.$or = [
         { title: searchRegex },
         { courseTitle: searchRegex },
@@ -222,7 +265,7 @@ exports.getBookmarks = async (req, res) => {
     }
 
     const bookmarks = await Bookmark.find(query)
-      .populate('folderId', '_id name color description')
+      .populate('folderId', '_id name description')
       .sort({ createdAt: -1 })
       .lean();
 
@@ -246,9 +289,9 @@ exports.checkBookmarkStatus = async (req, res) => {
       return res.status(400).json({ success: false, message: 'courseId is required.' });
     }
 
-    const query = { learnerId, courseId };
+    const query = { learnerId, type: 'bookmark', courseId };
     if (resourceId) query.resourceId = resourceId;
-    if (resourceType) query.resourceType = resourceType;
+    if (resourceType) query.resourceType = resourceType.toLowerCase();
 
     const existing = await Bookmark.findOne(query).select('_id folderId').lean();
 
@@ -288,25 +331,26 @@ exports.addOrToggleBookmark = async (req, res) => {
       action // Optional: explicit 'add' or 'remove'
     } = req.body;
 
-    if (!courseId) {
-      return res.status(400).json({ success: false, message: 'courseId is required.' });
+    if (!courseId || !mongoose.Types.ObjectId.isValid(courseId)) {
+      return res.status(400).json({ success: false, message: 'Valid courseId is required.' });
     }
 
     const normType = (resourceType || 'lesson').toLowerCase();
+    const normResourceId = resourceId || null;
 
-    // Query to find existing bookmark for this resource
-    const query = {
+    // Resource uniqueness key (folderId is intentionally NOT part of this identity)
+    const identityQuery = {
       learnerId,
+      type: 'bookmark',
       courseId,
       resourceType: normType,
-      resourceId: resourceId || null
+      resourceId: normResourceId
     };
 
-    const existing = await Bookmark.findOne(query);
+    const existing = await Bookmark.findOne(identityQuery);
 
-    // If explicit action is 'remove', or if toggling and already exists without explicit 'add'
     if (existing && action !== 'add') {
-      await Bookmark.findByIdAndDelete(existing._id);
+      await Bookmark.findOneAndDelete({ _id: existing._id, learnerId, type: 'bookmark' });
       return res.status(200).json({
         success: true,
         action: 'removed',
@@ -315,14 +359,21 @@ exports.addOrToggleBookmark = async (req, res) => {
       });
     }
 
-    // Resolve course information if missing
+    // Enforce folder ownership & ID validity before creating or moving
+    const folderCheck = await validateOwnedFolder(folderId, learnerId);
+    if (!folderCheck.valid) {
+      return res.status(folderCheck.status).json({ success: false, message: folderCheck.message });
+    }
+    const validFolderId = folderCheck.folderId;
+
+    // Resolve course metadata if missing
     let resolvedTitle = title;
     let resolvedCourseTitle = courseTitle;
     let resolvedThumb = courseThumbnail;
     let resolvedCategory = category;
 
     if (!resolvedCourseTitle || !resolvedThumb) {
-      const course = await Course.findById(courseId);
+      const course = await Course.findById(courseId).select('title thumbnail category').lean();
       if (course) {
         resolvedCourseTitle = resolvedCourseTitle || course.title;
         resolvedTitle = resolvedTitle || course.title;
@@ -331,81 +382,102 @@ exports.addOrToggleBookmark = async (req, res) => {
       }
     }
 
-    // Validate folderId if provided
-    let validFolderId = null;
-    if (folderId && mongoose.Types.ObjectId.isValid(folderId)) {
-      const folder = await Bookmark.findOne({ _id: folderId, learnerId, type: 'folder' });
-      if (folder) validFolderId = folder._id;
-    }
-
-    // If existing and action === 'add' (updating folder or details)
+    // Update existing single bookmark record in place (Scenario B / C / D: no duplicate created)
     if (existing && action === 'add') {
       existing.folderId = validFolderId;
       if (resolvedTitle) existing.title = resolvedTitle;
-      if (contentPreview) existing.contentPreview = contentPreview;
-      existing.updatedAt = Date.now();
+      if (contentPreview) existing.contentPreview = String(contentPreview).slice(0, 300);
+      existing.updatedAt = new Date();
       await existing.save();
+
+      const populatedExisting = await Bookmark.findById(existing._id)
+        .populate('folderId', '_id name description');
 
       return res.status(200).json({
         success: true,
         action: 'updated',
         isBookmarked: true,
-        bookmark: existing,
+        bookmark: populatedExisting,
         message: 'Bookmark updated.'
       });
     }
 
-    // Construct target workspace navigation URL
     const resolvedUrl = url || `/learn/${courseId}`;
 
-    const bookmark = await Bookmark.create({
-      learnerId,
-      courseId,
-      resourceId: resourceId || null,
-      resourceType: normType,
-      title: resolvedTitle || lessonTitle || 'Bookmarked Resource',
-      courseTitle: resolvedCourseTitle || 'Course',
-      courseThumbnail: resolvedThumb || '',
-      category: resolvedCategory || 'General',
-      moduleId,
-      moduleTitle,
-      lessonId,
-      lessonTitle,
-      contentPreview: contentPreview ? contentPreview.slice(0, 300) : '',
-      duration,
-      totalMarks,
-      totalQuestions,
-      folderId: validFolderId,
-      url: resolvedUrl
-    });
-
-    const populated = await Bookmark.findById(bookmark._id).populate('folderId', '_id name color');
-
+    let bookmark;
+    let wasRaceUpdated = false;
     try {
-      const { logLearnerActivity } = require('../services/activityService');
-      logLearnerActivity(learnerId, {
-        activityType: 'bookmark_added',
-        title: 'Bookmark Added',
-        description: `Bookmarked "${resolvedTitle || lessonTitle || 'Resource'}" to learning library`,
+      bookmark = await Bookmark.create({
+        type: 'bookmark',
+        learnerId,
         courseId,
+        resourceId: normResourceId,
+        resourceType: normType,
+        title: resolvedTitle || lessonTitle || 'Bookmarked Resource',
         courseTitle: resolvedCourseTitle || 'Course',
+        courseThumbnail: resolvedThumb || '',
+        category: resolvedCategory || 'General',
         moduleId,
         moduleTitle,
         lessonId,
         lessonTitle,
-        referenceId: `bm_${bookmark._id}`,
-        points: 0,
-        metadata: { resourceType: normType },
-        createdAt: new Date()
-      }).catch(() => {});
-    } catch (_) {}
+        contentPreview: contentPreview ? String(contentPreview).slice(0, 300) : '',
+        duration,
+        totalMarks,
+        totalQuestions,
+        folderId: validFolderId,
+        url: resolvedUrl
+      });
+    } catch (createErr) {
+      // Concurrency safety: if a simultaneous request created the bookmark first, update it in place
+      if (createErr?.code === 11000) {
+        bookmark = await Bookmark.findOneAndUpdate(
+          identityQuery,
+          {
+            $set: {
+              folderId: validFolderId,
+              ...(resolvedTitle ? { title: resolvedTitle } : {}),
+              updatedAt: new Date()
+            }
+          },
+          { new: true }
+        );
+        wasRaceUpdated = Boolean(bookmark);
+        if (!bookmark) throw createErr;
+      } else {
+        throw createErr;
+      }
+    }
 
-    return res.status(201).json({
+    const populated = await Bookmark.findById(bookmark._id).populate('folderId', '_id name description');
+
+    if (!wasRaceUpdated) {
+      try {
+        const { logLearnerActivity } = require('../services/activityService');
+        logLearnerActivity(learnerId, {
+          activityType: 'bookmark_added',
+          title: 'Bookmark Added',
+          description: `Bookmarked "${resolvedTitle || lessonTitle || 'Resource'}" to learning library`,
+          courseId,
+          courseTitle: resolvedCourseTitle || 'Course',
+          moduleId,
+          moduleTitle,
+          lessonId,
+          lessonTitle,
+          referenceId: `bm_${bookmark._id}`,
+          points: 0,
+          metadata: { resourceType: normType },
+          createdAt: new Date()
+        }).catch(() => {});
+      } catch (_) {}
+    }
+
+    return res.status(wasRaceUpdated ? 200 : 201).json({
       success: true,
-      action: 'added',
+      action: wasRaceUpdated ? 'updated' : 'added',
       isBookmarked: true,
       bookmark: populated,
-      message: 'Saved to My Learning Library.'
+      message: wasRaceUpdated ? 'Bookmark updated.' : 'Saved to My Learning Library.'
     });
   } catch (err) {
     console.error('addOrToggleBookmark error:', err);
@@ -419,28 +491,27 @@ exports.moveBookmarkToFolder = async (req, res) => {
     const { id } = req.params;
     const { folderId } = req.body;
 
-    const bookmark = await Bookmark.findOne({ _id: id, learnerId });
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid bookmark ID.' });
+    }
+
+    const bookmark = await Bookmark.findOne({ _id: id, learnerId, type: 'bookmark' });
     if (!bookmark) {
       return res.status(404).json({ success: false, message: 'Bookmark not found.' });
     }
 
-    let validFolderId = null;
-    if (folderId && folderId !== 'unorganized') {
-      if (!mongoose.Types.ObjectId.isValid(folderId)) {
-        return res.status(400).json({ success: false, message: 'Invalid folder ID.' });
-      }
-      const folder = await Bookmark.findOne({ _id: folderId, learnerId, type: 'folder' });
-      if (!folder) {
-        return res.status(404).json({ success: false, message: 'Folder not found.' });
-      }
-      validFolderId = folder._id;
+    const folderCheck = await validateOwnedFolder(folderId, learnerId);
+    if (!folderCheck.valid) {
+      return res.status(folderCheck.status).json({ success: false, message: folderCheck.message });
     }
+    const validFolderId = folderCheck.folderId;
 
+    // Move in place: update folderId on the single bookmark document
     bookmark.folderId = validFolderId;
-    bookmark.updatedAt = Date.now();
+    bookmark.updatedAt = new Date();
     await bookmark.save();
 
-    const populated = await Bookmark.findById(bookmark._id).populate('folderId', '_id name color');
+    const populated = await Bookmark.findById(bookmark._id).populate('folderId', '_id name description');
 
     return res.status(200).json({
       success: true,
@@ -460,10 +531,13 @@ exports.deleteBookmark = async (req, res) => {
     const { courseId, resourceId, resourceType } = req.query;
 
     if (id) {
-      await Bookmark.findOneAndDelete({ _id: id, learnerId });
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(400).json({ success: false, message: 'Invalid bookmark ID.' });
+      }
+      await Bookmark.findOneAndDelete({ _id: id, learnerId, type: 'bookmark' });
     } else if (courseId) {
-      const q = { learnerId, courseId };
-      if (resourceType) q.resourceType = resourceType;
+      const q = { learnerId, type: 'bookmark', courseId };
+      if (resourceType) q.resourceType = resourceType.toLowerCase();
       if (resourceId) q.resourceId = resourceId;
       await Bookmark.findOneAndDelete(q);
     } else {
@@ -478,7 +552,7 @@ exports.deleteBookmark = async (req, res) => {
 };
 
 // ═════════════════════════════════════════════════════════════════════════════
-// 3. PERSONAL NOTES CRUD
+// 3. PERSONAL NOTES CRUD (Stored in `bookmarks` with type === 'note')
 // ═════════════════════════════════════════════════════════════════════════════
 
 exports.getNotes = async (req, res) => {
@@ -486,7 +560,7 @@ exports.getNotes = async (req, res) => {
     const learnerId = req.user.id;
     const { courseId, folderId, search } = req.query;
 
-    const query = { learnerId, type: { $ne: 'folder' } };
+    const query = { learnerId, type: 'note' };
 
     if (courseId && courseId !== 'all') {
       query.courseId = courseId;
@@ -497,11 +571,13 @@ exports.getNotes = async (req, res) => {
         query.folderId = null;
       } else if (mongoose.Types.ObjectId.isValid(folderId)) {
         query.folderId = folderId;
+      } else {
+        return res.status(400).json({ success: false, message: 'Invalid folder ID.' });
       }
     }
 
     if (search && search.trim()) {
-      const searchRegex = new RegExp(search.trim(), 'i');
+      const searchRegex = new RegExp(escapeRegex(search.trim()), 'i');
       query.$or = [
         { title: searchRegex },
         { content: searchRegex },
@@ -511,8 +587,8 @@ exports.getNotes = async (req, res) => {
       ];
     }
 
-    const notes = await PersonalNote.find(query)
-      .populate('folderId', '_id name color')
+    const notes = await Bookmark.find(query)
+      .populate('folderId', '_id name description')
       .sort({ updatedAt: -1 })
       .lean();
 
@@ -539,8 +615,8 @@ exports.getNoteById = async (req, res) => {
       });
     }
 
-    const note = await PersonalNote.findOne({ _id: id, learnerId })
-      .populate('folderId', '_id name color')
+    const note = await Bookmark.findOne({ _id: id, learnerId, type: 'note' })
+      .populate('folderId', '_id name description')
       .lean();
 
     if (!note) {
@@ -578,24 +654,24 @@ exports.createNote = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Note content is required.' });
     }
 
+    const folderCheck = await validateOwnedFolder(folderId, learnerId);
+    if (!folderCheck.valid) {
+      return res.status(folderCheck.status).json({ success: false, message: folderCheck.message });
+    }
+
     let resolvedCourseTitle = courseTitle;
     let validCourseId = null;
 
     if (courseId && mongoose.Types.ObjectId.isValid(courseId)) {
       validCourseId = courseId;
       if (!resolvedCourseTitle) {
-        const c = await Course.findById(courseId).select('title');
+        const c = await Course.findById(courseId).select('title').lean();
         if (c) resolvedCourseTitle = c.title;
       }
     }
 
-    let validFolderId = null;
-    if (folderId && mongoose.Types.ObjectId.isValid(folderId)) {
-      const folder = await Bookmark.findOne({ _id: folderId, learnerId, type: 'folder' });
-      if (folder) validFolderId = folder._id;
-    }
-
-    const note = await PersonalNote.create({
+    const note = await Bookmark.create({
+      type: 'note',
       learnerId,
       title: title.trim(),
       content: content.trim(),
@@ -605,11 +681,11 @@ exports.createNote = async (req, res) => {
       moduleTitle: moduleTitle ? moduleTitle.trim() : '',
       lessonId,
       lessonTitle: lessonTitle ? lessonTitle.trim() : '',
-      folderId: validFolderId,
+      folderId: folderCheck.folderId,
       url: url || (validCourseId ? `/learn/${validCourseId}` : '')
     });
 
-    const populated = await PersonalNote.findById(note._id).populate('folderId', '_id name color');
+    const populated = await Bookmark.findById(note._id).populate('folderId', '_id name description');
 
     try {
       const { logLearnerActivity } = require('../services/activityService');
@@ -665,9 +741,17 @@ exports.updateNote = async (req, res) => {
       url
     } = req.body;
 
-    const note = await PersonalNote.findOne({ _id: id, learnerId });
+    const note = await Bookmark.findOne({ _id: id, learnerId, type: 'note' });
     if (!note) {
       return res.status(404).json({ success: false, message: 'Note not found or access denied.' });
+    }
+
+    if (folderId !== undefined) {
+      const folderCheck = await validateOwnedFolder(folderId, learnerId);
+      if (!folderCheck.valid) {
+        return res.status(folderCheck.status).json({ success: false, message: folderCheck.message });
+      }
+      note.folderId = folderCheck.folderId;
     }
 
     if (title !== undefined) {
@@ -688,7 +772,7 @@ exports.updateNote = async (req, res) => {
       if (courseId && mongoose.Types.ObjectId.isValid(courseId)) {
         note.courseId = courseId;
         if (!courseTitle) {
-          const c = await Course.findById(courseId).select('title');
+          const c = await Course.findById(courseId).select('title').lean();
           if (c) note.courseTitle = c.title;
         } else {
           note.courseTitle = courseTitle.trim();
@@ -705,19 +789,10 @@ exports.updateNote = async (req, res) => {
     if (lessonTitle !== undefined) note.lessonTitle = lessonTitle ? lessonTitle.trim() : '';
     if (url !== undefined) note.url = url;
 
-    if (folderId !== undefined) {
-      if (folderId && folderId !== 'unorganized' && mongoose.Types.ObjectId.isValid(folderId)) {
-        const folder = await Bookmark.findOne({ _id: folderId, learnerId, type: 'folder' });
-        note.folderId = folder ? folder._id : null;
-      } else {
-        note.folderId = null;
-      }
-    }
-
-    note.updatedAt = Date.now();
+    note.updatedAt = new Date();
     await note.save();
 
-    const populated = await PersonalNote.findById(note._id).populate('folderId', '_id name color');
+    const populated = await Bookmark.findById(note._id).populate('folderId', '_id name description');
 
     return res.status(200).json({
       success: true,
@@ -742,7 +817,7 @@ exports.deleteNote = async (req, res) => {
       });
     }
 
-    const note = await PersonalNote.findOneAndDelete({ _id: id, learnerId });
+    const note = await Bookmark.findOneAndDelete({ _id: id, learnerId, type: 'note' });
     if (!note) {
       return res.status(404).json({ success: false, message: 'Note not found or access denied.' });
     }
@@ -790,9 +865,13 @@ exports.getLibraryCourses = async (req, res) => {
       }
     }
 
-    // Also include any courses that appear in bookmarks or notes but learner might not have an enrolment record for
-    const bookmarkedCourseIds = await Bookmark.distinct('courseId', { learnerId });
-    for (const cId of bookmarkedCourseIds) {
+    // Also include any courses appearing in bookmarks or notes
+    const libraryCourseIds = await Bookmark.distinct('courseId', {
+      learnerId,
+      type: { $in: ['bookmark', 'note'] },
+      courseId: { $ne: null }
+    });
+    for (const cId of libraryCourseIds) {
       if (cId && !coursesMap.has(String(cId))) {
         const c = await Course.findById(cId).select('_id title thumbnail category').lean();
         if (c) {
@@ -806,15 +885,12 @@ exports.getLibraryCourses = async (req, res) => {
       }
     }
 
-    const coursesList = Array.from(coursesMap.values());
-
     return res.status(200).json({
       success: true,
-      count: coursesList.length,
-      courses: coursesList
+      courses: Array.from(coursesMap.values())
     });
   } catch (err) {
     console.error('getLibraryCourses error:', err);
-    return res.status(500).json({ success: false, message: 'Failed to load enrolled courses.' });
+    return res.status(500).json({ success: false, message: 'Failed to fetch library courses.' });
   }
 };

@@ -14,11 +14,8 @@ const mongoose = require('mongoose');
 const { Learner, Instructor } = require('../model/User');
 const Course = require('../model/Course');
 const Enrolment = require('../model/Enrolment');
-const PersonalNote = require('../model/PersonalNote');
 const Bookmark = require('../model/Bookmark');
-const BookmarkFolder = require('../model/BookmarkFolder');
 const Certificate = require('../model/Certificate');
-const CompletionRecord = require('../model/CompletionRecord');
 const QuizAttempt = require('../model/QuizAttempt');
 const AssessmentAttempt = require('../model/AssessmentAttempt');
 const PointTransaction = require('../model/PointTransaction');
@@ -98,7 +95,6 @@ async function assertAllLearnerRecordsGone(learnerId) {
     bookmarks,
     folders,
     certs,
-    completions,
     quizAttempts,
     assessmentAttempts,
     points,
@@ -109,11 +105,10 @@ async function assertAllLearnerRecordsGone(learnerId) {
   ] = await Promise.all([
     Learner.findById(learnerId),
     Enrolment.countDocuments({ learnerId }),
-    PersonalNote.countDocuments({ learnerId }),
-    Bookmark.countDocuments({ learnerId }),
-    BookmarkFolder.countDocuments({ learnerId }),
+    Bookmark.countDocuments({ learnerId, type: 'note' }),
+    Bookmark.countDocuments({ learnerId, type: 'bookmark' }),
+    Bookmark.countDocuments({ learnerId, type: 'folder' }),
     Certificate.countDocuments({ learnerId }),
-    CompletionRecord.countDocuments({ learner_id: learnerId }),
     QuizAttempt.countDocuments({ learnerId }),
     AssessmentAttempt.countDocuments({ learnerId }),
     PointTransaction.countDocuments({ $or: [{ learnerId }, { userId: learnerId }] }),
@@ -127,9 +122,8 @@ async function assertAllLearnerRecordsGone(learnerId) {
   assert.strictEqual(enrolments, 0, 'Enrolment count must be 0');
   assert.strictEqual(notes, 0, 'PersonalNote count must be 0');
   assert.strictEqual(bookmarks, 0, 'Bookmark count must be 0');
-  assert.strictEqual(folders, 0, 'BookmarkFolder count must be 0');
+  assert.strictEqual(folders, 0, 'Folder count must be 0');
   assert.strictEqual(certs, 0, 'Certificate count must be 0');
-  assert.strictEqual(completions, 0, 'CompletionRecord count must be 0');
   assert.strictEqual(quizAttempts, 0, 'QuizAttempt count must be 0');
   assert.strictEqual(assessmentAttempts, 0, 'AssessmentAttempt count must be 0');
   assert.strictEqual(points, 0, 'PointTransaction count must be 0');
@@ -387,12 +381,6 @@ async function runSuite() {
         status: 'active'
       }
     ]);
-    await CompletionRecord.create({
-      learner_id: richLearner._id,
-      course_id: courseA._id,
-      lesson_id: lessonAId,
-      content_version: 1
-    });
 
     // Scenario 4: Quiz attempts & retakes
     await QuizAttempt.create([
@@ -499,9 +487,10 @@ async function runSuite() {
       description: 'Logged in to learn'
     });
 
-    // Scenario 8: Bookmarks, BookmarkFolders & PersonalNotes
-    const folder = await BookmarkFolder.create({ learnerId: richLearner._id, name: 'Revision Folder' });
+    // Scenario 8: Unified Bookmarks (Folders, Bookmarks & Personal Notes)
+    const folder = await Bookmark.create({ type: 'folder', learnerId: richLearner._id, name: 'Revision Folder' });
     await Bookmark.create({
+      type: 'bookmark',
       learnerId: richLearner._id,
       courseId: courseA._id,
       folderId: folder._id,
@@ -509,7 +498,8 @@ async function runSuite() {
       lessonId: lessonAId,
       title: 'Lesson Bookmark'
     });
-    await PersonalNote.create({
+    await Bookmark.create({
+      type: 'note',
       learnerId: richLearner._id,
       courseId: courseA._id,
       folderId: folder._id,
@@ -829,10 +819,7 @@ async function runSuite() {
       await Promise.all([
         Enrolment.deleteMany({ learnerId: { $in: lIds } }),
         Bookmark.deleteMany({ learnerId: { $in: lIds } }),
-        BookmarkFolder.deleteMany({ learnerId: { $in: lIds } }),
-        PersonalNote.deleteMany({ learnerId: { $in: lIds } }),
         Certificate.deleteMany({ learnerId: { $in: lIds } }),
-        CompletionRecord.deleteMany({ learner_id: { $in: lIds } }),
         QuizAttempt.deleteMany({ learnerId: { $in: lIds } }),
         AssessmentAttempt.deleteMany({ learnerId: { $in: lIds } }),
         PointTransaction.deleteMany({ $or: [{ learnerId: { $in: lIds } }, { userId: { $in: lIds } }] }),

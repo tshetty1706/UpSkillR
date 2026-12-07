@@ -194,21 +194,16 @@ const NoteModal = ({ isOpen, onClose, onSave, editingNote, enrolledCourses, fold
 const FolderModal = ({ isOpen, onClose, onSave, editingFolder, existingFolders = [] }) => {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [color, setColor] = useState('#10b981');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-
-  const colorPresets = ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4'];
 
   useEffect(() => {
     if (editingFolder) {
       setName(editingFolder.name || '');
       setDescription(editingFolder.description || '');
-      setColor(editingFolder.color || '#10b981');
     } else {
       setName('');
       setDescription('');
-      setColor('#10b981');
     }
     setError('');
   }, [editingFolder, isOpen]);
@@ -230,8 +225,7 @@ const FolderModal = ({ isOpen, onClose, onSave, editingFolder, existingFolders =
     try {
       const result = await onSave({
         name: validation.trimmed,
-        description: description.trim(),
-        color
+        description: description.trim()
       });
       if (result && !result.success) {
         setError(result.error || 'Failed to save folder.');
@@ -397,7 +391,7 @@ const MoveToFolderModal = ({ isOpen, onClose, onMove, movingItem, folders, onOpe
                   checked={String(selectedFolderId) === String(f._id)}
                   onChange={() => setSelectedFolderId(f._id)}
                 />
-                <div className="folder-select-icon" style={{ backgroundColor: `${f.color || '#10b981'}25`, color: f.color || '#10b981' }}>
+                <div className="folder-select-icon" style={{ backgroundColor: 'rgba(16, 185, 129, 0.14)', color: 'var(--brand-primary, #10b981)' }}>
                   <Folder size={16} />
                 </div>
                 <div className="folder-select-details">
@@ -788,28 +782,32 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
           method: 'PATCH',
           headers,
           credentials: 'include',
-          body: JSON.stringify({ folderId: targetFolderId })
+          body: JSON.stringify({ folderId: targetFolderId || null })
         });
         const data = await res.json();
-        if (data.success) {
+        if (res.ok && data.success) {
           toast.success(data.message || 'Bookmark moved.');
           setBookmarks((prev) =>
             prev.map((b) => (b._id === moving.item._id ? data.bookmark : b))
           );
+        } else {
+          toast.error(data.message || 'Failed to move bookmark.');
         }
       } else if (moving.type === 'note') {
         const res = await fetch(`${API_BASE}/learners/me/notes/${moving.item._id}`, {
           method: 'PATCH',
           headers,
           credentials: 'include',
-          body: JSON.stringify({ folderId: targetFolderId })
+          body: JSON.stringify({ folderId: targetFolderId || null })
         });
         const data = await res.json();
-        if (data.success) {
+        if (res.ok && data.success) {
           toast.success('Note moved to folder.');
           setNotes((prev) =>
             prev.map((n) => (n._id === moving.item._id ? data.note : n))
           );
+        } else {
+          toast.error(data.message || 'Failed to move note.');
         }
       }
       fetchLibraryData();
@@ -949,7 +947,7 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
   // Active Folder Object (if any)
   const activeFolderObj = useMemo(() => {
     if (!selectedFolderId) return null;
-    if (selectedFolderId === 'unorganized') return { name: 'Unorganized', color: 'var(--text-muted)' };
+    if (selectedFolderId === 'unorganized') return { name: 'Unorganized' };
     return folders.find((f) => String(f._id) === String(selectedFolderId));
   }, [selectedFolderId, folders]);
 
@@ -1121,8 +1119,8 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
           {/* Active Folder Filter Indicator (if a folder is chosen) */}
           {activeFolderObj && activeTab !== 'folders' && (
             <div className="active-folder-banner">
-              <span className="active-folder-tag" style={{ borderLeftColor: activeFolderObj.color || '#10b981' }}>
-                <FolderOpen size={14} style={{ color: activeFolderObj.color || '#10b981' }} />
+              <span className="active-folder-tag" style={{ borderLeftColor: 'var(--brand-primary, #10b981)' }}>
+                <FolderOpen size={14} style={{ color: 'var(--brand-primary, #10b981)' }} />
                 <span>Folder: <strong>{activeFolderObj.name}</strong></span>
                 <button
                   type="button"
@@ -1205,8 +1203,8 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
                     <div
                       className="folder-icon-box"
                       style={{
-                        backgroundColor: `${folder.color || '#10b981'}20`,
-                        color: folder.color || '#10b981'
+                        backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                        color: 'var(--brand-primary, #10b981)'
                       }}
                     >
                       <Folder size={24} />
@@ -1399,8 +1397,8 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
                       <div
                         className="folder-icon-box"
                         style={{
-                          backgroundColor: `${folder.color || '#10b981'}20`,
-                          color: folder.color || '#10b981'
+                          backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                          color: 'var(--brand-primary, #10b981)'
                         }}
                       >
                         <Folder size={22} />
@@ -1471,7 +1469,6 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
               const courseTitle =
                 item.courseTitle || (typeof item.courseId === 'object' ? item.courseId?.title : 'General');
               const folderName = item.folderId?.name;
-              const folderColor = item.folderId?.color || '#10b981';
 
               // ─── CARD TYPE A: PERSONAL NOTE ───
               if (isPersonalNote) {
@@ -1484,7 +1481,7 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
                       </span>
 
                       {folderName && (
-                        <span className="card-folder-badge" style={{ color: folderColor }}>
+                        <span className="card-folder-badge" style={{ color: 'var(--brand-primary, #10b981)' }}>
                           <Folder size={12} />
                           <span>{folderName}</span>
                         </span>
@@ -1606,7 +1603,7 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
                         {item.title}
                       </h3>
                       {folderName && (
-                        <span className="card-folder-badge" style={{ color: folderColor }}>
+                        <span className="card-folder-badge" style={{ color: 'var(--brand-primary, #10b981)' }}>
                           <Folder size={12} />
                           <span>{folderName}</span>
                         </span>
@@ -1668,7 +1665,7 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
                         <span>Lesson Note</span>
                       </span>
                       {folderName && (
-                        <span className="card-folder-badge" style={{ color: folderColor }}>
+                        <span className="card-folder-badge" style={{ color: 'var(--brand-primary, #10b981)' }}>
                           <Folder size={12} />
                           <span>{folderName}</span>
                         </span>

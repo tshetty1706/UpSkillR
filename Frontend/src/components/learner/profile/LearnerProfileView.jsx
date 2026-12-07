@@ -3,12 +3,13 @@ import {
   Mail, Settings, Flame, Trophy, BookOpen, CheckCircle,
   ExternalLink, Calendar, Star, MessageSquare, Award,
   Compass, Tag, Layers, CheckCircle2, X, Printer, Download, Sparkles,
-  ChevronLeft, ChevronRight, History
+  ChevronLeft, ChevronRight, History, Loader2
 } from 'lucide-react';
 import { Avatar } from '../../common/Avatar/Avatar';
 import { useToast } from '../../../context/ToastContext';
 import { API_BASE } from '../../../config/api';
 import { normalizeBadgeMetadata } from '../../../utils/badgeProgress';
+import { downloadCertificatePdf } from '../../../utils/certificateDownload';
 import './LearnerProfileView.css';
 
 // ─── Platform Icon Components (Inline SVG) ───
@@ -390,6 +391,21 @@ export const LearnerProfileView = ({ user, onNavigateSettings }) => {
 
   const [certificates, setCertificates] = useState([]);
   const [certsLoading, setCertsLoading] = useState(true);
+  const [downloadingCert, setDownloadingCert] = useState(false);
+
+  const handleDownloadCertificate = async (cert) => {
+    if (!cert || downloadingCert) return;
+    setDownloadingCert(true);
+    try {
+      await downloadCertificatePdf(cert);
+      toast.success('Certificate PDF downloaded.');
+    } catch (err) {
+      console.error('Certificate PDF download failed:', err);
+      toast.error(err?.message || 'Unable to download certificate PDF. Please try again.');
+    } finally {
+      setDownloadingCert(false);
+    }
+  };
 
   const [reviews, setReviews] = useState([]);
   const [reviewsLoading, setReviewsLoading] = useState(true);
@@ -1088,18 +1104,26 @@ export const LearnerProfileView = ({ user, onNavigateSettings }) => {
             )}
 
             <div className="cert-modal-actions" style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
-              {selectedCertificateModal.certificateImageUrl && (
-                <a
-                  href={selectedCertificateModal.certificateImageUrl}
-                  download={`UpSkillR_Certificate_${selectedCertificateModal.certificateId || 'course'}.png`}
-                  target="_blank"
-                  rel="noreferrer"
+              {(selectedCertificateModal.certificateImageUrl || selectedCertificateModal.certificateId || selectedCertificateModal._id) && (
+                <button
+                  type="button"
+                  onClick={() => handleDownloadCertificate(selectedCertificateModal)}
+                  disabled={downloadingCert}
                   className="btn-print-cert"
-                  style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', cursor: downloadingCert ? 'wait' : 'pointer' }}
                 >
-                  <Download size={16} />
-                  <span>Download PNG</span>
-                </a>
+                  {downloadingCert ? (
+                    <>
+                      <Loader2 size={16} className="spin" />
+                      <span>Preparing PDF...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download size={16} />
+                      <span>Download PDF</span>
+                    </>
+                  )}
+                </button>
               )}
               {selectedCertificateModal.certificateId && (
                 <a

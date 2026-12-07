@@ -1904,7 +1904,7 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
                                     closeFolderPopover();
                                   }}
                                 >
-                                  <Folder size={13} style={{ color: f.color || 'var(--brand-primary)' }} />
+                                  <Folder size={13} style={{ color: 'var(--brand-primary)' }} />
                                   <span className="folder-opt-name">{f.name}</span>
                                   {isSelected && <Check size={13} className="folder-opt-check" />}
                                 </button>

@@ -120,7 +120,7 @@ export const useFolders = () => {
     window.dispatchEvent(new CustomEvent(FOLDERS_UPDATED_EVENT));
   };
 
-  const createFolder = useCallback(async ({ name, description = '', color = '#10b981' }) => {
+  const createFolder = useCallback(async ({ name, description = '' }) => {
     if (submitLockRef.current) {
       return { success: false, error: 'Folder creation already in progress.' };
     }
@@ -144,8 +144,7 @@ export const useFolders = () => {
         credentials: 'include',
         body: JSON.stringify({
           name: check.trimmed,
-          description: String(description || '').trim(),
-          color: color || '#10b981'
+          description: String(description || '').trim()
         })
       });
       const resData = await res.json().catch(() => ({}));
@@ -169,7 +168,7 @@ export const useFolders = () => {
     }
   }, [folders]);
 
-  const updateFolder = useCallback(async (folderId, { name, description = '', color = '#10b981' }) => {
+  const updateFolder = useCallback(async (folderId, { name, description = '' }) => {
     if (submitLockRef.current) {
       return { success: false, error: 'Update already in progress.' };
     }
@@ -193,8 +192,7 @@ export const useFolders = () => {
         credentials: 'include',
         body: JSON.stringify({
           name: check.trimmed,
-          description: String(description || '').trim(),
-          color: color || '#10b981'
+          description: String(description || '').trim()
         })
       });
       const resData = await res.json().catch(() => ({}));

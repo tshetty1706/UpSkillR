@@ -3,6 +3,7 @@ const InstructorApplication = require('../model/InstructorApplication');
 const mongoose = require('mongoose');
 const { uploadBufferToCloudinary, deleteCloudinaryAsset } = require('./mediaController');
 const { processDailyLoginStreak } = require('./learnerController');
+const { createLearnerWithUniqueUsername } = require('../utils/usernameGenerator');
 
 // Helper to find a user by email across both collections
 const findUserByEmail = async (email) => {
@@ -676,14 +677,30 @@ exports.verifyOtp = async (req, res) => {
 
     let newUser;
     try {
-      newUser = await TargetModel.create({
-        fullName: trimmedName,
-        email: normalizedEmail,
-        password: hashedPassword,
-        role: userRole,
-        authProvider: 'local',
-        isVerified: true
-      });
+      if (userRole === 'learner') {
+        newUser = await createLearnerWithUniqueUsername(
+          (username) => ({
+            fullName: trimmedName,
+            email: normalizedEmail,
+            password: hashedPassword,
+            role: userRole,
+            authProvider: 'local',
+            isVerified: true,
+            username
+          }),
+          trimmedName,
+          Learner
+        );
+      } else {
+        newUser = await TargetModel.create({
+          fullName: trimmedName,
+          email: normalizedEmail,
+          password: hashedPassword,
+          role: userRole,
+          authProvider: 'local',
+          isVerified: true
+        });
+      }
     } catch (createErr) {
       if (createErr?.code === 11000) {
         return res.status(400).json({
@@ -1606,16 +1623,34 @@ exports.googleOAuthCallback = async (req, res) => {
       }
 
       const Model = getModelByRole(userRole);
-      user = new Model({
-        fullName: name || 'Google User',
-        email: normalizedEmail,
-        role: userRole,
-        authProvider: 'google',
-        googleId: googleId ? String(googleId) : undefined,
-        isVerified: true,
-        avatar: picture || ''
-      });
-      await user.save();
+      if (userRole === 'learner') {
+        const displayBase = name || normalizedEmail.split('@')[0] || 'Google User';
+        user = await createLearnerWithUniqueUsername(
+          (username) => ({
+            fullName: name || 'Google User',
+            email: normalizedEmail,
+            role: userRole,
+            authProvider: 'google',
+            googleId: googleId ? String(googleId) : undefined,
+            isVerified: true,
+            avatar: picture || '',
+            username
+          }),
+          displayBase,
+          Learner
+        );
+      } else {
+        user = new Model({
+          fullName: name || 'Google User',
+          email: normalizedEmail,
+          role: userRole,
+          authProvider: 'google',
+          googleId: googleId ? String(googleId) : undefined,
+          isVerified: true,
+          avatar: picture || ''
+        });
+        await user.save();
+      }
       if (user.role === 'instructor') {
         await InstructorApplication.findOneAndUpdate(
           { instructorId: user._id },
@@ -1803,16 +1838,34 @@ exports.githubOAuthCallback = async (req, res) => {
       }
 
       const Model = getModelByRole(userRole);
-      user = new Model({
-        fullName: name || login || 'GitHub User',
-        email: normalizedEmail,
-        role: userRole,
-        authProvider: 'github',
-        githubId: String(githubId),
-        isVerified: true,
-        avatar: avatar_url || ''
-      });
-      await user.save();
+      if (userRole === 'learner') {
+        const displayBase = name || login || 'GitHub User';
+        user = await createLearnerWithUniqueUsername(
+          (username) => ({
+            fullName: displayBase,
+            email: normalizedEmail,
+            role: userRole,
+            authProvider: 'github',
+            githubId: String(githubId),
+            isVerified: true,
+            avatar: avatar_url || '',
+            username
+          }),
+          displayBase,
+          Learner
+        );
+      } else {
+        user = new Model({
+          fullName: name || login || 'GitHub User',
+          email: normalizedEmail,
+          role: userRole,
+          authProvider: 'github',
+          githubId: String(githubId),
+          isVerified: true,
+          avatar: avatar_url || ''
+        });
+        await user.save();
+      }
       if (user.role === 'instructor') {
         await InstructorApplication.findOneAndUpdate(
           { instructorId: user._id },
@@ -2093,11 +2146,16 @@ exports.updateProfile = async (req, res) => {
       if (req.body.bio !== undefined) learnerUpdate.bio = req.body.bio.trim().slice(0, 300);
       if (req.body.learningGoal !== undefined) learnerUpdate.learningGoal = req.body.learningGoal.trim();
       if (Array.isArray(req.body.learningInterests)) learnerUpdate.learningInterests = req.body.learningInterests;
-      if (req.body.username !== undefined && req.body.username.trim()) {
-        const cleanUser = req.body.username.replace(/^@/, '').trim().toLowerCase();
-        if (/^[a-zA-Z0-9_]{3,20}$/.test(cleanUser)) {
-          const existing = await Learner.findOne({ username: cleanUser, _id: { $ne: userId } });
-          if (!existing) learnerUpdate.username = cleanUser;
+      if (req.body.username !== undefined && req.body.username !== null) {
+        const cleanUser = String(req.body.username).replace(/^@+/, '').trim().toLowerCase();
+        if (cleanUser) {
+          const currentLearner = await Learner.findById(userId).select('username').lean();
+          if (currentLearner && cleanUser !== (currentLearner.username || '').toLowerCase()) {
+            return res.status(400).json({
+              success: false,
+              message: 'Username cannot be modified through general profile editing. Please use the dedicated Edit Username feature subject to the 30-day restriction.'
+            });
+          }
         }
       }
       updatedUser = await Learner.findByIdAndUpdate(

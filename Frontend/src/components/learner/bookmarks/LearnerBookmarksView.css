@@ -1042,30 +1042,6 @@
   font-weight: 500;
 }
 
-.color-swatches-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.color-swatch-btn {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  border: 2px solid transparent;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: transform 0.15s ease;
-}
-
-.color-swatch-btn.selected {
-  border-color: #ffffff;
-  box-shadow: 0 0 0 2px var(--brand-primary, #10b981);
-  transform: scale(1.1);
-}
-
 .library-modal-footer {
   display: flex;
   align-items: center;

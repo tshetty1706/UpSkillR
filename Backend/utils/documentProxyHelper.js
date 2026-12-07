@@ -77,6 +77,57 @@ const buildCloudinarySignedDownloadUrl = (fileUrl, resourceType = 'image') => {
 };
 
 /**
+ * Fetches a remote HTTP(S) or Cloudinary URL into a raw Buffer with automatic signed Cloudinary fallback.
+ */
+const fetchRemoteBufferWithCloudinaryFallback = async (trimmedUrl, expectedAccept = '*/*') => {
+  const inferredMime = inferMimeFromUrlOrName(trimmedUrl);
+  let fileBuffer = null;
+  let contentType = inferredMime;
+
+  try {
+    const directRes = await axios.get(trimmedUrl, {
+      responseType: 'arraybuffer',
+      timeout: 30000,
+      headers: { Accept: expectedAccept }
+    });
+    fileBuffer = Buffer.from(directRes.data);
+    if (directRes.headers['content-type'] && directRes.headers['content-type'] !== 'application/octet-stream') {
+      contentType = directRes.headers['content-type'];
+    }
+    return { buffer: fileBuffer, contentType };
+  } catch (directErr) {
+    if (isCloudinaryUrl(trimmedUrl)) {
+      const resourceTypesToTry = /\/raw\/upload\//i.test(trimmedUrl) ? ['raw', 'image'] : ['image', 'raw'];
+      for (const rType of resourceTypesToTry) {
+        const signedUrl = buildCloudinarySignedDownloadUrl(trimmedUrl, rType);
+        if (!signedUrl) continue;
+        try {
+          const signedRes = await axios.get(signedUrl, {
+            responseType: 'arraybuffer',
+            timeout: 30000
+          });
+          fileBuffer = Buffer.from(signedRes.data);
+          if (signedRes.headers['content-type'] && signedRes.headers['content-type'] !== 'application/octet-stream') {
+            contentType = signedRes.headers['content-type'];
+          }
+          return { buffer: fileBuffer, contentType };
+        } catch (_) {
+          // Try next resource type
+        }
+      }
+    }
+
+    const status = directErr.response?.status || 500;
+    const err = new Error(status === 404 ? 'Document asset not found in storage.' : 'Could not retrieve document from storage.');
+    err.statusCode = status === 404 ? 404 : 502;
+    err.cause = directErr;
+    throw err;
+  }
+};
+
+exports.fetchRemoteBufferWithCloudinaryFallback = fetchRemoteBufferWithCloudinaryFallback;
+
+/**
  * Streams or sends a document from data URL, local /uploads/, or Cloudinary/remote URL.
  * Automatically falls back to signed Cloudinary download API if CDN delivery returns 401/403.
  */
@@ -134,57 +185,29 @@ exports.streamDocumentToResponse = async ({
   }
 
   const inferredMime = inferMimeFromUrlOrName(trimmedUrl, filename);
-  let fileBuffer = null;
-  let contentType = inferredMime;
+  let fileBuffer;
+  let contentType;
 
   try {
-    const directRes = await axios.get(trimmedUrl, {
-      responseType: 'arraybuffer',
-      timeout: 30000,
-      headers: { Accept: inferredMime === 'application/pdf' ? 'application/pdf,*/*' : '*/*' }
+    const result = await fetchRemoteBufferWithCloudinaryFallback(
+      trimmedUrl,
+      inferredMime === 'application/pdf' ? 'application/pdf,*/*' : '*/*'
+    );
+    fileBuffer = result.buffer;
+    contentType = result.contentType;
+  } catch (fetchErr) {
+    console.error('[DOCUMENT PROXY] Failed fetching document:', trimmedUrl, fetchErr.statusCode, fetchErr.message);
+    return res.status(fetchErr.statusCode || 502).json({
+      success: false,
+      message: fetchErr.message || 'Could not retrieve document from storage.'
     });
-    fileBuffer = Buffer.from(directRes.data);
-    if (directRes.headers['content-type'] && directRes.headers['content-type'] !== 'application/octet-stream') {
-      contentType = directRes.headers['content-type'];
-    }
-  } catch (directErr) {
-    // If Cloudinary CDN denies delivery (401/403 on PDF/ZIP) or fails, use authenticated Cloudinary download API
-    if (isCloudinaryUrl(trimmedUrl)) {
-      const resourceTypesToTry = /\/raw\/upload\//i.test(trimmedUrl) ? ['raw', 'image'] : ['image', 'raw'];
-      for (const rType of resourceTypesToTry) {
-        const signedUrl = buildCloudinarySignedDownloadUrl(trimmedUrl, rType);
-        if (!signedUrl) continue;
-        try {
-          const signedRes = await axios.get(signedUrl, {
-            responseType: 'arraybuffer',
-            timeout: 30000
-          });
-          fileBuffer = Buffer.from(signedRes.data);
-          if (signedRes.headers['content-type'] && signedRes.headers['content-type'] !== 'application/octet-stream') {
-            contentType = signedRes.headers['content-type'];
-          }
-          break;
-        } catch (_) {
-          // Try next resource type
-        }
-      }
-    }
-
-    if (!fileBuffer) {
-      const status = directErr.response?.status || 500;
-      console.error('[DOCUMENT PROXY] Failed fetching document:', trimmedUrl, status, directErr.message);
-      return res.status(status === 404 ? 404 : 502).json({
-        success: false,
-        message: status === 404 ? 'Document asset not found in storage.' : 'Could not retrieve document from storage.'
-      });
-    }
   }
 
   const ext = contentType.includes('pdf') ? '.pdf' : (contentType.includes('png') ? '.png' : contentType.includes('jpeg') ? '.jpg' : '');
   const safeName = sanitizeFilename(filename || `document${ext}`, ext);
   res.setHeader('Content-Type', contentType || 'application/pdf');
   res.setHeader('Content-Disposition', `${disposition}; filename="${safeName}"`);
-  res.setHeader('Cache-Control', 'private, max-age=3600');
+  res.setHeader('Cache-Control', 'private, no-store');
   return res.send(fileBuffer);
 };
 
