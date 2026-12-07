@@ -4,6 +4,96 @@ const QuizAttempt = require('../model/QuizAttempt');
 const AssessmentAttempt = require('../model/AssessmentAttempt');
 const mongoose = require('mongoose');
 
+const VALID_RANGES = {
+  '7D': 7,
+  '30D': 30,
+  '3M': 90,
+  '6M': 180,
+  '1Y': 365
+};
+
+async function buildEnrollmentTrend(courseIds, rawRange) {
+  const rangeKey = VALID_RANGES[String(rawRange || '30D').toUpperCase()] ? String(rawRange || '30D').toUpperCase() : '30D';
+  const days = VALID_RANGES[rangeKey];
+  const now = new Date();
+  const startDate = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+
+  const [beforeCount, recentEnrolments] = await Promise.all([
+    Enrolment.countDocuments({ courseId: { $in: courseIds }, createdAt: { $lt: startDate } }),
+    Enrolment.find({ courseId: { $in: courseIds }, createdAt: { $gte: startDate } })
+      .select('createdAt')
+      .sort({ createdAt: 1 })
+      .lean()
+  ]);
+
+  const bucketCount = rangeKey === '7D' ? 7 : rangeKey === '30D' ? 6 : rangeKey === '3M' ? 6 : rangeKey === '6M' ? 6 : 6;
+  const bucketMs = (now.getTime() - startDate.getTime()) / bucketCount;
+  const series = [];
+  let cumulative = beforeCount;
+
+  for (let i = 0; i < bucketCount; i++) {
+    const bStart = new Date(startDate.getTime() + i * bucketMs);
+    const bEnd = new Date(startDate.getTime() + (i + 1) * bucketMs);
+    const count = recentEnrolments.filter((e) => {
+      const t = new Date(e.createdAt).getTime();
+      return t >= bStart.getTime() && (i === bucketCount - 1 ? t <= bEnd.getTime() : t < bEnd.getTime());
+    }).length;
+    cumulative += count;
+    series.push({
+      label: bEnd.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+      count,
+      cumulativeCount: cumulative
+    });
+  }
+
+  return { range: rangeKey, series };
+}
+
+function buildLearnerEngagement(enrolments) {
+  const byLearner = new Map();
+  for (const e of enrolments) {
+    const lid = String(e.learnerId);
+    const prev = byLearner.get(lid);
+    const status = e.status || 'active';
+    const progress = Number(e.progress || 0);
+    // Priority: completed > in_progress > not_started > dropped
+    const rank = status === 'completed' ? 4 : (status === 'active' && progress > 0) ? 3 : status === 'dropped' ? 1 : 2;
+    if (!prev || rank > prev.rank) {
+      byLearner.set(lid, { rank, status, progress });
+    }
+  }
+
+  let activeLearners = 0;
+  let inProgressLearners = 0;
+  let notStartedLearners = 0;
+  let completedLearners = 0;
+  let stoppedLearners = 0;
+
+  for (const item of byLearner.values()) {
+    if (item.status === 'completed') {
+      completedLearners += 1;
+    } else if (item.status === 'dropped') {
+      stoppedLearners += 1;
+    } else if (item.progress > 0) {
+      inProgressLearners += 1;
+      activeLearners += 1;
+    } else {
+      notStartedLearners += 1;
+      activeLearners += 1;
+    }
+  }
+
+  return {
+    totalUniqueLearners: byLearner.size,
+    totalEnrollments: enrolments.length,
+    activeLearners,
+    inProgressLearners,
+    notStartedLearners,
+    completedLearners,
+    stoppedLearners
+  };
+}
+
 /**
  * Fetches both QuizAttempt and AssessmentAttempt records for the specified courses
  * and normalizes them into a unified analytics shape.
@@ -66,6 +156,7 @@ exports.getInstructorAnalytics = async (req, res) => {
     const courseIds = courses.map((c) => c._id);
 
     const selectedCourseId = req.query.courseId;
+    const range = req.query.range || '30D';
     const isAllCourses = !selectedCourseId || selectedCourseId === 'all';
 
     // Map course IDs to titles for quick lookup
@@ -222,6 +313,39 @@ exports.getInstructorAnalytics = async (req, res) => {
           gradeResult: s.gradeResult || 'pending'
         }));
 
+      const [enrollmentTrend, allEnrolments] = await Promise.all([
+        buildEnrollmentTrend(courseIds, range),
+        Enrolment.find({ courseId: { $in: courseIds } })
+          .select('courseId learnerId status progress')
+          .lean()
+      ]);
+      const totalEnrollments = allEnrolments.length;
+      const courseCompletions = allEnrolments.filter((e) => e.status === 'completed').length;
+      const learnerEngagement = buildLearnerEngagement(allEnrolments);
+
+      const courseStatsMap = new Map();
+      for (const e of allEnrolments) {
+        const cid = String(e.courseId);
+        const cur = courseStatsMap.get(cid) || { total: 0, completed: 0 };
+        cur.total += 1;
+        if (e.status === 'completed') cur.completed += 1;
+        courseStatsMap.set(cid, cur);
+      }
+      const topCourses = courses
+        .map((c) => {
+          const st = courseStatsMap.get(String(c._id)) || { total: 0, completed: 0 };
+          return {
+            _id: c._id,
+            title: c.title,
+            thumbnail: c.thumbnail || '',
+            enrollmentCount: st.total,
+            completedCount: st.completed,
+            completionRate: st.total > 0 ? Math.round((st.completed / st.total) * 100) : 0
+          };
+        })
+        .sort((a, b) => b.enrollmentCount - a.enrollmentCount)
+        .slice(0, 5);
+
       return res.status(200).json({
         success: true,
         viewMode: 'all',
@@ -229,6 +353,8 @@ exports.getInstructorAnalytics = async (req, res) => {
           totalCourses,
           publishedCourses,
           draftCourses,
+          totalEnrollments,
+          courseCompletions,
           totalLearners,
           totalAssessments,
           assessmentCount,
@@ -238,6 +364,9 @@ exports.getInstructorAnalytics = async (req, res) => {
           quizSubmissionsCount,
           overallAverageScore
         },
+        enrollmentTrend,
+        learnerEngagement,
+        topCourses,
         charts: {
           submissionsOverTime,
           assessmentPerformance,
@@ -515,6 +644,61 @@ exports.getInstructorAnalytics = async (req, res) => {
           : 'Low course progress (<25%)'
       }));
 
+    const [enrollmentTrend, courseEnrolmentsList, courseAttempts] = await Promise.all([
+      buildEnrollmentTrend([course._id], range),
+      Enrolment.find({ courseId: course._id })
+        .select('learnerId status progress completedLessons')
+        .lean(),
+      fetchUnifiedAnalyticsAttempts([course._id])
+    ]);
+    const totalEnrollments = courseEnrolmentsList.length;
+    const courseCompletions = courseEnrolmentsList.filter((e) => e.status === 'completed').length;
+    const totalModules = (course.modules || []).length;
+    const learnerEngagement = buildLearnerEngagement(courseEnrolmentsList);
+
+    const moduleCompletion = (course.modules || []).map((mod, idx) => {
+      const lessonIds = (mod.lessons || []).map((l) => String(l._id || l.id || '')).filter(Boolean);
+      if (lessonIds.length === 0 || totalEnrollments === 0) {
+        return {
+          moduleId: mod._id || `mod-${idx}`,
+          title: mod.title || `Module ${idx + 1}`,
+          completedCount: 0,
+          totalEnrolled: totalEnrollments,
+          completionRate: 0
+        };
+      }
+      const completedCount = courseEnrolmentsList.filter((e) => {
+        const doneSet = new Set((e.completedLessons || []).map(String));
+        return lessonIds.every((lid) => doneSet.has(lid));
+      }).length;
+      return {
+        moduleId: mod._id || `mod-${idx}`,
+        title: mod.title || `Module ${idx + 1}`,
+        completedCount,
+        totalEnrolled: totalEnrollments,
+        completionRate: Math.round((completedCount / totalEnrollments) * 100)
+      };
+    });
+
+    const quizAttempts = courseAttempts.filter((a) => a.type === 'quiz');
+    const assessmentAttempts = courseAttempts.filter((a) => a.type !== 'quiz');
+    const uniqueQuizLearners = new Set(quizAttempts.map((a) => String(a.learnerId))).size;
+    const uniqueAssessmentLearners = new Set(assessmentAttempts.map((a) => String(a.learnerId))).size;
+    const participation = {
+      quiz: {
+        attemptedLearners: uniqueQuizLearners,
+        notAttemptedLearners: Math.max(0, totalEnrollments - uniqueQuizLearners),
+        participationRate: totalEnrollments > 0 ? Math.round((uniqueQuizLearners / totalEnrollments) * 100) : 0,
+        totalSubmissions: quizAttempts.length
+      },
+      assessment: {
+        attemptedLearners: uniqueAssessmentLearners,
+        notAttemptedLearners: Math.max(0, totalEnrollments - uniqueAssessmentLearners),
+        participationRate: totalEnrollments > 0 ? Math.round((uniqueAssessmentLearners / totalEnrollments) * 100) : 0,
+        totalSubmissions: assessmentAttempts.length
+      }
+    };
+
     return res.status(200).json({
       success: true,
       viewMode: 'course',
@@ -522,11 +706,19 @@ exports.getInstructorAnalytics = async (req, res) => {
         id: course._id,
         title: course.title,
         status: course.status,
+        totalEnrollments,
+        courseCompletions,
+        totalModules,
+        totalAssessments: (course.courseAssessments || []).length,
         lessonsCount,
         resourcesCount,
         assessmentsCount,
         learnersCount
       },
+      enrollmentTrend,
+      learnerEngagement,
+      moduleCompletion,
+      participation,
       charts: {
         courseProgress: courseProgressData,
         lessonAnalytics: lessonAnalyticsData,

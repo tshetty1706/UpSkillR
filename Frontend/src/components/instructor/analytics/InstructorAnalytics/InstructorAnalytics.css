@@ -63,6 +63,11 @@
   box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
+.course-selector-dropdown option {
+  background-color: var(--surface);
+  color: var(--text-primary);
+}
+
 .select-dropdown-icon {
   position: absolute;
   right: 0.75rem;
@@ -226,6 +231,47 @@
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 1.5rem;
+}
+
+@media (max-width: 1023px) {
+  .analytics-charts-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.analytics-filter-group {
+  display: flex;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+}
+
+.analytics-filter-btn {
+  padding: 0.4rem 0.85rem;
+  min-height: 38px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.analytics-filter-btn:hover {
+  border-color: var(--brand-primary);
+  background-color: var(--surface-muted);
+}
+
+.analytics-filter-btn.active {
+  background-color: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: var(--btn-primary-text, #ffffff);
+}
+
+.analytics-filter-btn:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
 }
 
 .chart-card.full-width {
