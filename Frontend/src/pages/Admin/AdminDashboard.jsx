@@ -1943,7 +1943,7 @@ export function AdminDashboard({ user, onLogout }) {
                                   className="admin-view-details-btn"
                                   onClick={async () => {
                                     setSelectedPausedMsg(msg);
-                                    if (!msg.readAt) {
+                                    if (msg.senderRole === 'instructor' && !msg.readAt) {
                                       try {
                                         const res = await fetch(`${API_BASE}/admin/instructor-messages/${msg._id}/read`, {
                                           method: 'PATCH',
@@ -1963,7 +1963,9 @@ export function AdminDashboard({ user, onLogout }) {
                                     }
                                   }}
                                 >
-                                  {msg.readAt ? 'Seen' : 'Unseen'}
+                                  {msg.senderRole === 'admin'
+                                    ? (msg.readAt ? 'Read by Instructor' : 'Sent · Unread')
+                                    : (msg.readAt ? 'Read' : 'Unread')}
                                 </button>
                                 <button
                                   type="button"

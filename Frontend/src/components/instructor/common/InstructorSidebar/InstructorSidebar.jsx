@@ -39,7 +39,6 @@ export const InstructorSidebar = ({ activeTab, setActiveTab, user, unreadAdminMe
     {
       title: 'TEACHING / CONTENT',
       items: [
-        { id: 'assessments', label: 'Assessments', icon: HelpCircle },
         { id: 'issues', label: 'Issues', icon: AlertTriangle },
         { id: 'inquiries', label: 'Course Inquiries', icon: MessageSquare }
       ]

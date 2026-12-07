@@ -811,12 +811,17 @@ exports.deleteInstructorMessage = async (req, res) => {
     if (!msg || msg.deletedByInstructor) {
       return res.status(404).json({ success: false, message: 'Message not found.' });
     }
+    // Special rule: if instructor is the sender and admin has NOT read it yet, retract & permanently delete
+    if (msg.senderRole === 'instructor' && !msg.readAt) {
+      await InstructorMessage.deleteOne({ _id: id });
+      return res.status(200).json({ success: true, retracted: true, message: 'Unread message retracted and deleted.' });
+    }
     if (msg.deletedByAdmin) {
       await InstructorMessage.deleteOne({ _id: id });
     } else {
       await InstructorMessage.updateOne({ _id: id }, { $set: { deletedByInstructor: true } });
     }
-    return res.status(200).json({ success: true, message: 'Message deleted.' });
+    return res.status(200).json({ success: true, retracted: false, message: 'Message deleted.' });
   } catch (error) {
     console.error('deleteInstructorMessage error:', error);
     return res.status(500).json({ success: false, message: 'Failed to delete message.' });
@@ -833,12 +838,6 @@ exports.submitPausedInstructorMessage = async (req, res) => {
     const instructor = await Instructor.findById(instructorId).select('fullName email accountStatus');
     if (!instructor) {
       return res.status(404).json({ success: false, message: 'Instructor account not found.' });
-    }
-    if (instructor.accountStatus !== 'paused') {
-      return res.status(403).json({
-        success: false,
-        message: 'This contact form is only for paused instructor accounts.'
-      });
     }
 
     const subject = typeof req.body?.subject === 'string' ? req.body.subject.trim() : '';
