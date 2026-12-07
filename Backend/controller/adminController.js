@@ -3,7 +3,6 @@ const Course = require('../model/Course');
 const Enrollment = require('../model/Enrolment');
 const CourseReview = require('../model/CourseReview');
 const InstructorApplication = require('../model/InstructorApplication');
-const AdminActivity = require('../model/AdminActivity');
 const AdminAnnouncement = require('../model/AdminAnnouncement');
 const Notification = require('../model/Notification');
 
@@ -98,32 +97,6 @@ exports.getOverview = async (req, res) => {
       };
     });
 
-    // Build up to 3 real admin-side alerts (never low course enrollment)
-    const recentAlerts = [];
-    if (pendingApplications > 0) {
-      recentAlerts.push({
-        id: 'instructor-verification-queue',
-        title: 'Instructor verification queue',
-        subtitle: `${totalInstructors} total instructors · Review pending profiles`,
-        time: latestApplications[0]?.updatedAt || new Date().toISOString(),
-        status: 'Pending',
-        actionLabel: 'Review',
-        targetTab: 'applications'
-      });
-    }
-    for (const app of latestApplications) {
-      if (recentAlerts.length >= 3) break;
-      recentAlerts.push({
-        id: `app-${app._id}`,
-        title: 'New instructor application received',
-        subtitle: `${app.instructorId?.fullName || 'Instructor'} · Awaiting verification`,
-        time: app.updatedAt || app.createdAt || new Date().toISOString(),
-        status: 'Pending',
-        actionLabel: 'Review',
-        targetTab: 'applications'
-      });
-    }
-
     return res.status(200).json({
       success: true,
       stats: {
@@ -143,8 +116,7 @@ exports.getOverview = async (req, res) => {
         enrollmentsInRange: recentEnrollments.length,
         newLearnersInRange: recentLearners.length,
         series
-      },
-      recentAlerts: recentAlerts.slice(0, 3)
+      }
     });
   } catch (error) {
     console.error('Admin getOverview error:', error);
@@ -367,61 +339,6 @@ exports.getCourseDetails = async (req, res) => {
 };
 
 /**
- * Helper to record admin actions automatically.
- */
-exports.logAdminActivity = async ({ adminName = 'Administrator', action, type = 'System', target }) => {
-  try {
-    if (!action || !target) return;
-    await AdminActivity.create({ adminName, action, type, target });
-  } catch (err) {
-    console.warn('Failed to log admin activity:', err.message);
-  }
-};
-
-/**
- * GET /api/admin/activities
- * Returns paginated admin activities sorted newest first.
- */
-exports.getActivities = async (req, res) => {
-  try {
-    const { currentPage, pageSize, skip } = parsePagination(req.query);
-    const search = (req.query.search || '').trim();
-    const typeFilter = (req.query.type || '').trim();
-    const filter = {};
-    if (typeFilter && typeFilter !== 'All') {
-      filter.type = typeFilter;
-    }
-    if (search) {
-      filter.$or = [
-        { action: { $regex: search, $options: 'i' } },
-        { adminName: { $regex: search, $options: 'i' } },
-        { target: { $regex: search, $options: 'i' } },
-        { type: { $regex: search, $options: 'i' } }
-      ];
-    }
-
-    const [totalCount, filteredCount, activities] = await Promise.all([
-      AdminActivity.countDocuments({}),
-      AdminActivity.countDocuments(filter),
-      AdminActivity.find(filter)
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(pageSize)
-        .lean()
-    ]);
-    return res.status(200).json({
-      success: true,
-      totalCount,
-      activities,
-      pagination: buildPaginationMeta(currentPage, pageSize, filteredCount)
-    });
-  } catch (error) {
-    console.error('Admin getActivities error:', error);
-    return res.status(500).json({ success: false, message: 'Failed to load recent activities.' });
-  }
-};
-
-/**
  * GET /api/admin/announcements
  * Returns paginated admin announcements from admin_announcements collection.
  */
@@ -447,13 +364,62 @@ exports.getAnnouncements = async (req, res) => {
   }
 };
 
+const resolveRecipientType = (rawType) => {
+  const normalized = String(rawType || 'both').trim().toLowerCase();
+  if (normalized === 'learners') {
+    return { recipientType: 'learners', audience: 'All Learners' };
+  }
+  if (normalized === 'instructors') {
+    return { recipientType: 'instructors', audience: 'All Instructors' };
+  }
+  return { recipientType: 'both', audience: 'Both Learners and Instructors' };
+};
+
+const syncAnnouncementNotifications = async (announcement, recipientType) => {
+  const announcementIdStr = String(announcement._id);
+  await Notification.deleteMany({
+    announcementId: announcementIdStr,
+    type: 'ADMIN_ANNOUNCEMENT'
+  });
+
+  const recipientIds = [];
+  if (recipientType === 'learners' || recipientType === 'both') {
+    const learners = await Learner.find({}).select('_id').lean();
+    for (const l of learners) {
+      recipientIds.push(l._id);
+    }
+  }
+  if (recipientType === 'instructors' || recipientType === 'both') {
+    const instructors = await Instructor.find({ accountStatus: { $ne: 'paused' } })
+      .select('_id')
+      .lean();
+    for (const inst of instructors) {
+      recipientIds.push(inst._id);
+    }
+  }
+
+  if (!recipientIds.length) return;
+
+  const docs = recipientIds.map((recipientId) => ({
+    recipientId,
+    type: 'ADMIN_ANNOUNCEMENT',
+    section: 'notices',
+    announcementId: announcementIdStr,
+    referenceId: announcementIdStr,
+    title: 'New Announcement from UpSkillR',
+    message: `The admin has posted a new announcement: "${announcement.title}".`
+  }));
+
+  await Notification.insertMany(docs, { ordered: false });
+};
+
 /**
  * POST /api/admin/announcements
  * Saves a new admin announcement to admin_announcements collection.
  */
 exports.createAnnouncement = async (req, res) => {
   try {
-    const { title, message, category, coverImage } = req.body;
+    const { title, message, category, coverImage, recipientType } = req.body;
     if (!title || !title.trim() || !message || !message.trim()) {
       return res.status(400).json({ success: false, message: 'Title and message are required.' });
     }
@@ -485,37 +451,23 @@ exports.createAnnouncement = async (req, res) => {
       explicitCover ||
       (effectiveCategory === 'Upcoming Courses' ? DEFAULT_UPCOMING_COURSES_COVER : '');
 
+    const resolvedRecipient = resolveRecipientType(recipientType);
+
     const announcement = await AdminAnnouncement.create({
       title: cleanTitle,
       message: cleanMessage,
       category: explicitCategory || (effectiveCategory === 'Upcoming Courses' ? 'Upcoming Courses' : ''),
       coverImage: resolvedCover,
-      audience: 'All users',
+      audience: resolvedRecipient.audience,
+      recipientType: resolvedRecipient.recipientType,
       adminName: req.user?.fullName || 'Administrator',
       adminEmail: req.user?.email || ''
     });
 
-    await exports.logAdminActivity({
-      adminName: req.user?.fullName || 'Administrator',
-      action: 'Published platform announcement',
-      type: 'Configuration',
-      target: announcement.title
-    });
-
-    // Notify learners about the new admin announcement
-    Learner.find({}).select('_id').lean().then((learners) => {
-      if (!learners.length) return;
-      const docs = learners.map((l) => ({
-        recipientId: l._id,
-        type: 'ADMIN_ANNOUNCEMENT',
-        section: 'notices',
-        announcementId: String(announcement._id),
-        referenceId: String(announcement._id),
-        title: 'New Announcement from UpSkillR',
-        message: `The admin has posted a new announcement: "${announcement.title}".`
-      }));
-      return Notification.insertMany(docs, { ordered: false });
-    }).catch((err) => console.warn('Admin announcement notification error:', err.message));
+    // Notify eligible learners and/or active, unpaused instructors
+    syncAnnouncementNotifications(announcement, resolvedRecipient.recipientType).catch((err) =>
+      console.warn('Admin announcement notification error:', err.message)
+    );
 
     return res.status(201).json({
       success: true,
@@ -529,8 +481,76 @@ exports.createAnnouncement = async (req, res) => {
 };
 
 /**
+ * PUT /api/admin/announcements/:id
+ * Updates an existing admin announcement and synchronizes recipient notifications.
+ */
+exports.updateAnnouncement = async (req, res) => {
+  try {
+    const { title, message, category, coverImage, recipientType } = req.body;
+    if (!title || !title.trim() || !message || !message.trim()) {
+      return res.status(400).json({ success: false, message: 'Title and message are required.' });
+    }
+
+    const existing = await AdminAnnouncement.findById(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Announcement not found.' });
+    }
+
+    const {
+      TRENDING_CATEGORIES,
+      DEFAULT_UPCOMING_COURSES_COVER,
+      validateCoverImageUrl,
+      classifyTechCategory
+    } = require('../utils/trendingCategoryHelper');
+
+    const cleanTitle = title.trim();
+    const cleanMessage = message.trim();
+    const explicitCategory = TRENDING_CATEGORIES.find(
+      (c) => c !== 'All Updates' && c.toLowerCase() === String(category || '').trim().toLowerCase()
+    ) || '';
+
+    const effectiveCategory =
+      explicitCategory ||
+      classifyTechCategory({
+        title: cleanTitle,
+        description: cleanMessage,
+        explicitCategory: '',
+        allowUpcoming: true
+      });
+
+    const explicitCover = validateCoverImageUrl(coverImage);
+    const resolvedCover =
+      explicitCover ||
+      (effectiveCategory === 'Upcoming Courses' ? DEFAULT_UPCOMING_COURSES_COVER : existing.coverImage || '');
+
+    const resolvedRecipient = resolveRecipientType(recipientType || existing.recipientType);
+
+    existing.title = cleanTitle;
+    existing.message = cleanMessage;
+    existing.category = explicitCategory || (effectiveCategory === 'Upcoming Courses' ? 'Upcoming Courses' : '');
+    existing.coverImage = resolvedCover;
+    existing.audience = resolvedRecipient.audience;
+    existing.recipientType = resolvedRecipient.recipientType;
+    await existing.save();
+
+    await syncAnnouncementNotifications(existing, resolvedRecipient.recipientType).catch((err) =>
+      console.warn('Admin announcement notification sync error:', err.message)
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'Announcement updated successfully.',
+      announcement: existing
+    });
+  } catch (error) {
+    console.error('Admin updateAnnouncement error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update announcement.' });
+  }
+};
+
+/**
  * DELETE /api/admin/announcements/:id
- * Permanently deletes an admin announcement from admin_announcements collection.
+ * Permanently deletes an admin announcement and its associated notifications.
  */
 exports.deleteAnnouncement = async (req, res) => {
   try {
@@ -539,11 +559,9 @@ exports.deleteAnnouncement = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Announcement not found.' });
     }
 
-    await exports.logAdminActivity({
-      adminName: req.user?.fullName || 'Administrator',
-      action: 'Deleted platform announcement',
-      type: 'Configuration',
-      target: deleted.title
+    await Notification.deleteMany({
+      announcementId: String(req.params.id),
+      type: 'ADMIN_ANNOUNCEMENT'
     });
 
     return res.status(200).json({

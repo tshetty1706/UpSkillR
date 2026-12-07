@@ -6,7 +6,12 @@ const adminAnnouncementSchema = new mongoose.Schema(
     message: { type: String, required: true, trim: true },
     category: { type: String, default: '' },
     coverImage: { type: String, default: '' },
-    audience: { type: String, default: 'All users' },
+    audience: { type: String, default: 'Both Learners and Instructors' },
+    recipientType: {
+      type: String,
+      enum: ['learners', 'instructors', 'both'],
+      default: 'both'
+    },
     adminName: { type: String, default: 'Administrator' },
     adminEmail: { type: String, default: '' }
   },

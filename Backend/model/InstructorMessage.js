@@ -43,6 +43,16 @@ const instructorMessageSchema = new mongoose.Schema(
       type: Date,
       default: null
     },
+    deletedByAdmin: {
+      type: Boolean,
+      default: false,
+      index: true
+    },
+    deletedByInstructor: {
+      type: Boolean,
+      default: false,
+      index: true
+    },
     emailStatus: {
       type: String,
       enum: ['not_applicable', 'sent', 'failed'],

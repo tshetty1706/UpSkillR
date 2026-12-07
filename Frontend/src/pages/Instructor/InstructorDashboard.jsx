@@ -203,6 +203,26 @@ export const InstructorDashboard = ({ user, onLogout }) => {
     } catch (_) {}
   };
 
+  const handleDeleteMessage = async (messageId) => {
+    try {
+      const token = sessionStorage.getItem('upskillr_token');
+      const res = await fetch(`${API_BASE}/instructor/application/messages/${messageId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setAdminMessages((prev) => {
+          const target = prev.find((m) => m._id === messageId);
+          if (target && !target.isReadByInstructor) {
+            setUnreadMessagesCount((c) => Math.max(0, c - 1));
+          }
+          return prev.filter((m) => m._id !== messageId);
+        });
+      }
+    } catch (_) {}
+  };
+
   const handleNavigate = (tab, courseId = null, options = null) => {
     setActiveTab(tab);
     if (courseId) {
@@ -421,8 +441,14 @@ export const InstructorDashboard = ({ user, onLogout }) => {
                           <span className="instructor-admin-sender-badge">
                             Sent by {msg.senderName || 'Administrator'}
                           </span>
-                          {!msg.isReadByInstructor && (
-                            <span className="instructor-admin-unread-pill">New</span>
+                          {msg.senderRole === 'instructor' ? (
+                            <span className="instructor-admin-sender-badge">
+                              {msg.readAt ? 'Read by Admin' : 'Unread'}
+                            </span>
+                          ) : (
+                            !msg.isReadByInstructor && (
+                              <span className="instructor-admin-unread-pill">New</span>
+                            )
                           )}
                         </div>
                         <span className="instructor-admin-msg-date">
@@ -435,8 +461,8 @@ export const InstructorDashboard = ({ user, onLogout }) => {
                       )}
                       <p className="instructor-admin-msg-body">{msg.message}</p>
 
-                      {!msg.isReadByInstructor && (
-                        <div className="instructor-admin-msg-footer">
+                      <div className="instructor-admin-msg-footer" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                        {!msg.isReadByInstructor && msg.senderRole !== 'instructor' && (
                           <button
                             type="button"
                             className="btn btn-outline btn-sm"
@@ -444,8 +470,15 @@ export const InstructorDashboard = ({ user, onLogout }) => {
                           >
                             Mark as Read
                           </button>
-                        </div>
-                      )}
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          onClick={() => handleDeleteMessage(msg._id)}
+                        >
+                          Delete
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>

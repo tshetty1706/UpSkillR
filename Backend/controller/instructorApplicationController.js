@@ -739,8 +739,8 @@ exports.getInstructorMessages = async (req, res) => {
   try {
     const instructorId = req.user.id;
     const [messages, unreadCount] = await Promise.all([
-      InstructorMessage.find({ instructorId }).sort({ createdAt: -1 }).lean(),
-      InstructorMessage.countDocuments({ instructorId, isReadByInstructor: false })
+      InstructorMessage.find({ instructorId, deletedByInstructor: { $ne: true } }).sort({ createdAt: -1 }).lean(),
+      InstructorMessage.countDocuments({ instructorId, deletedByInstructor: { $ne: true }, isReadByInstructor: false })
     ]);
     return res.status(200).json({
       success: true,
@@ -793,6 +793,33 @@ exports.markAllInstructorMessagesRead = async (req, res) => {
   } catch (error) {
     console.error('markAllInstructorMessagesRead error:', error);
     return res.status(500).json({ success: false, message: 'Failed to mark messages as read.' });
+  }
+};
+
+/**
+ * DELETE /api/instructor/application/messages/:id
+ * Soft-deletes for instructor; permanently deletes if admin also deleted it.
+ */
+exports.deleteInstructorMessage = async (req, res) => {
+  try {
+    const instructorId = req.user.id;
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid message ID.' });
+    }
+    const msg = await InstructorMessage.findOne({ _id: id, instructorId });
+    if (!msg || msg.deletedByInstructor) {
+      return res.status(404).json({ success: false, message: 'Message not found.' });
+    }
+    if (msg.deletedByAdmin) {
+      await InstructorMessage.deleteOne({ _id: id });
+    } else {
+      await InstructorMessage.updateOne({ _id: id }, { $set: { deletedByInstructor: true } });
+    }
+    return res.status(200).json({ success: true, message: 'Message deleted.' });
+  } catch (error) {
+    console.error('deleteInstructorMessage error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to delete message.' });
   }
 };
 

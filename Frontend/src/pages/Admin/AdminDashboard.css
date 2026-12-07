@@ -1920,46 +1920,6 @@
   box-shadow: 0 4px 12px var(--brand-emerald-glow);
 }
 
-/* Recent Activities */
-.admin-activity-filter-select {
-  min-height: 40px;
-  padding: 0 12px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--input-border);
-  background-color: var(--input-bg);
-  color: var(--input-text);
-  font-family: var(--font-family);
-  font-size: 13px;
-  outline: none;
-  cursor: pointer;
-  transition: var(--theme-transition);
-}
-
-.admin-activity-filter-select:focus {
-  border-color: var(--brand-primary);
-  box-shadow: 0 0 0 3px var(--focus-ring);
-}
-
-.admin-activity-type-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
-  border-radius: var(--radius-pill);
-  background-color: var(--surface-muted);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.admin-activity-type-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background-color: var(--brand-primary);
-}
-
 @media (max-width: 1200px) {
   .admin-stats-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
