@@ -572,7 +572,7 @@ exports.getInstructorDetail = async (req, res) => {
 
     const [detail, messages, coursesCount, publishedCoursesCount] = await Promise.all([
       formatHydratedDetail(application, instructor),
-      InstructorMessage.find({ instructorId: instructor._id }).sort({ createdAt: -1 }).lean(),
+      InstructorMessage.find({ instructorId: instructor._id, deletedByAdmin: { $ne: true } }).sort({ createdAt: -1 }).lean(),
       Course.countDocuments({ instructorId: instructor._id }),
       Course.countDocuments({ instructorId: instructor._id, status: 'published' })
     ]);
@@ -661,7 +661,7 @@ exports.sendMessageToInstructor = async (req, res) => {
     });
     await application.save();
 
-    const messages = await InstructorMessage.find({ instructorId: instructor._id })
+    const messages = await InstructorMessage.find({ instructorId: instructor._id, deletedByAdmin: { $ne: true } })
       .sort({ createdAt: -1 })
       .lean();
 
@@ -725,7 +725,7 @@ exports.retryInstructorMessageEmail = async (req, res) => {
     msg.emailSentAt = emailResult.success ? new Date() : null;
     await msg.save();
 
-    const messages = await InstructorMessage.find({ instructorId: instructor._id })
+    const messages = await InstructorMessage.find({ instructorId: instructor._id, deletedByAdmin: { $ne: true } })
       .sort({ createdAt: -1 })
       .lean();
 
@@ -1023,7 +1023,7 @@ exports.getPausedInstructorMessages = async (req, res) => {
     const pageSize = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
     const search = (req.query.search || '').trim();
 
-    const filter = { senderRole: 'instructor', deletedByAdmin: { $ne: true } };
+    const filter = { deletedByAdmin: { $ne: true } };
     if (search) {
       filter.$or = [
         { senderName: { $regex: search, $options: 'i' } },
@@ -1101,12 +1101,17 @@ exports.deletePausedInstructorMessage = async (req, res) => {
     if (!msg || msg.deletedByAdmin) {
       return res.status(404).json({ success: false, message: 'Message not found.' });
     }
+    // Special rule: if admin is the sender and instructor has NOT read it yet, retract & permanently delete
+    if (msg.senderRole === 'admin' && !msg.readAt) {
+      await InstructorMessage.deleteOne({ _id: id });
+      return res.status(200).json({ success: true, retracted: true, message: 'Unread message retracted and deleted.' });
+    }
     if (msg.deletedByInstructor) {
       await InstructorMessage.deleteOne({ _id: id });
     } else {
       await InstructorMessage.updateOne({ _id: id }, { $set: { deletedByAdmin: true } });
     }
-    return res.status(200).json({ success: true, message: 'Message deleted.' });
+    return res.status(200).json({ success: true, retracted: false, message: 'Message deleted.' });
   } catch (error) {
     console.error('Admin deletePausedInstructorMessage error:', error);
     return res.status(500).json({ success: false, message: 'Failed to delete message.' });

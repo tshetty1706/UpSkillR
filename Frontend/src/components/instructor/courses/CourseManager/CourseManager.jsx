@@ -749,15 +749,6 @@ export const CourseManager = ({
           <span>Course Status</span>
         </button>
 
-        {/* Tab 5: Analytics */}
-        <button
-          type="button"
-          className={`workspace-tab-btn ${activeTab === 'analytics' ? 'active' : ''}`}
-          onClick={() => setActiveTab('analytics')}
-        >
-          <BarChart3 size={21} strokeWidth={2.2} />
-          <span>Analytics</span>
-        </button>
       </nav>
 
       {/* ═══ ACTIVE TAB CONTENT PANEL ═══ */}
@@ -2069,63 +2060,6 @@ export const CourseManager = ({
           </section>
         )}
 
-        {/* ─────────────────────────────────────────────────────────────
-            TAB 5: ANALYTICS (Existing Implementation Preserved / Real Data)
-           ───────────────────────────────────────────────────────────── */}
-        {activeTab === 'analytics' && (
-          <section className="workspace-panel-section analytics-panel">
-            <div className="section-toolbar-row">
-              <div className="toolbar-info">
-                <h2 className="workspace-section-title">Course Analytics</h2>
-                <p className="workspace-section-subtitle">
-                  Real performance and engagement metrics for this course.
-                </p>
-              </div>
-            </div>
-
-            {/* Real Stats Cards */}
-            <div className="analytics-metrics-grid">
-              <div className="analytic-stat-card">
-                <span className="stat-label">Total Enrolments</span>
-                <span className="stat-value">{course.learnersCount || 0}</span>
-                <span className="stat-sub">Active learners enrolled</span>
-              </div>
-
-              <div className="analytic-stat-card">
-                <span className="stat-label">Overview Page Views</span>
-                <span className="stat-value">{course.overviewViews || 0}</span>
-                <span className="stat-sub">Unique learner visits</span>
-              </div>
-
-              <div className="analytic-stat-card">
-                <span className="stat-label">Average Rating</span>
-                <span className="stat-value">
-                  {course.rating ? Number(course.rating).toFixed(1) : '—'}
-                </span>
-                <span className="stat-sub">
-                  {course.reviewCount || 0} verified reviews
-                </span>
-              </div>
-
-              <div className="analytic-stat-card">
-                <span className="stat-label">Publication Status</span>
-                <span className="stat-value capitalize">{course.status}</span>
-                <span className="stat-sub">Current catalog state</span>
-              </div>
-            </div>
-
-            {/* Informational Analytics Placeholder */}
-            <div className="analytics-notice-card">
-              <BarChart3 size={24} className="accent-green" />
-              <div>
-                <h4>Detailed Learner Engagement Analytics</h4>
-                <p>
-                  Comprehensive engagement graphs, video completion drop-offs, and assessment score distributions will automatically populate here as enrolled learners progress through lessons.
-                </p>
-              </div>
-            </div>
-          </section>
-        )}
       </main>
 
       {/* Certificate Preview Modal */}

@@ -63,6 +63,11 @@
   box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
+.course-selector-dropdown option {
+  background-color: var(--surface);
+  color: var(--text-primary);
+}
+
 .select-dropdown-icon {
   position: absolute;
   right: 0.75rem;
@@ -226,6 +231,51 @@
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 1.5rem;
+}
+
+@media (max-width: 1023px) {
+  .analytics-charts-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.analytics-filter-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  flex-wrap: wrap;
+}
+
+.analytics-filter-btn {
+  padding: 0.35rem 0.75rem;
+  min-height: 34px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.analytics-filter-btn:hover {
+  color: var(--text-primary);
+  background-color: var(--surface);
+}
+
+.analytics-filter-btn.active {
+  background-color: var(--brand-primary);
+  color: var(--btn-primary-text, #ffffff);
+}
+
+.analytics-filter-btn:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
 }
 
 .chart-card.full-width {
@@ -710,4 +760,138 @@
   .attention-reason-badge {
     align-items: flex-start;
   }
+}
+
+/* Admin-style Enrollment Trend Chart */
+.ia-trend-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.ia-trend-summary {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.ia-trend-summary strong {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.ia-trend-legend {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.ia-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.ia-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--brand-primary);
+  display: inline-block;
+}
+
+.ia-chart-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.ia-chart-body {
+  display: flex;
+  align-items: stretch;
+  gap: 0.75rem;
+  height: 190px;
+}
+
+.ia-y-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px 0 18px 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  text-align: right;
+  min-width: 28px;
+  user-select: none;
+}
+
+.ia-svg-area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+.ia-x-axis {
+  display: flex;
+  justify-content: space-between;
+  padding-left: 36px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.ia-chart-tooltip {
+  position: absolute;
+  top: 12px;
+  transform: translateX(-50%);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.75rem;
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
+  z-index: 10;
+  white-space: nowrap;
+  font-size: 0.78rem;
+  color: var(--text-primary);
+}
+
+.ia-tooltip-date {
+  font-weight: 700;
+  margin-bottom: 4px;
+  color: var(--text-primary);
+}
+
+.ia-tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+.ia-tooltip-row strong {
+  color: var(--text-primary);
+}
+
+.ia-participation-count-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.ia-chart-footer {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 0.25rem;
 }

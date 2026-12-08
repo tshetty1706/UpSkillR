@@ -4,6 +4,130 @@ const QuizAttempt = require('../model/QuizAttempt');
 const AssessmentAttempt = require('../model/AssessmentAttempt');
 const mongoose = require('mongoose');
 
+const VALID_RANGES = {
+  '7D': 7,
+  '30D': 30,
+  '3M': 90,
+  '6M': 180,
+  '1Y': 365
+};
+
+async function buildEnrollmentTrend(courseIds, rawRange) {
+  const rangeKey = VALID_RANGES[String(rawRange || '30D').toUpperCase()] ? String(rawRange || '30D').toUpperCase() : '30D';
+  const now = new Date();
+  const buckets = [];
+
+  if (rangeKey === '7D' || rangeKey === '30D') {
+    const days = rangeKey === '7D' ? 7 : 30;
+    const endDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    const startDay = new Date(endDay.getFullYear(), endDay.getMonth(), endDay.getDate() - (days - 1), 0, 0, 0, 0);
+
+    for (let i = 0; i < days; i++) {
+      const bStart = new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + i, 0, 0, 0, 0);
+      const bEnd = new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + i, 23, 59, 59, 999);
+      buckets.push({
+        start: bStart.getTime(),
+        end: bEnd.getTime(),
+        label: bStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+      });
+    }
+  } else if (rangeKey === '3M') {
+    const weeks = 13;
+    const endDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    const startDay = new Date(endDay.getFullYear(), endDay.getMonth(), endDay.getDate() - (weeks * 7 - 1), 0, 0, 0, 0);
+
+    for (let i = 0; i < weeks; i++) {
+      const bStart = new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + i * 7, 0, 0, 0, 0);
+      const bEnd = new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + (i + 1) * 7 - 1, 23, 59, 59, 999);
+      buckets.push({
+        start: bStart.getTime(),
+        end: bEnd.getTime(),
+        label: bStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+      });
+    }
+  } else {
+    const months = rangeKey === '6M' ? 6 : 12;
+    for (let i = months - 1; i >= 0; i--) {
+      const bStart = new Date(now.getFullYear(), now.getMonth() - i, 1, 0, 0, 0, 0);
+      const bEnd = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59, 999);
+      buckets.push({
+        start: bStart.getTime(),
+        end: bEnd.getTime(),
+        label: bStart.toLocaleDateString('en-US', { month: 'short', year: '2-digit' })
+      });
+    }
+  }
+
+  const periodStart = new Date(buckets[0].start);
+  const periodEnd = new Date(buckets[buckets.length - 1].end);
+
+  const recentEnrolments = await Enrolment.find({
+    courseId: { $in: courseIds },
+    enrolledAt: { $gte: periodStart, $lte: periodEnd }
+  })
+    .select('enrolledAt')
+    .sort({ enrolledAt: 1 })
+    .lean();
+
+  const series = buckets.map((b) => {
+    const count = recentEnrolments.filter((e) => {
+      const t = new Date(e.enrolledAt).getTime();
+      return t >= b.start && t <= b.end;
+    }).length;
+    return {
+      label: b.label,
+      count
+    };
+  });
+
+  return { range: rangeKey, series };
+}
+
+function buildLearnerEngagement(enrolments) {
+  const byLearner = new Map();
+  for (const e of enrolments) {
+    const lid = String(e.learnerId);
+    const prev = byLearner.get(lid);
+    const status = e.status || 'active';
+    const progress = Number(e.progress || 0);
+    // Priority: completed > in_progress > not_started > dropped
+    const rank = status === 'completed' ? 4 : (status === 'active' && progress > 0) ? 3 : status === 'dropped' ? 1 : 2;
+    if (!prev || rank > prev.rank) {
+      byLearner.set(lid, { rank, status, progress });
+    }
+  }
+
+  let activeLearners = 0;
+  let inProgressLearners = 0;
+  let notStartedLearners = 0;
+  let completedLearners = 0;
+  let stoppedLearners = 0;
+
+  for (const item of byLearner.values()) {
+    if (item.status === 'completed') {
+      completedLearners += 1;
+    } else if (item.status === 'dropped') {
+      stoppedLearners += 1;
+    } else if (item.progress > 0) {
+      inProgressLearners += 1;
+      activeLearners += 1;
+    } else {
+      notStartedLearners += 1;
+      activeLearners += 1;
+    }
+  }
+
+  return {
+    totalUniqueLearners: byLearner.size,
+    totalEnrollments: enrolments.length,
+    activeLearners,
+    inProgressLearners,
+    notStartedLearners,
+    completedLearners,
+    stoppedLearners
+  };
+}
+
 /**
  * Fetches both QuizAttempt and AssessmentAttempt records for the specified courses
  * and normalizes them into a unified analytics shape.
@@ -66,6 +190,7 @@ exports.getInstructorAnalytics = async (req, res) => {
     const courseIds = courses.map((c) => c._id);
 
     const selectedCourseId = req.query.courseId;
+    const range = req.query.range || '30D';
     const isAllCourses = !selectedCourseId || selectedCourseId === 'all';
 
     // Map course IDs to titles for quick lookup
@@ -222,6 +347,39 @@ exports.getInstructorAnalytics = async (req, res) => {
           gradeResult: s.gradeResult || 'pending'
         }));
 
+      const [enrollmentTrend, allEnrolments] = await Promise.all([
+        buildEnrollmentTrend(courseIds, range),
+        Enrolment.find({ courseId: { $in: courseIds } })
+          .select('courseId learnerId status progress')
+          .lean()
+      ]);
+      const totalEnrollments = allEnrolments.length;
+      const courseCompletions = allEnrolments.filter((e) => e.status === 'completed').length;
+      const learnerEngagement = buildLearnerEngagement(allEnrolments);
+
+      const courseStatsMap = new Map();
+      for (const e of allEnrolments) {
+        const cid = String(e.courseId);
+        const cur = courseStatsMap.get(cid) || { total: 0, completed: 0 };
+        cur.total += 1;
+        if (e.status === 'completed') cur.completed += 1;
+        courseStatsMap.set(cid, cur);
+      }
+      const topCourses = courses
+        .map((c) => {
+          const st = courseStatsMap.get(String(c._id)) || { total: 0, completed: 0 };
+          return {
+            _id: c._id,
+            title: c.title,
+            thumbnail: c.thumbnail || '',
+            enrollmentCount: st.total,
+            completedCount: st.completed,
+            completionRate: st.total > 0 ? Math.round((st.completed / st.total) * 100) : 0
+          };
+        })
+        .sort((a, b) => b.enrollmentCount - a.enrollmentCount)
+        .slice(0, 5);
+
       return res.status(200).json({
         success: true,
         viewMode: 'all',
@@ -229,6 +387,8 @@ exports.getInstructorAnalytics = async (req, res) => {
           totalCourses,
           publishedCourses,
           draftCourses,
+          totalEnrollments,
+          courseCompletions,
           totalLearners,
           totalAssessments,
           assessmentCount,
@@ -238,6 +398,9 @@ exports.getInstructorAnalytics = async (req, res) => {
           quizSubmissionsCount,
           overallAverageScore
         },
+        enrollmentTrend,
+        learnerEngagement,
+        topCourses,
         charts: {
           submissionsOverTime,
           assessmentPerformance,
@@ -515,6 +678,90 @@ exports.getInstructorAnalytics = async (req, res) => {
           : 'Low course progress (<25%)'
       }));
 
+    const [enrollmentTrend, courseEnrolmentsList, courseAttempts] = await Promise.all([
+      buildEnrollmentTrend([course._id], range),
+      Enrolment.find({ courseId: course._id })
+        .select('learnerId status progress completedLessons')
+        .lean(),
+      fetchUnifiedAnalyticsAttempts([course._id])
+    ]);
+    const totalEnrollments = courseEnrolmentsList.length;
+    const courseCompletions = courseEnrolmentsList.filter((e) => e.status === 'completed').length;
+    const totalModules = (course.modules || []).length;
+    const learnerEngagement = buildLearnerEngagement(courseEnrolmentsList);
+
+    const moduleCompletion = (course.modules || []).map((mod, idx) => {
+      const lessonIds = (mod.lessons || []).map((l) => String(l._id || l.id || '')).filter(Boolean);
+      if (lessonIds.length === 0 || totalEnrollments === 0) {
+        return {
+          moduleId: mod._id || `mod-${idx}`,
+          title: mod.title || `Module ${idx + 1}`,
+          completedCount: 0,
+          totalEnrolled: totalEnrollments,
+          completionRate: 0
+        };
+      }
+      const completedCount = courseEnrolmentsList.filter((e) => {
+        const doneSet = new Set((e.completedLessons || []).map(String));
+        return lessonIds.every((lid) => doneSet.has(lid));
+      }).length;
+      return {
+        moduleId: mod._id || `mod-${idx}`,
+        title: mod.title || `Module ${idx + 1}`,
+        completedCount,
+        totalEnrolled: totalEnrollments,
+        completionRate: Math.round((completedCount / totalEnrollments) * 100)
+      };
+    });
+
+    const eligibleLearnerIds = new Set(
+      courseEnrolmentsList
+        .filter((e) => e.status !== 'dropped')
+        .map((e) => String(e.learnerId))
+    );
+    const totalEligibleLearners = eligibleLearnerIds.size;
+
+    const quizAttempts = courseAttempts.filter((a) => a.assessmentType === 'quiz');
+    const assessmentAttempts = courseAttempts.filter((a) => a.assessmentType === 'assessment');
+    const uniqueQuizLearners = new Set(
+      quizAttempts
+        .map((a) => String(a.learnerId))
+        .filter((id) => eligibleLearnerIds.has(id))
+    ).size;
+    const uniqueAssessmentLearners = new Set(
+      assessmentAttempts
+        .map((a) => String(a.learnerId))
+        .filter((id) => eligibleLearnerIds.has(id))
+    ).size;
+    let courseQuizCount = 0;
+    (course.modules || []).forEach((m) => {
+      (m.lessons || []).forEach((l) => {
+        (l.items || []).forEach((item) => {
+          if (item.type === 'quiz' || item.type === 'Quiz') {
+            courseQuizCount += 1;
+          }
+        });
+      });
+    });
+    const courseAssessmentCount = (course.courseAssessments || []).length;
+
+    const participation = {
+      quiz: {
+        totalCount: courseQuizCount,
+        attemptedLearners: uniqueQuizLearners,
+        notAttemptedLearners: Math.max(0, totalEligibleLearners - uniqueQuizLearners),
+        participationRate: totalEligibleLearners > 0 ? Math.round((uniqueQuizLearners / totalEligibleLearners) * 100) : 0,
+        totalSubmissions: quizAttempts.length
+      },
+      assessment: {
+        totalCount: courseAssessmentCount,
+        attemptedLearners: uniqueAssessmentLearners,
+        notAttemptedLearners: Math.max(0, totalEligibleLearners - uniqueAssessmentLearners),
+        participationRate: totalEligibleLearners > 0 ? Math.round((uniqueAssessmentLearners / totalEligibleLearners) * 100) : 0,
+        totalSubmissions: assessmentAttempts.length
+      }
+    };
+
     return res.status(200).json({
       success: true,
       viewMode: 'course',
@@ -522,11 +769,19 @@ exports.getInstructorAnalytics = async (req, res) => {
         id: course._id,
         title: course.title,
         status: course.status,
+        totalEnrollments,
+        courseCompletions,
+        totalModules,
+        totalAssessments: (course.courseAssessments || []).length,
         lessonsCount,
         resourcesCount,
         assessmentsCount,
         learnersCount
       },
+      enrollmentTrend,
+      learnerEngagement,
+      moduleCompletion,
+      participation,
       charts: {
         courseProgress: courseProgressData,
         lessonAnalytics: lessonAnalyticsData,

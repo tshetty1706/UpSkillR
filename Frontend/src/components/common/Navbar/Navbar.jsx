@@ -183,10 +183,12 @@ export const Navbar = ({ user: propUser }) => {
 
           {currentUser ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <NotificationBell
-                userRole={currentUser.role}
-                onNavigateToCourse={() => navigate(currentUser.role === 'instructor' ? '/instructor' : '/learner')}
-              />
+              {currentUser.role !== 'instructor' && (
+                <NotificationBell
+                  userRole={currentUser.role}
+                  onNavigateToCourse={() => navigate('/learner')}
+                />
+              )}
               <div
                 className="navbar-avatar-wrapper"
                 onClick={() => navigate(currentUser.role === 'instructor' ? '/instructor' : '/learner')}

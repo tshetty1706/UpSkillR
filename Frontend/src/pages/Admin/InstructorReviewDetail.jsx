@@ -841,8 +841,8 @@ export function InstructorReviewDetail({
                 </div>
               )}
 
-              {/* Admin Messages History Card inside Approved Instructor Overview */}
-              {mode === 'instructor' && (
+              {/* Admin Messages History Card inside Instructor / Application Overview */}
+              {(mode === 'instructor' || mode === 'application') && (
                 <div className="admin-info-card">
                   <div className="admin-info-card-header-row">
                     <div className="admin-info-card-title">
@@ -883,7 +883,32 @@ export function InstructorReviewDetail({
                                   </button>
                                 </>
                               )}
+                              <span className="admin-email-status-pill">
+                                {m.readAt ? 'Read' : 'Unread'}
+                              </span>
                               <span className="admin-msg-time">{formatDateTime(m.createdAt)}</span>
+                              <button
+                                type="button"
+                                className="admin-notes-save-btn"
+                                onClick={async () => {
+                                  try {
+                                    const res = await fetch(`${API_BASE}/admin/instructor-messages/${m._id}`, {
+                                      method: 'DELETE',
+                                      headers: getAuthHeaders(),
+                                      credentials: 'include'
+                                    });
+                                    const data = await res.json();
+                                    if (res.ok && data.success) {
+                                      setDetail((prev) => ({
+                                        ...prev,
+                                        messages: (prev?.messages || []).filter((item) => item._id !== m._id)
+                                      }));
+                                    }
+                                  } catch (_) {}
+                                }}
+                              >
+                                Delete
+                              </button>
                             </div>
                           </div>
                           {m.subject && <div className="admin-msg-subject">{m.subject}</div>}

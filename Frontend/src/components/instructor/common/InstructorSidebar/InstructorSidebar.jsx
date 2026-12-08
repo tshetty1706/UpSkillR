@@ -39,7 +39,6 @@ export const InstructorSidebar = ({ activeTab, setActiveTab, user, unreadAdminMe
     {
       title: 'TEACHING / CONTENT',
       items: [
-        { id: 'assessments', label: 'Assessments', icon: HelpCircle },
         { id: 'issues', label: 'Issues', icon: AlertTriangle },
         { id: 'inquiries', label: 'Course Inquiries', icon: MessageSquare }
       ]
@@ -48,7 +47,7 @@ export const InstructorSidebar = ({ activeTab, setActiveTab, user, unreadAdminMe
       title: 'INSIGHTS',
       items: [
         { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-        { id: 'learners', label: 'Learners', icon: Users }
+
       ]
     },
     {
@@ -64,11 +63,11 @@ export const InstructorSidebar = ({ activeTab, setActiveTab, user, unreadAdminMe
     <aside className="instructor-sidebar">
       {/* Top Branding Badge */}
       <div className="sidebar-header">
-        <a 
-          href="/" 
-          className="sidebar-brand" 
-          onClick={(e) => { 
-            e.preventDefault(); 
+        <a
+          href="/"
+          className="sidebar-brand"
+          onClick={(e) => {
+            e.preventDefault();
             window.history.pushState({}, '', '/');
             window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: '/' } }));
           }}
@@ -148,28 +147,28 @@ export const InstructorSidebar = ({ activeTab, setActiveTab, user, unreadAdminMe
           title="Open Profile & Settings"
           aria-label="Open Profile & Settings"
         >
-          <Avatar image={user?.avatar} name={user?.fullName} size="small" className="sidebar-avatar-override" />
+          <Avatar image={user?.avatar} name={user?.fullName || user?.name} size="small" className="sidebar-avatar-override" />
           <div className="sidebar-user-info">
-            <span className="sidebar-user-name">{user?.fullName || 'Instructor'}</span>
-            <span className="sidebar-user-email">{user?.email || 'instructor@upskillr.com'}</span>
+            <span className="sidebar-user-name">{user?.fullName || user?.name || 'Instructor'}</span>
+            <span className="sidebar-user-email">Profile &amp; Settings</span>
           </div>
         </button>
 
         <div className="sidebar-actions-row">
-          <button 
-            type="button" 
+          <button
+            type="button"
             className="sidebar-theme-btn"
-            onClick={toggleTheme} 
+            onClick={toggleTheme}
             title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
           >
             {isDarkMode ? <Sun size={15} /> : <Moon size={15} />}
             <span>{isDarkMode ? 'Light' : 'Dark'}</span>
           </button>
 
-          <button 
-            type="button" 
-            className="sidebar-logout-btn" 
-            onClick={() => setShowLogoutModal(true)} 
+          <button
+            type="button"
+            className="sidebar-logout-btn"
+            onClick={() => setShowLogoutModal(true)}
             title="Log Out"
           >
             <LogOut size={15} />

@@ -1,44 +1,38 @@
 import React, { useState, useEffect } from 'react';
 import {
-  BarChart3,
   BookOpen,
   Users,
-  FileText,
   CheckCircle2,
-  Clock,
+  Layers,
+  FileText,
+  TrendingUp,
+  Award,
   AlertTriangle,
-  ChevronDown,
-  Info,
-  HelpCircle
+  ChevronDown
 } from 'lucide-react';
-import { LineChartComponent, BarChartComponent, PieChartComponent } from './AnalyticsCharts';
+import { LineChartComponent } from './AnalyticsCharts';
 import { API_BASE } from '../../../../config/api';
 import './InstructorAnalytics.css';
 
+const DATE_RANGES = ['7D', '30D', '3M', '6M', '1Y'];
+
 export const InstructorAnalytics = ({ courses: initialCourses = [] }) => {
   const [selectedCourseId, setSelectedCourseId] = useState('all');
+  const [dateRange, setDateRange] = useState('30D');
   const [coursesList, setCoursesList] = useState(initialCourses);
   const [analyticsData, setAnalyticsData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-
-  // Chart type dropdown selection states
-  const [performanceChartType, setPerformanceChartType] = useState('pie'); // pie | bar
-  const [scoreTimeChartType, setScoreTimeChartType] = useState('line'); // line | bar
-
-  const [courseProgressChartType, setCourseProgressChartType] = useState('bar'); // bar | pie
-  const [lessonAnalyticsChartType, setLessonAnalyticsChartType] = useState('bar'); // bar | line
-  const [resourceAnalyticsChartType, setResourceAnalyticsChartType] = useState('bar'); // bar | pie
-  const [assessmentAnalyticsChartType, setAssessmentAnalyticsChartType] = useState('bar'); // bar | line
-  const [questionPerformanceChartType, setQuestionPerformanceChartType] = useState('bar'); // bar | pie
+  const [participationTab, setParticipationTab] = useState('quiz'); // 'quiz' | 'assessment'
+  const [hoveredPointIdx, setHoveredPointIdx] = useState(null);
 
   useEffect(() => {
     fetchInstructorCourses();
   }, []);
 
   useEffect(() => {
-    fetchAnalyticsData(selectedCourseId);
-  }, [selectedCourseId]);
+    fetchAnalyticsData(selectedCourseId, dateRange);
+  }, [selectedCourseId, dateRange]);
 
   const fetchInstructorCourses = async () => {
     try {
@@ -55,13 +49,15 @@ export const InstructorAnalytics = ({ courses: initialCourses = [] }) => {
     }
   };
 
-  const fetchAnalyticsData = async (courseId) => {
+  const fetchAnalyticsData = async (courseId, range) => {
     setLoading(true);
     setError(null);
     try {
       const token = sessionStorage.getItem('upskillr_token');
-      const query = courseId && courseId !== 'all' ? `?courseId=${courseId}` : '';
-      const response = await fetch(`${API_BASE}/courses/instructor/analytics${query}`, {
+      const params = new URLSearchParams();
+      if (courseId && courseId !== 'all') params.set('courseId', courseId);
+      if (range) params.set('range', range);
+      const response = await fetch(`${API_BASE}/courses/instructor/analytics?${params.toString()}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await response.json();
@@ -78,453 +74,491 @@ export const InstructorAnalytics = ({ courses: initialCourses = [] }) => {
     }
   };
 
-  const handleCourseChange = (e) => {
-    setSelectedCourseId(e.target.value);
-  };
+  const renderEngagementSection = (engagement, title) => {
+    const safe = engagement || {
+      totalUniqueLearners: 0,
+      activeLearners: 0,
+      inProgressLearners: 0,
+      notStartedLearners: 0,
+      completedLearners: 0,
+      stoppedLearners: 0
+    };
+    const rows = [
+      { label: 'Active Learners', count: safe.activeLearners, color: '#10b981' },
+      { label: 'In Progress', count: safe.inProgressLearners, color: '#3b82f6' },
+      { label: 'Not Started', count: safe.notStartedLearners, color: '#f59e0b' },
+      { label: 'Completed', count: safe.completedLearners, color: '#8b5cf6' },
+      { label: 'Stopped / Inactive', count: safe.stoppedLearners, color: '#6b7280' }
+    ];
 
-  const renderChartByType = (type, lineData, barData, pieData, config = {}) => {
-    if (type === 'line') {
-      return (
-        <LineChartComponent
-          data={lineData}
-          xKey={config.xKey || 'date'}
-          yKey={config.yKey || 'value'}
-          height={220}
-        />
-      );
-    }
-    if (type === 'pie') {
-      return <PieChartComponent data={pieData} height={220} />;
-    }
     return (
-      <BarChartComponent
-        data={barData}
-        xKey={config.xKey || 'label'}
-        yKey={config.yKey || 'value'}
-        height={220}
-        valueSuffix={config.valueSuffix || ''}
-      />
+      <div className="analytics-card chart-card">
+        <div className="chart-card-header">
+          <div>
+            <h3>{title}</h3>
+            <p className="chart-desc">
+              {safe.totalUniqueLearners} unique {safe.totalUniqueLearners === 1 ? 'learner' : 'learners'}
+            </p>
+          </div>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '8px' }}>
+          {rows.map((r) => {
+            const pct = safe.totalUniqueLearners > 0
+              ? Math.round((r.count / safe.totalUniqueLearners) * 100)
+              : 0;
+            return (
+              <div key={r.label} style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <span style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: r.color, flexShrink: 0 }} />
+                <span style={{ minWidth: '130px', fontSize: '0.88rem' }}>{r.label}</span>
+                <span style={{ fontWeight: 600, fontSize: '0.88rem', minWidth: '28px', textAlign: 'right' }}>{r.count}</span>
+                <div style={{ flex: 1, height: '6px', borderRadius: '999px', backgroundColor: 'var(--border)', overflow: 'hidden' }}>
+                  <div style={{ width: `${pct}%`, height: '100%', backgroundColor: r.color, borderRadius: '999px' }} />
+                </div>
+                <span style={{ width: '40px', textAlign: 'right', fontSize: '0.8rem', opacity: 0.7 }}>{pct}%</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
     );
   };
 
-  const isAllView = analyticsData?.viewMode === 'all';
-  const summary = analyticsData?.summaryCards;
-  const overview = analyticsData?.courseOverview;
-  const charts = analyticsData?.charts;
-  const recentSubmissions = analyticsData?.recentSubmissions || [];
-  const learnersAttention = analyticsData?.learnersNeedingAttention || [];
+  const renderTrendSection = (trend) => {
+    const series = (trend?.series || []).map((pt) => ({
+      label: pt.label,
+      value: pt.count ?? 0
+    }));
+    const totalInRange = series.reduce((sum, pt) => sum + pt.value, 0);
+    const maxVal = Math.max(4, ...series.map((d) => d.value));
+
+    const buildPoints = () => {
+      if (series.length === 0) return '0,160 800,160';
+      if (series.length === 1) {
+        const y = 160 - (series[0].value / maxVal) * 130;
+        return `0,${y} 800,${y}`;
+      }
+      return series
+        .map((d, idx) => {
+          const x = (idx / (series.length - 1)) * 800;
+          const y = 160 - (d.value / maxVal) * 130;
+          return `${x},${y}`;
+        })
+        .join(' ');
+    };
+
+    const xLabelIndices = series.length <= 7
+      ? series.map((_, i) => i)
+      : [0, Math.floor((series.length - 1) / 3), Math.floor(((series.length - 1) * 2) / 3), series.length - 1];
+
+    return (
+      <div className="analytics-card chart-card">
+        <div className="chart-card-header">
+          <div>
+            <h3>Enrollment Progress Trend</h3>
+            <p className="chart-desc">New enrollments over the selected period</p>
+          </div>
+          <div className="analytics-filter-group" role="group" aria-label="Date range filter">
+            {DATE_RANGES.map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setDateRange(r)}
+                className={`analytics-filter-btn ${dateRange === r ? 'active' : ''}`}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="ia-trend-meta">
+          <div className="ia-trend-summary">
+            <strong>{totalInRange}</strong> {totalInRange === 1 ? 'enrollment' : 'enrollments'}
+          </div>
+          <div className="ia-trend-legend">
+            <span className="ia-legend-item">
+              <span className="ia-legend-dot" />
+              Enrollments
+            </span>
+          </div>
+        </div>
+
+        {series.length === 0 ? (
+          <div className="chart-empty-state">No enrollment trend data available for this period.</div>
+        ) : (
+          <div className="ia-chart-wrap">
+            <div className="ia-chart-body">
+              <div className="ia-y-axis" aria-hidden="true">
+                {[1, 0.75, 0.5, 0.25, 0].map((ratio) => (
+                  <span key={ratio}>{Math.round(maxVal * ratio)}</span>
+                ))}
+              </div>
+              <div
+                className="ia-svg-area"
+                onMouseLeave={() => setHoveredPointIdx(null)}
+              >
+                <svg viewBox="0 0 800 180" width="100%" height="100%" preserveAspectRatio="none">
+                  <defs>
+                    <linearGradient id="instructorEnrollGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="var(--brand-primary)" stopOpacity="0.24" />
+                      <stop offset="100%" stopColor="var(--brand-primary)" stopOpacity="0.0" />
+                    </linearGradient>
+                  </defs>
+                  <line x1="0" y1="160" x2="800" y2="160" stroke="var(--border)" strokeWidth="1" />
+                  <line x1="0" y1="127.5" x2="800" y2="127.5" stroke="var(--border-subtle)" strokeDasharray="4 4" />
+                  <line x1="0" y1="95" x2="800" y2="95" stroke="var(--border-subtle)" strokeDasharray="4 4" />
+                  <line x1="0" y1="62.5" x2="800" y2="62.5" stroke="var(--border-subtle)" strokeDasharray="4 4" />
+                  <line x1="0" y1="30" x2="800" y2="30" stroke="var(--border-subtle)" strokeDasharray="4 4" />
+                  <polygon
+                    fill="url(#instructorEnrollGrad)"
+                    points={`0,160 ${buildPoints()} 800,160`}
+                  />
+                  <polyline
+                    fill="none"
+                    stroke="var(--brand-primary)"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    points={buildPoints()}
+                  />
+                  {hoveredPointIdx !== null && series[hoveredPointIdx] && (() => {
+                    const hx = series.length === 1 ? 400 : (hoveredPointIdx / (series.length - 1)) * 800;
+                    const hy = 160 - (series[hoveredPointIdx].value / maxVal) * 130;
+                    return (
+                      <>
+                        <line
+                          x1={hx}
+                          y1="20"
+                          x2={hx}
+                          y2="160"
+                          stroke="var(--border-strong, var(--border))"
+                          strokeDasharray="3 3"
+                        />
+                        <circle
+                          cx={hx}
+                          cy={hy}
+                          r="5"
+                          fill="var(--surface)"
+                          stroke="var(--brand-primary)"
+                          strokeWidth="2.5"
+                        />
+                      </>
+                    );
+                  })()}
+                  {series.map((d, idx) => {
+                    const x = series.length === 1 ? 400 : (idx / (series.length - 1)) * 800;
+                    return (
+                      <rect
+                        key={idx}
+                        x={Math.max(0, x - 400 / Math.max(series.length, 1))}
+                        y="0"
+                        width={800 / Math.max(series.length, 1)}
+                        height="180"
+                        fill="transparent"
+                        style={{ cursor: 'pointer' }}
+                        onMouseEnter={() => setHoveredPointIdx(idx)}
+                      />
+                    );
+                  })}
+                </svg>
+
+                {hoveredPointIdx !== null && series[hoveredPointIdx] && (
+                  <div
+                    className="ia-chart-tooltip"
+                    style={{
+                      left: `${series.length === 1 ? 50 : (hoveredPointIdx / (series.length - 1)) * 100}%`
+                    }}
+                  >
+                    <div className="ia-tooltip-date">{series[hoveredPointIdx].label}</div>
+                    <div className="ia-tooltip-row">
+                      <span className="ia-legend-dot" />
+                      <span>Enrollments: <strong>{series[hoveredPointIdx].value}</strong></span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="ia-x-axis">
+              {xLabelIndices.map((idx) => (
+                <span key={idx}>{series[idx]?.label}</span>
+              ))}
+            </div>
+            {series.length > 0 && (
+              <div className="ia-chart-footer">
+                {series[0]?.label} – {series[series.length - 1]?.label} · Live enrollment data
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const isAllCourses = !analyticsData || analyticsData.viewMode === 'all';
+  const summary = analyticsData?.summaryCards || {};
+  const overview = analyticsData?.courseOverview || {};
 
   return (
     <div className="instructor-analytics-page">
-      {/* Top Breadcrumb Header with Selector */}
+      {/* Header & Course Filter */}
       <div className="analytics-header">
         <div className="analytics-breadcrumb">
-          <span className="breadcrumb-root">Analytics</span>
+          <span>Analytics</span>
           <span className="breadcrumb-separator">→</span>
           <div className="course-select-wrapper">
             <select
               className="course-selector-dropdown"
               value={selectedCourseId}
-              onChange={handleCourseChange}
-              id="analytics-course-select"
+              onChange={(e) => setSelectedCourseId(e.target.value)}
+              aria-label="Filter analytics by course"
             >
               <option value="all">All Courses</option>
-              {coursesList.map((course) => (
-                <option key={course._id} value={course._id}>
-                  {course.title}
+              {coursesList.map((c) => (
+                <option key={c._id} value={c._id}>
+                  {c.title}
                 </option>
               ))}
             </select>
-            <ChevronDown className="select-dropdown-icon" size={16} />
+            <ChevronDown className="select-dropdown-icon" size={18} />
           </div>
         </div>
-        <p className="page-subtitle">
-          Real-time instructor analytics calculated from recorded course, enrolment, and submission data.
-        </p>
+        <p className="page-subtitle">Real-time course performance and learner engagement</p>
       </div>
 
       {loading ? (
         <div className="analytics-loading-state">
           <div className="analytics-spinner" />
-          <p>Calculating performance analytics...</p>
+          <span>Loading analytics...</span>
         </div>
       ) : error ? (
         <div className="analytics-error-state">
-          <AlertTriangle size={24} className="error-icon" />
-          <p>{error}</p>
-          <button className="btn-retry" onClick={() => fetchAnalyticsData(selectedCourseId)}>
-            Retry Loading Analytics
-          </button>
+          <AlertTriangle size={20} />
+          <span>{error}</span>
         </div>
-      ) : (
+      ) : isAllCourses ? (
         <>
-          {/* ─── ALL COURSES VIEW ─── */}
-          {isAllView && summary && (
-            <>
-              {/* Summary Cards */}
-              <div className="analytics-summary-cards-grid">
-                <div className="summary-card">
-                  <div className="summary-icon-wrap brand">
-                    <BookOpen size={20} />
-                  </div>
-                  <div className="summary-content">
-                    <span className="summary-title">Total Courses</span>
-                    <span className="summary-value">{summary.totalCourses}</span>
-                    <span className="summary-subtext">
-                      {summary.publishedCourses} Published • {summary.draftCourses} Draft
-                    </span>
-                  </div>
-                </div>
+          {/* 1. Top Metric Cards (All Courses - 3 cards, no Average Progress) */}
+          <div className="analytics-summary-cards-grid">
+            <div className="summary-card">
+              <div className="summary-icon-wrap brand"><BookOpen size={20} /></div>
+              <div className="summary-content">
+                <span className="summary-title">Total Courses</span>
+                <span className="summary-value">{summary.totalCourses ?? 0}</span>
+                <span className="summary-subtext">
+                  {summary.publishedCourses ?? 0} Published • {summary.draftCourses ?? 0} Draft
+                </span>
+              </div>
+            </div>
 
-                <div className="summary-card">
-                  <div className="summary-icon-wrap info">
-                    <Users size={20} />
-                  </div>
-                  <div className="summary-content">
-                    <span className="summary-title">Total Learners</span>
-                    <span className="summary-value">{summary.totalLearners}</span>
-                    <span className="summary-subtext">Unique enrolled students</span>
-                  </div>
-                </div>
+            <div className="summary-card">
+              <div className="summary-icon-wrap info"><Users size={20} /></div>
+              <div className="summary-content">
+                <span className="summary-title">Total Enrollments</span>
+                <span className="summary-value">{summary.totalEnrollments ?? 0}</span>
+                <span className="summary-subtext">{summary.totalLearners ?? 0} unique learners</span>
+              </div>
+            </div>
 
-                <div className="summary-card">
-                  <div className="summary-icon-wrap purple">
-                    <FileText size={20} />
-                  </div>
-                  <div className="summary-content">
-                    <span className="summary-title">Total Assessments</span>
-                    <span className="summary-value">{summary.totalAssessments}</span>
-                    <span className="summary-subtext">
-                      {summary.assessmentCount ?? (summary.totalAssessments || 0)} Assessments • {summary.quizCount || 0} Quizzes
-                    </span>
-                  </div>
-                </div>
+            <div className="summary-card">
+              <div className="summary-icon-wrap purple"><CheckCircle2 size={20} /></div>
+              <div className="summary-content">
+                <span className="summary-title">Course Completions</span>
+                <span className="summary-value">{summary.courseCompletions ?? 0}</span>
+                <span className="summary-subtext">Completed enrollments</span>
+              </div>
+            </div>
+          </div>
 
-                <div className="summary-card">
-                  <div className="summary-icon-wrap warning">
-                    <Clock size={20} />
-                  </div>
-                  <div className="summary-content">
-                    <span className="summary-title">Total Submissions</span>
-                    <span className="summary-value">{summary.totalSubmissions}</span>
-                    <span className="summary-subtext">
-                      {summary.assessmentSubmissionsCount ?? summary.totalSubmissions} Assessments • {summary.quizSubmissionsCount || 0} Quizzes
-                    </span>
-                  </div>
-                </div>
+          {/* 2. Enrollment Progress Trend */}
+          {renderTrendSection(analyticsData?.enrollmentTrend)}
 
-                <div className="summary-card">
-                  <div className="summary-icon-wrap success">
-                    <CheckCircle2 size={20} />
-                  </div>
-                  <div className="summary-content">
-                    <span className="summary-title">Overall Average Score</span>
-                    <span className="summary-value">{summary.overallAverageScore}%</span>
-                    <span className="summary-subtext">Across graded assessments</span>
-                  </div>
+          {/* 3. Overall Learner Engagement & 4. Top Performing Courses */}
+          <div className="analytics-charts-grid">
+            {renderEngagementSection(analyticsData?.learnerEngagement, 'Overall Learner Engagement')}
+
+            <div className="analytics-card chart-card">
+              <div className="chart-card-header">
+                <div>
+                  <h3>Top Performing Courses</h3>
+                  <p className="chart-desc">Ordered by total enrollments</p>
                 </div>
               </div>
-
-              {/* Performance Charts Grid */}
-              <div className="analytics-charts-grid">
-                {/* A. Assessment Performance */}
-                <div className="analytics-card chart-card">
-                  <div className="chart-card-header">
-                    <div>
-                      <h3>Assessment Performance</h3>
-                      <p className="chart-desc">Pass, fail, and pending review distribution</p>
-                    </div>
-                    <div className="chart-type-select-wrap">
-                      <span className="select-label">Chart Type:</span>
-                      <select
-                        value={performanceChartType}
-                        onChange={(e) => setPerformanceChartType(e.target.value)}
-                        className="chart-type-dropdown"
-                      >
-                        <option value="pie">Pie</option>
-                        <option value="bar">Bar</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="chart-body">
-                    {renderChartByType(
-                      performanceChartType,
-                      charts?.assessmentPerformance || [],
-                      charts?.assessmentPerformance || [],
-                      charts?.assessmentPerformance || [],
-                      { xKey: 'name', yKey: 'value' }
-                    )}
-                  </div>
-                </div>
-
-                {/* B. Average Score Over Time */}
-                <div className="analytics-card chart-card">
-                  <div className="chart-card-header">
-                    <div>
-                      <h3>Average Score Over Time</h3>
-                      <p className="chart-desc">Overall score percentage trend across graded assessments</p>
-                    </div>
-                    <div className="chart-type-select-wrap">
-                      <span className="select-label">Chart Type:</span>
-                      <select
-                        value={scoreTimeChartType}
-                        onChange={(e) => setScoreTimeChartType(e.target.value)}
-                        className="chart-type-dropdown"
-                      >
-                        <option value="line">Line</option>
-                        <option value="bar">Bar</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="chart-body">
-                    {renderChartByType(
-                      scoreTimeChartType,
-                      charts?.averageScoreOverTime || [],
-                      charts?.averageScoreOverTime || [],
-                      charts?.averageScoreOverTime || [],
-                      { xKey: 'date', yKey: 'averageScore', valueSuffix: '%' }
-                    )}
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* ─── COURSE-SPECIFIC VIEW ─── */}
-          {!isAllView && overview && (
-            <>
-              {/* Course Overview Cards */}
-              <div className="course-overview-header-card analytics-card">
-                <div className="course-overview-title-bar">
-                  <div>
-                    <h2>{overview.title}</h2>
-                    <span className={`status-pill ${overview.status}`}>{overview.status}</span>
-                  </div>
-                </div>
-
-                <div className="course-overview-stats-grid">
-                  <div className="mini-stat-item">
-                    <span className="mini-stat-val">{overview.lessonsCount}</span>
-                    <span className="mini-stat-lbl">Lessons</span>
-                  </div>
-                  <div className="mini-stat-item">
-                    <span className="mini-stat-val">{overview.resourcesCount}</span>
-                    <span className="mini-stat-lbl">Resources</span>
-                  </div>
-                  <div className="mini-stat-item">
-                    <span className="mini-stat-val">{overview.assessmentsCount}</span>
-                    <span className="mini-stat-lbl">Assessments</span>
-                  </div>
-                  <div className="mini-stat-item">
-                    <span className="mini-stat-val">{overview.learnersCount}</span>
-                    <span className="mini-stat-lbl">Learners Enrolled</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Course Specific Charts */}
-              <div className="analytics-charts-grid">
-                {/* 1. Course Progress */}
-                <div className="analytics-card chart-card">
-                  <div className="chart-card-header">
-                    <div>
-                      <h3>Course Progress</h3>
-                      <p className="chart-desc">Learner progress completion categories</p>
-                    </div>
-                    <div className="chart-type-select-wrap">
-                      <span className="select-label">Chart Type:</span>
-                      <select
-                        value={courseProgressChartType}
-                        onChange={(e) => setCourseProgressChartType(e.target.value)}
-                        className="chart-type-dropdown"
-                      >
-                        <option value="bar">Bar</option>
-                        <option value="pie">Pie</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="chart-body">
-                    {renderChartByType(
-                      courseProgressChartType,
-                      charts?.courseProgress || [],
-                      charts?.courseProgress || [],
-                      (charts?.courseProgress || []).map((cp) => ({
-                        name: cp.category,
-                        value: cp.count,
-                        color:
-                          cp.category === 'Completed'
-                            ? 'var(--color-success)'
-                            : cp.category === 'In Progress'
-                            ? 'var(--brand-primary)'
-                            : 'var(--text-muted)'
-                      })),
-                      { xKey: 'category', yKey: 'count' }
-                    )}
-                  </div>
-                </div>
-
-                {/* 2. Lesson Analytics */}
-                <div className="analytics-card chart-card">
-                  <div className="chart-card-header">
-                    <div>
-                      <h3>Lesson Analytics</h3>
-                      <p className="chart-desc">Completion percentage per lesson</p>
-                    </div>
-                    <div className="chart-type-select-wrap">
-                      <span className="select-label">Chart Type:</span>
-                      <select
-                        value={lessonAnalyticsChartType}
-                        onChange={(e) => setLessonAnalyticsChartType(e.target.value)}
-                        className="chart-type-dropdown"
-                      >
-                        <option value="bar">Bar</option>
-                        <option value="line">Line</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="chart-body scrollable-chart-body">
-                    {renderChartByType(
-                      lessonAnalyticsChartType,
-                      charts?.lessonAnalytics || [],
-                      charts?.lessonAnalytics || [],
-                      [],
-                      { xKey: 'title', yKey: 'completionPercent', valueSuffix: '%' }
-                    )}
-                  </div>
-                </div>
-
-                {/* 3. Resource Analytics */}
-                <div className="analytics-card chart-card">
-                  <div className="chart-card-header">
-                    <div>
-                      <h3>Resource Analytics</h3>
-                      <p className="chart-desc">Material views & download metrics</p>
-                    </div>
-                    <div className="chart-type-select-wrap">
-                      <span className="select-label">Chart Type:</span>
-                      <select
-                        value={resourceAnalyticsChartType}
-                        onChange={(e) => setResourceAnalyticsChartType(e.target.value)}
-                        className="chart-type-dropdown"
-                      >
-                        <option value="bar">Bar</option>
-                        <option value="pie">Pie</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="chart-body">
-                    {charts?.resourceAnalytics?.available === false ? (
-                      <div className="analytics-empty-state-box">
-                        <Info size={28} className="empty-info-icon" />
-                        <p className="empty-state-msg">{charts.resourceAnalytics.message}</p>
-                      </div>
-                    ) : (
-                      renderChartByType(
-                        resourceAnalyticsChartType,
-                        charts?.resourceAnalytics?.data || [],
-                        charts?.resourceAnalytics?.data || [],
-                        charts?.resourceAnalytics?.data || [],
-                        { xKey: 'name', yKey: 'views' }
-                      )
-                    )}
-                  </div>
-                </div>
-
-                {/* 4. Assessment Analytics */}
-                <div className="analytics-card chart-card">
-                  <div className="chart-card-header">
-                    <div>
-                      <h3>Assessment Analytics</h3>
-                      <p className="chart-desc">Submissions and score breakdown per assessment</p>
-                    </div>
-                    <div className="chart-type-select-wrap">
-                      <span className="select-label">Chart Type:</span>
-                      <select
-                        value={assessmentAnalyticsChartType}
-                        onChange={(e) => setAssessmentAnalyticsChartType(e.target.value)}
-                        className="chart-type-dropdown"
-                      >
-                        <option value="bar">Bar</option>
-                        <option value="line">Line</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="chart-body">
-                    {renderChartByType(
-                      assessmentAnalyticsChartType,
-                      charts?.assessmentAnalytics || [],
-                      charts?.assessmentAnalytics || [],
-                      [],
-                      { xKey: 'title', yKey: 'averageScore', valueSuffix: '%' }
-                    )}
-                  </div>
-                </div>
-
-                {/* 5. Question Performance */}
-                <div className="analytics-card chart-card full-width">
-                  <div className="chart-card-header">
-                    <div>
-                      <h3>Question Performance</h3>
-                      <p className="chart-desc">Answer accuracy by question item</p>
-                    </div>
-                    <div className="chart-type-select-wrap">
-                      <span className="select-label">Chart Type:</span>
-                      <select
-                        value={questionPerformanceChartType}
-                        onChange={(e) => setQuestionPerformanceChartType(e.target.value)}
-                        className="chart-type-dropdown"
-                      >
-                        <option value="bar">Bar</option>
-                        <option value="pie">Pie</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="chart-body">
-                    {charts?.questionPerformance?.available === false ? (
-                      <div className="analytics-empty-state-box">
-                        <HelpCircle size={28} className="empty-info-icon" />
-                        <p className="empty-state-msg">{charts.questionPerformance.message}</p>
-                      </div>
-                    ) : (
-                      renderChartByType(
-                        questionPerformanceChartType,
-                        charts?.questionPerformance?.questions || [],
-                        charts?.questionPerformance?.questions || [],
-                        [],
-                        { xKey: 'questionText', yKey: 'correctPercent', valueSuffix: '%' }
-                      )
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Learners Needing Attention (Course Specific) */}
-              {learnersAttention.length > 0 && (
-                <div className="analytics-card attention-card">
-                  <div className="attention-header">
-                    <AlertTriangle size={20} className="attention-icon" />
-                    <h3>Learners Needing Attention</h3>
-                  </div>
-                  <div className="attention-list">
-                    {learnersAttention.map((learner, idx) => (
-                      <div key={idx} className="attention-item">
-                        <div className="attention-user-info">
-                          <strong>{learner.learnerName}</strong>
-                          <span className="user-email">{learner.learnerEmail}</span>
+              {(analyticsData?.topCourses || []).length === 0 ? (
+                <div className="chart-empty-state">No courses available yet.</div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '8px' }}>
+                  {analyticsData.topCourses.map((course, idx) => (
+                    <div key={course._id} style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                      <span style={{ fontWeight: 700, width: '20px', opacity: 0.7 }}>{idx + 1}</span>
+                      {course.thumbnail ? (
+                        <img
+                          src={course.thumbnail}
+                          alt={course.title}
+                          style={{ width: '40px', height: '28px', objectFit: 'cover', borderRadius: '6px' }}
+                        />
+                      ) : (
+                        <div style={{ width: '40px', height: '28px', borderRadius: '6px', backgroundColor: 'var(--border)' }} />
+                      )}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, fontSize: '0.88rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {course.title}
                         </div>
-                        <div className="attention-reason-badge">
-                          <span>{learner.reason}</span>
-                          <span className="progress-val">Progress: {learner.progressPercentage}%</span>
+                        <div style={{ fontSize: '0.78rem', opacity: 0.7 }}>
+                          {course.enrollmentCount} {course.enrollmentCount === 1 ? 'enrollment' : 'enrollments'}
                         </div>
                       </div>
-                    ))}
-                  </div>
+                      <div style={{ width: 'clamp(120px, 18vw, 200px)', height: '6px', borderRadius: '999px', backgroundColor: 'var(--border)', overflow: 'hidden', flexShrink: 0 }}>
+                        <div style={{ width: `${course.completionRate}%`, height: '100%', backgroundColor: 'var(--brand-primary)', borderRadius: '999px' }} />
+                      </div>
+                      <span style={{ fontWeight: 600, fontSize: '0.85rem', width: '40px', textAlign: 'right', flexShrink: 0 }}>{course.completionRate}%</span>
+                    </div>
+                  ))}
                 </div>
               )}
-            </>
-          )}
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          {/* 1. Top Metric Cards (Individual Course) */}
+          <div className="analytics-summary-cards-grid">
+            <div className="summary-card">
+              <div className="summary-icon-wrap info"><Users size={20} /></div>
+              <div className="summary-content">
+                <span className="summary-title">Total Enrollments</span>
+                <span className="summary-value">{overview.totalEnrollments ?? 0}</span>
+              </div>
+            </div>
 
+            <div className="summary-card">
+              <div className="summary-icon-wrap purple"><CheckCircle2 size={20} /></div>
+              <div className="summary-content">
+                <span className="summary-title">Total Course Completions</span>
+                <span className="summary-value">{overview.courseCompletions ?? 0}</span>
+              </div>
+            </div>
 
+            <div className="summary-card">
+              <div className="summary-icon-wrap brand"><Layers size={20} /></div>
+              <div className="summary-content">
+                <span className="summary-title">Total Modules</span>
+                <span className="summary-value">{overview.totalModules ?? 0}</span>
+              </div>
+            </div>
+
+            <div className="summary-card">
+              <div className="summary-icon-wrap warning"><FileText size={20} /></div>
+              <div className="summary-content">
+                <span className="summary-title">Total Assessments</span>
+                <span className="summary-value">{overview.totalAssessments ?? 0}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* 2. Enrollment Progress Trend */}
+          {renderTrendSection(analyticsData?.enrollmentTrend)}
+
+          {/* 3. Learner Engagement & 4. Module Completion */}
+          <div className="analytics-charts-grid">
+            {renderEngagementSection(analyticsData?.learnerEngagement, 'Learner Engagement')}
+
+            <div className="analytics-card chart-card">
+              <div className="chart-card-header">
+                <div>
+                  <h3>Module Completion</h3>
+                  <p className="chart-desc">Learners who completed all lessons in each module</p>
+                </div>
+              </div>
+              {(analyticsData?.moduleCompletion || []).length === 0 ? (
+                <div className="chart-empty-state">No modules in this course yet.</div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '8px', maxHeight: '280px', overflowY: 'auto' }}>
+                  {analyticsData.moduleCompletion.map((mod) => (
+                    <div key={mod.moduleId} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem' }}>
+                        <span style={{ fontWeight: 600 }}>{mod.title}</span>
+                        <span style={{ opacity: 0.8 }}>{mod.completedCount}/{mod.totalEnrolled} ({mod.completionRate}%)</span>
+                      </div>
+                      <div style={{ height: '6px', borderRadius: '999px', backgroundColor: 'var(--border)', overflow: 'hidden' }}>
+                        <div style={{ width: `${mod.completionRate}%`, height: '100%', backgroundColor: '#10b981' }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 5. Quiz and Assessment Participation */}
+          <div className="analytics-card chart-card">
+            <div className="chart-card-header">
+              <div>
+                <h3>Quiz and Assessment Participation</h3>
+                <p className="chart-desc">Unique learner participation across course evaluations</p>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <span className="ia-participation-count-badge">
+                  {(analyticsData?.participation?.[participationTab]?.totalCount ?? 0)}{' '}
+                  {participationTab === 'quiz'
+                    ? ((analyticsData?.participation?.[participationTab]?.totalCount ?? 0) === 1 ? 'Quiz' : 'Quizzes')
+                    : ((analyticsData?.participation?.[participationTab]?.totalCount ?? 0) === 1 ? 'Assessment' : 'Assessments')}
+                </span>
+                <div className="analytics-filter-group" role="group" aria-label="Evaluation type">
+                  <button
+                    type="button"
+                    onClick={() => setParticipationTab('quiz')}
+                    className={`analytics-filter-btn ${participationTab === 'quiz' ? 'active' : ''}`}
+                  >
+                    Quiz
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setParticipationTab('assessment')}
+                    className={`analytics-filter-btn ${participationTab === 'assessment' ? 'active' : ''}`}
+                  >
+                    Assessment
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {(() => {
+              const p = analyticsData?.participation?.[participationTab] || {
+                attemptedLearners: 0,
+                notAttemptedLearners: 0,
+                participationRate: 0,
+                totalSubmissions: 0
+              };
+              return (
+                <div className="analytics-summary-cards-grid">
+                  <div className="summary-card">
+                    <div className="summary-content">
+                      <span className="summary-title">Attempted Learners</span>
+                      <span className="summary-value">{p.attemptedLearners}</span>
+                    </div>
+                  </div>
+                  <div className="summary-card">
+                    <div className="summary-content">
+                      <span className="summary-title">Not Attempted</span>
+                      <span className="summary-value">{p.notAttemptedLearners}</span>
+                    </div>
+                  </div>
+                  <div className="summary-card">
+                    <div className="summary-content">
+                      <span className="summary-title">Participation Rate</span>
+                      <span className="summary-value">{p.participationRate}%</span>
+                    </div>
+                  </div>
+                  <div className="summary-card">
+                    <div className="summary-content">
+                      <span className="summary-title">Total Submissions</span>
+                      <span className="summary-value">{p.totalSubmissions}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
         </>
       )}
     </div>
