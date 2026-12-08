@@ -222,7 +222,9 @@ button.sidebar-user-card:focus-visible,
   overflow: hidden;
 }
 
+button.sidebar-user-card .sidebar-user-name,
 .sidebar-user-name {
+  display: block;
   font-size: 0.82rem;
   font-weight: 700;
   color: var(--text-primary);

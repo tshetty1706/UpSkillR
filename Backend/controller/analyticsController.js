@@ -14,37 +14,71 @@ const VALID_RANGES = {
 
 async function buildEnrollmentTrend(courseIds, rawRange) {
   const rangeKey = VALID_RANGES[String(rawRange || '30D').toUpperCase()] ? String(rawRange || '30D').toUpperCase() : '30D';
-  const days = VALID_RANGES[rangeKey];
   const now = new Date();
-  const startDate = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+  const buckets = [];
 
-  const [beforeCount, recentEnrolments] = await Promise.all([
-    Enrolment.countDocuments({ courseId: { $in: courseIds }, createdAt: { $lt: startDate } }),
-    Enrolment.find({ courseId: { $in: courseIds }, createdAt: { $gte: startDate } })
-      .select('createdAt')
-      .sort({ createdAt: 1 })
-      .lean()
-  ]);
+  if (rangeKey === '7D' || rangeKey === '30D') {
+    const days = rangeKey === '7D' ? 7 : 30;
+    const endDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    const startDay = new Date(endDay.getFullYear(), endDay.getMonth(), endDay.getDate() - (days - 1), 0, 0, 0, 0);
 
-  const bucketCount = rangeKey === '7D' ? 7 : rangeKey === '30D' ? 6 : rangeKey === '3M' ? 6 : rangeKey === '6M' ? 6 : 6;
-  const bucketMs = (now.getTime() - startDate.getTime()) / bucketCount;
-  const series = [];
-  let cumulative = beforeCount;
+    for (let i = 0; i < days; i++) {
+      const bStart = new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + i, 0, 0, 0, 0);
+      const bEnd = new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + i, 23, 59, 59, 999);
+      buckets.push({
+        start: bStart.getTime(),
+        end: bEnd.getTime(),
+        label: bStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+      });
+    }
+  } else if (rangeKey === '3M') {
+    const weeks = 13;
+    const endDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    const startDay = new Date(endDay.getFullYear(), endDay.getMonth(), endDay.getDate() - (weeks * 7 - 1), 0, 0, 0, 0);
 
-  for (let i = 0; i < bucketCount; i++) {
-    const bStart = new Date(startDate.getTime() + i * bucketMs);
-    const bEnd = new Date(startDate.getTime() + (i + 1) * bucketMs);
-    const count = recentEnrolments.filter((e) => {
-      const t = new Date(e.createdAt).getTime();
-      return t >= bStart.getTime() && (i === bucketCount - 1 ? t <= bEnd.getTime() : t < bEnd.getTime());
-    }).length;
-    cumulative += count;
-    series.push({
-      label: bEnd.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-      count,
-      cumulativeCount: cumulative
-    });
+    for (let i = 0; i < weeks; i++) {
+      const bStart = new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + i * 7, 0, 0, 0, 0);
+      const bEnd = new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + (i + 1) * 7 - 1, 23, 59, 59, 999);
+      buckets.push({
+        start: bStart.getTime(),
+        end: bEnd.getTime(),
+        label: bStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+      });
+    }
+  } else {
+    const months = rangeKey === '6M' ? 6 : 12;
+    for (let i = months - 1; i >= 0; i--) {
+      const bStart = new Date(now.getFullYear(), now.getMonth() - i, 1, 0, 0, 0, 0);
+      const bEnd = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59, 999);
+      buckets.push({
+        start: bStart.getTime(),
+        end: bEnd.getTime(),
+        label: bStart.toLocaleDateString('en-US', { month: 'short', year: '2-digit' })
+      });
+    }
   }
+
+  const periodStart = new Date(buckets[0].start);
+  const periodEnd = new Date(buckets[buckets.length - 1].end);
+
+  const recentEnrolments = await Enrolment.find({
+    courseId: { $in: courseIds },
+    enrolledAt: { $gte: periodStart, $lte: periodEnd }
+  })
+    .select('enrolledAt')
+    .sort({ enrolledAt: 1 })
+    .lean();
+
+  const series = buckets.map((b) => {
+    const count = recentEnrolments.filter((e) => {
+      const t = new Date(e.enrolledAt).getTime();
+      return t >= b.start && t <= b.end;
+    }).length;
+    return {
+      label: b.label,
+      count
+    };
+  });
 
   return { range: rangeKey, series };
 }
@@ -680,21 +714,50 @@ exports.getInstructorAnalytics = async (req, res) => {
       };
     });
 
-    const quizAttempts = courseAttempts.filter((a) => a.type === 'quiz');
-    const assessmentAttempts = courseAttempts.filter((a) => a.type !== 'quiz');
-    const uniqueQuizLearners = new Set(quizAttempts.map((a) => String(a.learnerId))).size;
-    const uniqueAssessmentLearners = new Set(assessmentAttempts.map((a) => String(a.learnerId))).size;
+    const eligibleLearnerIds = new Set(
+      courseEnrolmentsList
+        .filter((e) => e.status !== 'dropped')
+        .map((e) => String(e.learnerId))
+    );
+    const totalEligibleLearners = eligibleLearnerIds.size;
+
+    const quizAttempts = courseAttempts.filter((a) => a.assessmentType === 'quiz');
+    const assessmentAttempts = courseAttempts.filter((a) => a.assessmentType === 'assessment');
+    const uniqueQuizLearners = new Set(
+      quizAttempts
+        .map((a) => String(a.learnerId))
+        .filter((id) => eligibleLearnerIds.has(id))
+    ).size;
+    const uniqueAssessmentLearners = new Set(
+      assessmentAttempts
+        .map((a) => String(a.learnerId))
+        .filter((id) => eligibleLearnerIds.has(id))
+    ).size;
+    let courseQuizCount = 0;
+    (course.modules || []).forEach((m) => {
+      (m.lessons || []).forEach((l) => {
+        (l.items || []).forEach((item) => {
+          if (item.type === 'quiz' || item.type === 'Quiz') {
+            courseQuizCount += 1;
+          }
+        });
+      });
+    });
+    const courseAssessmentCount = (course.courseAssessments || []).length;
+
     const participation = {
       quiz: {
+        totalCount: courseQuizCount,
         attemptedLearners: uniqueQuizLearners,
-        notAttemptedLearners: Math.max(0, totalEnrollments - uniqueQuizLearners),
-        participationRate: totalEnrollments > 0 ? Math.round((uniqueQuizLearners / totalEnrollments) * 100) : 0,
+        notAttemptedLearners: Math.max(0, totalEligibleLearners - uniqueQuizLearners),
+        participationRate: totalEligibleLearners > 0 ? Math.round((uniqueQuizLearners / totalEligibleLearners) * 100) : 0,
         totalSubmissions: quizAttempts.length
       },
       assessment: {
+        totalCount: courseAssessmentCount,
         attemptedLearners: uniqueAssessmentLearners,
-        notAttemptedLearners: Math.max(0, totalEnrollments - uniqueAssessmentLearners),
-        participationRate: totalEnrollments > 0 ? Math.round((uniqueAssessmentLearners / totalEnrollments) * 100) : 0,
+        notAttemptedLearners: Math.max(0, totalEligibleLearners - uniqueAssessmentLearners),
+        participationRate: totalEligibleLearners > 0 ? Math.round((uniqueAssessmentLearners / totalEligibleLearners) * 100) : 0,
         totalSubmissions: assessmentAttempts.length
       }
     };
