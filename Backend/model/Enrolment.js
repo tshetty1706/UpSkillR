@@ -116,5 +116,7 @@ const enrolmentSchema = new mongoose.Schema({
 
 // Ensure unique enrolment per learner per course
 enrolmentSchema.index({ learnerId: 1, courseId: 1 }, { unique: true });
+enrolmentSchema.index({ courseId: 1, enrolledAt: -1 });
+enrolmentSchema.index({ enrolledAt: -1 });
 
 module.exports = mongoose.model('Enrolment', enrolmentSchema, 'enrolments');

@@ -31,7 +31,9 @@ export const InstructorAnalytics = ({ courses: initialCourses = [] }) => {
   }, []);
 
   useEffect(() => {
-    fetchAnalyticsData(selectedCourseId, dateRange);
+    const controller = new AbortController();
+    fetchAnalyticsData(selectedCourseId, dateRange, controller.signal);
+    return () => controller.abort();
   }, [selectedCourseId, dateRange]);
 
   const fetchInstructorCourses = async () => {
@@ -49,7 +51,7 @@ export const InstructorAnalytics = ({ courses: initialCourses = [] }) => {
     }
   };
 
-  const fetchAnalyticsData = async (courseId, range) => {
+  const fetchAnalyticsData = async (courseId, range, signal) => {
     setLoading(true);
     setError(null);
     try {
@@ -58,7 +60,8 @@ export const InstructorAnalytics = ({ courses: initialCourses = [] }) => {
       if (courseId && courseId !== 'all') params.set('courseId', courseId);
       if (range) params.set('range', range);
       const response = await fetch(`${API_BASE}/courses/instructor/analytics?${params.toString()}`, {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}` },
+        signal
       });
       const data = await response.json();
       if (data.success) {
@@ -67,6 +70,7 @@ export const InstructorAnalytics = ({ courses: initialCourses = [] }) => {
         setError(data.message || 'Failed to load analytics data.');
       }
     } catch (err) {
+      if (err.name === 'AbortError') return;
       console.error('Fetch Analytics Error:', err);
       setError('Network error loading analytics. Please try again.');
     } finally {
