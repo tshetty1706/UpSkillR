@@ -53,7 +53,7 @@ export const InstructorSidebar = ({ activeTab, setActiveTab, user, unreadAdminMe
     {
       title: 'ACCOUNT',
       items: [
-        { id: 'admin-messages', label: 'Admin Messages', icon: Mail, badge: unreadAdminMessagesCount },
+        { id: 'admin-messages', label: 'Inbox', icon: Mail, badge: unreadAdminMessagesCount },
         { id: 'profile', label: 'Profile & Settings', icon: UserCheck }
       ]
     }
@@ -107,27 +107,27 @@ export const InstructorSidebar = ({ activeTab, setActiveTab, user, unreadAdminMe
                       }}
                     >
                       <IconComponent size={18} className="sidebar-btn-icon" />
-                      <span className="sidebar-btn-label">{item.label}</span>
                       {item.badge > 0 && (
                         <span
                           style={{
-                            marginLeft: 'auto',
-                            minWidth: '20px',
-                            height: '20px',
-                            padding: '0 6px',
+                            minWidth: '18px',
+                            height: '18px',
+                            padding: '0 5px',
                             borderRadius: '999px',
                             backgroundColor: '#16a34a',
                             color: '#ffffff',
-                            fontSize: '0.72rem',
+                            fontSize: '0.7rem',
                             fontWeight: 700,
                             display: 'inline-flex',
                             alignItems: 'center',
-                            justifyContent: 'center'
+                            justifyContent: 'center',
+                            flexShrink: 0
                           }}
                         >
-                          {item.badge}
+                          {item.badge > 99 ? '99+' : item.badge}
                         </span>
                       )}
+                      <span className="sidebar-btn-label">{item.label}</span>
                       {isActive && <ChevronRight size={14} className="sidebar-active-indicator" />}
                     </button>
                   </li>

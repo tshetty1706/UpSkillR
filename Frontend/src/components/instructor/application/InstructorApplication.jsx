@@ -1346,6 +1346,12 @@ export const InstructorApplication = ({ user, onLogout }) => {
       return;
     }
 
+    if (!certForm.certificateFile?.url) {
+      setCertModalError('Please upload the certificate PDF document before saving.');
+      toast.error('Please upload the certificate PDF document.');
+      return;
+    }
+
     setCertModalError('');
 
     const currentCerts = [...(formData.coursesExpertise.certifications || [])];
@@ -3029,7 +3035,7 @@ export const InstructorApplication = ({ user, onLogout }) => {
 
               {/* Native Certificate File Upload Field */}
               <div className="form-group-field">
-                <label className="field-label">Certificate File (.pdf format only)</label>
+                <label className="field-label">Certificate File (.pdf format only) <span style={{ color: '#ef4444' }}>*</span></label>
                 <input
                   type="file"
                   ref={certFileInputRef}

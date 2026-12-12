@@ -214,11 +214,14 @@ button.sidebar-user-card:focus-visible,
   object-fit: cover;
 }
 
-.sidebar-user-info {
+.instructor-sidebar .sidebar-user-info {
   display: flex;
   flex-direction: column;
   min-width: 0;
   flex: 1;
+  width: auto;
+  opacity: 1;
+  visibility: visible;
   overflow: hidden;
 }
 

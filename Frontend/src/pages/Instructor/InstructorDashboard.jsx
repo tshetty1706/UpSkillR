@@ -86,10 +86,7 @@ export const InstructorDashboard = ({ user, onLogout }) => {
   const [loading, setLoading] = useState(true);
   const [adminMessages, setAdminMessages] = useState([]);
   const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
-  const [msgSubject, setMsgSubject] = useState('');
-  const [msgBody, setMsgBody] = useState('');
-  const [msgSending, setMsgSending] = useState(false);
-  const [msgFeedback, setMsgFeedback] = useState({ type: '', text: '' });
+
   const [isPausedAccount, setIsPausedAccount] = useState(user?.accountStatus === 'paused');
 
   const handlePausedEnforcement = () => {
@@ -102,7 +99,7 @@ export const InstructorDashboard = ({ user, onLogout }) => {
         sessionStorage.setItem('upskillr_user', JSON.stringify(u));
         window.dispatchEvent(new Event('upskillr_user_updated'));
       }
-    } catch (_) {}
+    } catch (_) { }
   };
 
   useEffect(() => {
@@ -188,7 +185,7 @@ export const InstructorDashboard = ({ user, onLogout }) => {
         );
         setUnreadMessagesCount(data.unreadCount ?? 0);
       }
-    } catch (_) {}
+    } catch (_) { }
   };
 
   const handleMarkAllMessagesRead = async () => {
@@ -203,7 +200,7 @@ export const InstructorDashboard = ({ user, onLogout }) => {
         setAdminMessages((prev) => prev.map((m) => ({ ...m, isReadByInstructor: true })));
         setUnreadMessagesCount(0);
       }
-    } catch (_) {}
+    } catch (_) { }
   };
 
   const handleDeleteMessage = async (messageId) => {
@@ -223,44 +220,10 @@ export const InstructorDashboard = ({ user, onLogout }) => {
           return prev.filter((m) => m._id !== messageId);
         });
       }
-    } catch (_) {}
+    } catch (_) { }
   };
 
-  const handleSendAdminMessage = async (e) => {
-    e.preventDefault();
-    const subject = msgSubject.trim();
-    const message = msgBody.trim();
-    if (!subject || !message) {
-      setMsgFeedback({ type: 'error', text: 'Subject and message are required.' });
-      return;
-    }
-    setMsgSending(true);
-    setMsgFeedback({ type: '', text: '' });
-    try {
-      const token = sessionStorage.getItem('upskillr_token');
-      const res = await fetch(`${API_BASE}/instructor/application/contact-admin`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({ subject, message })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setMsgFeedback({ type: 'error', text: data.message || 'Failed to send message.' });
-        return;
-      }
-      setMsgSubject('');
-      setMsgBody('');
-      setMsgFeedback({ type: 'success', text: 'Message sent to administrator.' });
-      await fetchAdminMessages();
-    } catch (_) {
-      setMsgFeedback({ type: 'error', text: 'Network error while sending message.' });
-    } finally {
-      setMsgSending(false);
-    }
-  };
+
 
   const handleNavigate = (tab, courseId = null, options = null) => {
     setActiveTab(tab);
@@ -303,6 +266,9 @@ export const InstructorDashboard = ({ user, onLogout }) => {
       nextPath = '/instructor/learners';
     } else if (tab === 'admin-messages') {
       nextPath = '/instructor/messages';
+      if (unreadMessagesCount > 0) {
+        handleMarkAllMessagesRead();
+      }
     } else if (tab === 'profile') {
       nextPath = '/instructor/profile';
     } else if (tab === 'dashboard') {
@@ -440,10 +406,10 @@ export const InstructorDashboard = ({ user, onLogout }) => {
               <div className="section-card-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
                 <div>
                   <h1 className="section-card-title" style={{ fontSize: '1.35rem', margin: 0 }}>
-                    Admin Messages
+                    Inbox
                   </h1>
                   <p className="section-card-subtitle" style={{ marginTop: '4px' }}>
-                    Send messages to UpSkillR Admins and view official communications.
+                    View official communications from UpSkillR Admins.
                   </p>
                 </div>
                 {unreadMessagesCount > 0 && (
@@ -458,36 +424,6 @@ export const InstructorDashboard = ({ user, onLogout }) => {
                 )}
               </div>
 
-              <form onSubmit={handleSendAdminMessage} className="instructor-admin-msg-card" style={{ marginBottom: '16px' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="Subject"
-                    value={msgSubject}
-                    onChange={(e) => setMsgSubject(e.target.value)}
-                    required
-                  />
-                  <textarea
-                    className="form-input"
-                    rows={3}
-                    placeholder="Write your message to the administrator..."
-                    value={msgBody}
-                    onChange={(e) => setMsgBody(e.target.value)}
-                    required
-                  />
-                  {msgFeedback.text && (
-                    <div style={{ fontSize: '13px', color: msgFeedback.type === 'error' ? '#ef4444' : '#10b981' }}>
-                      {msgFeedback.text}
-                    </div>
-                  )}
-                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                    <button type="submit" className="btn btn-primary btn-sm" disabled={msgSending}>
-                      {msgSending ? 'Sending...' : 'Send Message'}
-                    </button>
-                  </div>
-                </div>
-              </form>
               {adminMessages.length === 0 ? (
                 <div className="empty-dashboard-state">
                   <div className="empty-icon-box">
