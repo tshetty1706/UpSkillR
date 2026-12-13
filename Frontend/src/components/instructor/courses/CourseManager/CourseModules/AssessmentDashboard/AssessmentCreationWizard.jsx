@@ -70,9 +70,9 @@ export const AssessmentCreationWizard = ({
   // ── Step 3: Question Creation State ──
   const defaultInitialQuestion = {
     _id: 'q_1',
-    questionText: 'Which React hook is used for managing component local state?',
+    questionText: 'Question 1',
     type: 'mcq',
-    options: ['useState()', 'useEffect()', 'useContext()', 'useMemo()'],
+    options: ['Option A', 'Option B', 'Option C', 'Option D'],
     optionImages: ['', '', '', ''],
     correctAnswerIndex: 0,
     correctOptionIndexes: [0],

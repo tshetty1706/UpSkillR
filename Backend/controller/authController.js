@@ -305,8 +305,10 @@ const sendOAuthAccountNoticeEmail = async (userEmail, provider) => {
 // Helper to fetch canonical application status for an instructor
 const getInstructorApplicationStatus = async (instructorId) => {
   try {
-    const app = await InstructorApplication.findOne({ instructorId });
-    return app ? app.applicationStatus : 'not_started';
+    const app = await InstructorApplication.findOne({ instructorId }).select('applicationStatus');
+    if (app) return app.applicationStatus;
+    const instructor = await Instructor.findById(instructorId).select('isApproved');
+    return instructor?.isApproved ? 'approved' : 'not_started';
   } catch (e) {
     return 'not_started';
   }

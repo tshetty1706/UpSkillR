@@ -199,7 +199,7 @@ const requireSubmittedInstructor = async (req, res, next) => {
 
   try {
     const [instructor, application] = await Promise.all([
-      Instructor.findById(req.user.id).select('accountStatus'),
+      Instructor.findById(req.user.id).select('accountStatus isApproved'),
       InstructorApplication.findOne({ instructorId: req.user.id }).select('applicationStatus')
     ]);
 
@@ -219,8 +219,10 @@ const requireSubmittedInstructor = async (req, res, next) => {
       });
     }
 
-    const applicationStatus = application ? application.applicationStatus : 'not_started';
-    if (applicationStatus !== 'approved') {
+    const applicationStatus = instructor.isApproved
+      ? 'approved'
+      : (application ? application.applicationStatus : 'not_started');
+    if (!instructor.isApproved && applicationStatus !== 'approved') {
       return res.status(403).json({
         success: false,
         message: 'Access denied. Your instructor application must be approved by an administrator before accessing dashboard features.',

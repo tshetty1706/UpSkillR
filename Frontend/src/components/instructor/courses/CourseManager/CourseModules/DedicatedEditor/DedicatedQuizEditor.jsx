@@ -307,7 +307,7 @@ export const DedicatedQuizEditor = ({
   const handleAddQuestion = () => {
     const newQ = {
       _id: `q_${Date.now()}`,
-      questionText: `New Question ${questions.length + 1}`,
+      questionText: `Question ${questions.length + 1}`,
       type: 'mcq',
       options: ['Option A', 'Option B', 'Option C', 'Option D'],
       optionImages: ['', '', '', ''],

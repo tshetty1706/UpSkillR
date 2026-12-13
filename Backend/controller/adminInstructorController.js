@@ -282,7 +282,6 @@ exports.approveApplication = async (req, res) => {
     instructor.approvedBy = adminName;
 
     await instructor.save();
-    await application.save();
 
     // Send approval email only if not already delivered for this decision
     let emailResult = { success: false, skipped: true };
@@ -294,19 +293,11 @@ exports.approveApplication = async (req, res) => {
         to: instructor.email,
         fullName: instructor.fullName
       });
-      application.emailNotifications.push({
-        type: 'approval',
-        recipient: instructor.email,
-        subject: emailResult.subject || 'Your UpSkillR Instructor Application Has Been Approved!',
-        status: emailResult.success ? 'sent' : 'failed',
-        error: emailResult.success ? '' : emailResult.error || 'Email delivery failed',
-        messageId: emailResult.messageId || '',
-        sentAt: new Date()
-      });
-      await application.save();
     }
 
     const detail = await formatHydratedDetail(application, instructor);
+    // Remove transferred application from InstructorApplication after successful Instructor activation
+    await InstructorApplication.deleteOne({ _id: application._id });
     return res.status(200).json({
       success: true,
       message: emailResult.success
