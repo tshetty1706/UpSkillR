@@ -408,20 +408,23 @@
 /* Skills Chips Row */
 .instructor-skills-chips {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 5px;
   margin-bottom: 16px;
   min-height: 24px;
+  overflow: hidden;
 }
 
 .skill-chip {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   color: var(--accent-color);
   background-color: var(--accent-light);
-  padding: 3px 8px;
+  padding: 2px 7px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
+  white-space: nowrap;
   transition: all 0.2s ease;
 }
 
@@ -487,14 +490,14 @@
 }
 
 .metric-value {
-  font-size: 14.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--text-primary);
   line-height: 1.2;
 }
 
 .metric-label {
-  font-size: 11px;
+  font-size: 10px;
   color: var(--text-muted);
   font-weight: 500;
   line-height: 1;

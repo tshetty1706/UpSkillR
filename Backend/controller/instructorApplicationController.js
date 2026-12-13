@@ -322,30 +322,34 @@ exports.uploadPhoto = async (req, res) => {
     }
 
     const instructor = await Instructor.findById(instructorId);
-    if (!instructor) {
-      return res.status(404).json({ success: false, message: 'Instructor not found.' });
-    }
-    if (instructor.avatarPublicId || instructor.avatar) {
-      const prevTarget = instructor.avatarPublicId || instructor.avatar;
-      if (prevTarget && (!photoPublicId || prevTarget !== photoPublicId)) {
-        deleteCloudinaryAsset(prevTarget, 'image').catch(() => { });
-      }
-      if (instructor.avatar && instructor.avatar.startsWith('/uploads/')) {
-        const oldPath = path.resolve(__dirname, '..', instructor.avatar.replace(/^\//, ''));
-        const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
-        if (oldPath.startsWith(uploadsRoot + path.sep) && fs.existsSync(oldPath)) {
-          try { fs.unlinkSync(oldPath); } catch (_) { }
+    if (instructor) {
+      if (instructor.avatarPublicId || instructor.avatar) {
+        const prevTarget = instructor.avatarPublicId || instructor.avatar;
+        if (prevTarget && (!photoPublicId || prevTarget !== photoPublicId)) {
+          deleteCloudinaryAsset(prevTarget, 'image').catch(() => { });
+        }
+        if (instructor.avatar && instructor.avatar.startsWith('/uploads/')) {
+          const oldPath = path.resolve(__dirname, '..', instructor.avatar.replace(/^\//, ''));
+          const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
+          if (oldPath.startsWith(uploadsRoot + path.sep) && fs.existsSync(oldPath)) {
+            try { fs.unlinkSync(oldPath); } catch (_) { }
+          }
         }
       }
+      instructor.avatar = photoUrl;
+      instructor.avatarPublicId = photoPublicId;
+      await instructor.save();
     }
-    instructor.avatar = photoUrl;
-    instructor.avatarPublicId = photoPublicId;
-    await instructor.save();
 
-    let application = await InstructorApplication.findOne({ instructorId });
+    let application = await InstructorApplication.findById(instructorId);
+    if (!application) {
+      application = await InstructorApplication.findOne({ instructorId });
+    }
     if (!application) {
       application = new InstructorApplication({ instructorId, applicationStatus: 'draft' });
     }
+    application.avatar = photoUrl;
+    application.avatarPublicId = photoPublicId;
     if (application.applicationStatus === 'not_started') {
       application.applicationStatus = 'draft';
     }
@@ -356,8 +360,8 @@ exports.uploadPhoto = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: 'Profile photo uploaded successfully!',
-      photoUrl: instructor.avatar,
-      avatar: instructor.avatar,
+      photoUrl: instructor?.avatar || application.avatar,
+      avatar: instructor?.avatar || application.avatar,
       application: hydratedApplication
     });
   } catch (error) {
@@ -427,7 +431,10 @@ exports.uploadResume = async (req, res) => {
       mimeType: req.file.mimetype
     };
 
-    let application = await InstructorApplication.findOne({ instructorId });
+    let application = await InstructorApplication.findById(instructorId);
+    if (!application) {
+      application = await InstructorApplication.findOne({ instructorId });
+    }
     if (!application) {
       application = new InstructorApplication({ instructorId, applicationStatus: 'draft' });
     }
@@ -607,11 +614,12 @@ exports.submitApplication = async (req, res) => {
 
     const pInfo = application.personalInfo || {};
     const isOtherTitle = pInfo.professionalTitle === 'Other' || pInfo.professionalTitle?.toLowerCase().startsWith('other');
+    const bioValue = instructor?.bio ?? application.bio;
     if (
       !pInfo.phone?.trim() ||
       !pInfo.professionalTitle?.trim() ||
       (isOtherTitle && !pInfo.professionalTitleOther?.trim()) ||
-      !instructor.bio?.trim()
+      !bioValue?.trim()
     ) {
       return res.status(400).json({
         success: false,
@@ -620,7 +628,8 @@ exports.submitApplication = async (req, res) => {
     }
 
     const profInfo = application.professionalInfo || {};
-    if (!profInfo.currentRole?.trim() || !profInfo.yearsOfExperience?.trim() || !instructor.keySkills || instructor.keySkills.length === 0) {
+    const keySkillsValue = instructor?.keySkills?.length ? instructor.keySkills : application.keySkills;
+    if (!profInfo.currentRole?.trim() || !profInfo.yearsOfExperience?.trim() || !keySkillsValue || keySkillsValue.length === 0) {
       return res.status(400).json({
         success: false,
         message: 'Please complete all required fields in Professional Information (including Current Role, Experience, and Key Skills) before submitting.'
@@ -674,21 +683,27 @@ exports.submitApplication = async (req, res) => {
       details: isResubmission
         ? 'Applicant updated their application and resubmitted for administrative review.'
         : 'Applicant completed and submitted the instructor application for administrative review.',
-      actorName: instructor.fullName || 'Applicant',
+      actorName: instructor?.fullName || application.fullName || 'Applicant',
       actorRole: 'instructor',
       statusAfter: 'pending',
       createdAt: new Date()
     });
-    await application.save();
 
     // Ensure designation is aligned with the submitted title
     const resolvedTitle = isOtherTitle && pInfo.professionalTitleOther?.trim()
       ? pInfo.professionalTitleOther.trim()
       : (pInfo.professionalTitle || '');
-    if (resolvedTitle && !instructor.designation) {
-      instructor.designation = resolvedTitle;
+    if (resolvedTitle && !application.designation) {
+      application.designation = resolvedTitle;
     }
-    await instructor.save();
+    await application.save();
+
+    if (instructor) {
+      if (resolvedTitle && !instructor.designation) {
+        instructor.designation = resolvedTitle;
+      }
+      await instructor.save();
+    }
 
     return res.status(200).json({
       success: true,
@@ -698,17 +713,17 @@ exports.submitApplication = async (req, res) => {
         : 'Your Instructor Application has been submitted and is now pending administrative review.',
       applicationStatus: 'pending',
       user: {
-        id: instructor._id,
-        fullName: instructor.fullName,
-        email: instructor.email,
-        role: instructor.role,
-        isVerified: instructor.isVerified,
-        avatar: instructor.avatar,
-        designation: instructor.designation,
-        bio: instructor.bio,
-        keySkills: instructor.keySkills,
+        id: instructor?._id || application._id,
+        fullName: instructor?.fullName || application.fullName,
+        email: instructor?.email || application.email,
+        role: instructor?.role || application.role || 'instructor',
+        isVerified: instructor?.isVerified ?? application.isVerified,
+        avatar: instructor?.avatar || application.avatar,
+        designation: instructor?.designation || application.designation,
+        bio: instructor?.bio || application.bio,
+        keySkills: instructor?.keySkills || application.keySkills,
         applicationStatus: 'pending',
-        accountStatus: instructor.accountStatus || 'active'
+        accountStatus: instructor?.accountStatus || 'active'
       }
     });
   } catch (error) {

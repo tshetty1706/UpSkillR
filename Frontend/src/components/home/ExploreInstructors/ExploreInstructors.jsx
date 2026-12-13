@@ -36,9 +36,10 @@ export const ExploreInstructors = () => {
   };
 
   const filteredInstructors = instructors.filter((inst) => {
-    const matchesName = inst.fullName.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesExpertise = inst.expertise && inst.expertise.some(exp =>
-      exp.toLowerCase().includes(searchQuery.toLowerCase())
+    const query = (searchQuery || '').toLowerCase();
+    const matchesName = (inst?.fullName || '').toLowerCase().includes(query);
+    const matchesExpertise = Array.isArray(inst?.expertise) && inst.expertise.some((exp) =>
+      (exp || '').toLowerCase().includes(query)
     );
     return matchesName || matchesExpertise;
   });
@@ -93,7 +94,7 @@ export const ExploreInstructors = () => {
               const cardAccents = ['accent-green', 'accent-purple', 'accent-blue', 'accent-orange'];
               const accentClass = cardAccents[index % cardAccents.length];
 
-              const maxSkills = 3;
+              const maxSkills = 2;
               const displaySkills = (inst.expertise || []).slice(0, maxSkills);
               const hasMoreSkills = (inst.expertise || []).length > maxSkills;
               const remainingSkillsCount = (inst.expertise || []).length - maxSkills;

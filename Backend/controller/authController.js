@@ -1911,6 +1911,9 @@ exports.getCurrentUser = async (req, res) => {
       user = await Instructor.findById(userId).select('-password');
     }
     if (!user) {
+      user = await InstructorApplication.findById(userId).select('-password');
+    }
+    if (!user) {
       return res.status(404).json({ success: false, message: 'User not found.' });
     }
 
@@ -1955,8 +1958,19 @@ exports.getInstructors = async (req, res) => {
   try {
     const instructors = await Instructor.find(
       {},
-      'fullName email avatar isVerified designation bio keySkills'
-    );
+      'fullName email avatar isVerified designation bio keySkills applicationId'
+    ).populate('applicationId', 'fullName email avatar isVerified designation bio keySkills');
+
+    const InstructorApplication = require('../model/InstructorApplication');
+    const instIds = instructors.map((i) => i._id);
+    const linkedApps = await InstructorApplication.find(
+      { instructorId: { $in: instIds } },
+      'instructorId fullName email avatar isVerified designation bio keySkills'
+    ).lean();
+    const appByInstructorId = {};
+    linkedApps.forEach((a) => {
+      if (a.instructorId) appByInstructorId[a.instructorId.toString()] = a;
+    });
 
     const Course = require('../model/Course');
     const Enrolment = require('../model/Enrolment');
@@ -2010,20 +2024,27 @@ exports.getInstructors = async (req, res) => {
         ? Math.round((totalRatingsSum / ratedCoursesCount) * 10) / 10
         : null;
 
+      const app = (inst.applicationId && inst.applicationId.fullName)
+        ? inst.applicationId
+        : (appByInstructorId[inst._id.toString()] || inst.applicationId || {});
+      const keySkills = (inst.keySkills && inst.keySkills.length > 0)
+        ? inst.keySkills
+        : (app.keySkills || []);
+
       // For expertise, use the instructor's keySkills if populated,
       // fallback to course categories if keySkills is empty
-      let expertise = inst.keySkills && inst.keySkills.length > 0
-        ? inst.keySkills
+      let expertise = keySkills.length > 0
+        ? keySkills
         : instCourses.map(c => c.category).filter((v, i, a) => a.indexOf(v) === i);
 
       return {
         _id: inst._id,
-        fullName: inst.fullName,
-        email: inst.email,
-        avatar: inst.avatar || '',
-        isVerified: inst.isVerified || false,
-        designation: inst.designation || 'Expert Educator',
-        bio: inst.bio || '',
+        fullName: inst.fullName || app.fullName || '',
+        email: inst.email || app.email || '',
+        avatar: inst.avatar || app.avatar || '',
+        isVerified: inst.isVerified ?? app.isVerified ?? false,
+        designation: inst.designation || app.designation || 'Expert Educator',
+        bio: inst.bio || app.bio || '',
         expertise,
         coursesCount: instCourses.length,
         learnersCount,
@@ -2093,12 +2114,12 @@ exports.getPublicInstructorById = async (req, res) => {
 
     const resultInstructor = {
       _id: instructor._id,
-      fullName: instructor.fullName,
-      email: instructor.email,
-      avatar: instructor.avatar || '',
-      isVerified: instructor.isVerified || false,
-      designation: instructor.designation || 'Expert Educator',
-      bio: instructor.bio || 'Dedicated educator building engaging online courses on UpSkillr.',
+      fullName: instructor.fullName || application?.fullName || '',
+      email: instructor.email || application?.email || '',
+      avatar: instructor.avatar || application?.avatar || '',
+      isVerified: instructor.isVerified ?? application?.isVerified ?? false,
+      designation: instructor.designation || application?.designation || 'Expert Educator',
+      bio: instructor.bio || application?.bio || 'Dedicated educator building engaging online courses on UpSkillr.',
       keySkills,
       expertise: keySkills,
       // Submitted Application About Data

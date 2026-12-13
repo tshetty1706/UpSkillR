@@ -90,9 +90,9 @@ const buildActivityLogList = (application, instructor) => {
 };
 
 const formatHydratedDetail = async (application, instructor) => {
-  const safeAvatar = await resolveSafeAvatarUrl(instructor?.avatar || '');
   const appObj = application.toObject ? application.toObject() : { ...application };
   const instObj = instructor ? (instructor.toObject ? instructor.toObject() : { ...instructor }) : {};
+  const safeAvatar = await resolveSafeAvatarUrl(appObj.avatar || instObj.avatar || '');
 
   return {
     application: {
@@ -104,14 +104,16 @@ const formatHydratedDetail = async (application, instructor) => {
         : []
     },
     instructor: {
-      _id: instObj._id,
-      fullName: instObj.fullName || '',
-      email: instObj.email || '',
+      _id: instObj._id || appObj._id,
+      fullName: appObj.fullName || instObj.fullName || '',
+      email: appObj.email || instObj.email || '',
       avatar: safeAvatar,
-      designation: instObj.designation || '',
-      bio: instObj.bio || '',
-      keySkills: Array.isArray(instObj.keySkills) ? instObj.keySkills : [],
-      isVerified: Boolean(instObj.isVerified),
+      designation: appObj.designation || instObj.designation || '',
+      bio: appObj.bio || instObj.bio || '',
+      keySkills: Array.isArray(appObj.keySkills) && appObj.keySkills.length > 0
+        ? appObj.keySkills
+        : (Array.isArray(instObj.keySkills) ? instObj.keySkills : []),
+      isVerified: Boolean(appObj.isVerified ?? instObj.isVerified),
       isApproved: Boolean(instObj.isApproved || appObj.applicationStatus === 'approved'),
       accountStatus: instObj.accountStatus || 'active',
       pausedAt: instObj.pausedAt || null,
@@ -119,7 +121,7 @@ const formatHydratedDetail = async (application, instructor) => {
       pauseReason: instObj.pauseReason || '',
       approvedAt: appObj.approvedAt || instObj.approvedAt || null,
       approvedBy: appObj.approvedBy || instObj.approvedBy || '',
-      createdAt: instObj.createdAt || null
+      createdAt: appObj.createdAt || instObj.createdAt || null
     }
   };
 };
@@ -137,17 +139,27 @@ exports.getApplications = async (req, res) => {
       .sort({ submittedAt: -1, updatedAt: -1 })
       .lean();
 
-    const validApps = rawApps.filter((app) => app.instructorId);
-
     const applications = await Promise.all(
-      validApps.map(async (app) => {
-        const safeAvatar = await resolveSafeAvatarUrl(app.instructorId?.avatar || '');
+      rawApps.map(async (app) => {
+        const safeAvatar = await resolveSafeAvatarUrl(app.instructorId?.avatar || app.avatar || '');
         const normalizedStatus = normalizePendingStatus(app.applicationStatus);
+        const instructorData = app.instructorId || {
+          _id: app._id,
+          fullName: app.fullName,
+          email: app.email,
+          username: app.username,
+          designation: app.designation,
+          bio: app.bio,
+          keySkills: app.keySkills,
+          accountStatus: 'active',
+          isVerified: app.isVerified,
+          createdAt: app.createdAt
+        };
         return {
           ...app,
           normalizedStatus,
           instructorId: {
-            ...app.instructorId,
+            ...instructorData,
             avatar: safeAvatar
           }
         };
@@ -195,7 +207,7 @@ exports.getApplications = async (req, res) => {
 exports.getApplicationDetail = async (req, res) => {
   try {
     const { application, instructor } = await findApplicationAndInstructor(req.params.id);
-    if (!application || !instructor) {
+    if (!application) {
       return res.status(404).json({ success: false, message: 'Instructor application not found.' });
     }
 
@@ -354,8 +366,8 @@ exports.rejectApplication = async (req, res) => {
       success: true,
       removed: true,
       message: emailResult.success
-        ? 'Application rejected, removed from active applications, and notification email sent.'
-        : 'Application rejected and removed from active applications. Notification email could not be delivered.',
+        ? 'Application rejected and email sent.'
+        : 'Application rejected but email could not be delivered.',
       emailSent: Boolean(emailResult.success),
       emailError: emailResult.success ? '' : (emailResult.error || '')
     });
@@ -379,7 +391,7 @@ exports.requestChanges = async (req, res) => {
     }
 
     const { application, instructor } = await findApplicationAndInstructor(req.params.id);
-    if (!application || !instructor) {
+    if (!application) {
       return res.status(404).json({ success: false, message: 'Instructor application not found.' });
     }
 
@@ -412,21 +424,24 @@ exports.requestChanges = async (req, res) => {
       createdAt: now
     });
 
-    instructor.isApproved = false;
-
-    await instructor.save();
+    if (instructor) {
+      instructor.isApproved = false;
+      await instructor.save();
+    }
     await application.save();
 
     let emailResult = { success: false, skipped: true };
-    if (instructor.email) {
+    const recipientEmail = instructor?.email || application.email;
+    const recipientName = instructor?.fullName || application.fullName;
+    if (recipientEmail) {
       emailResult = await sendInstructorChangesRequestedEmail({
-        to: instructor.email,
-        fullName: instructor.fullName,
+        to: recipientEmail,
+        fullName: recipientName,
         instructions
       });
       application.emailNotifications.push({
         type: 'changes_requested',
-        recipient: instructor.email,
+        recipient: recipientEmail,
         subject: emailResult.subject || 'Action Required – Update Your UpSkillR Instructor Application',
         status: emailResult.success ? 'sent' : 'failed',
         error: emailResult.success ? '' : emailResult.error || 'Email delivery failed',
@@ -994,7 +1009,7 @@ exports.updateInactivityConfig = async (req, res) => {
     const totalDays = computeTotalThresholdDays(updated.months, updated.days);
 
     // Immediately evaluate inactivity against the newly saved threshold
-    runInactivityCheck().catch(() => {});
+    runInactivityCheck().catch(() => { });
 
     return res.status(200).json({
       success: true,

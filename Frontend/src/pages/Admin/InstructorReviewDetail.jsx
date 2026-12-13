@@ -841,8 +841,8 @@ export function InstructorReviewDetail({
                 </div>
               )}
 
-              {/* Admin Messages History Card inside Instructor / Application Overview */}
-              {(mode === 'instructor' || mode === 'application') && (
+              {/* Admin Messages History Card (only for approved instructors) */}
+              {(mode === 'instructor' || instructor?.isApproved) && (
                 <div className="admin-info-card">
                   <div className="admin-info-card-header-row">
                     <div className="admin-info-card-title">

@@ -76,6 +76,12 @@ export const Navbar = ({ user: propUser }) => {
     if (normTarget === '/') {
       return normCurrent === '/' || normCurrent === '';
     }
+    if (normTarget === '/instructors') {
+      return normCurrent.startsWith('/instructors') || /^\/(?:explore-courses|explore)\/instructor\//.test(normCurrent);
+    }
+    if (normTarget === '/explore' && /^\/(?:explore-courses|explore)\/instructor\//.test(normCurrent)) {
+      return false;
+    }
     return normCurrent.startsWith(normTarget);
   };
 
