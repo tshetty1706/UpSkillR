@@ -238,8 +238,15 @@ exports.getCourses = async (req, res) => {
     const [totalRecords, courses] = await Promise.all([
       Course.countDocuments(filter),
       Course.find(filter)
-        .populate('instructorId', 'fullName email avatar designation')
-        .select('title category level status price thumbnail certificate updatedAt createdAt instructorId')
+        .populate({
+          path: 'instructorId',
+          select: 'applicationId',
+          populate: {
+            path: 'applicationId',
+            select: 'fullName email avatar designation'
+          }
+        })
+        .select('title category level status price thumbnail certificate updatedAt createdAt instructorId instructorName')
         .sort({ updatedAt: -1, createdAt: -1 })
         .skip(skip)
         .limit(pageSize)
@@ -247,7 +254,11 @@ exports.getCourses = async (req, res) => {
     ]);
 
     const courseIds = courses.map((c) => c._id);
-    const [enrollmentCounts, reviewStats] = courseIds.length > 0
+    const instructorIds = courses
+      .map((c) => c.instructorId?._id)
+      .filter(Boolean);
+
+    const [enrollmentCounts, reviewStats, instructorApps] = courseIds.length > 0
       ? await Promise.all([
           Enrollment.aggregate([
             { $match: { courseId: { $in: courseIds } } },
@@ -256,17 +267,39 @@ exports.getCourses = async (req, res) => {
           CourseReview.aggregate([
             { $match: { courseId: { $in: courseIds } } },
             { $group: { _id: '$courseId', avgRating: { $avg: '$rating' }, reviewCount: { $sum: 1 } } }
-          ])
+          ]),
+          instructorIds.length > 0
+            ? InstructorApplication.find({ instructorId: { $in: instructorIds } })
+                .select('instructorId fullName email avatar designation')
+                .lean()
+            : Promise.resolve([])
         ])
-      : [[], []];
+      : [[], [], []];
 
     const enrMap = new Map(enrollmentCounts.map((e) => [String(e._id), e.count]));
     const revMap = new Map(reviewStats.map((r) => [String(r._id), { avgRating: r.avgRating, reviewCount: r.reviewCount }]));
+    const instAppMap = new Map(instructorApps.map((a) => [String(a.instructorId), a]));
 
     const enrichedCourses = courses.map((c) => {
       const rev = revMap.get(String(c._id)) || { avgRating: 0, reviewCount: 0 };
+      const appDoc =
+        c.instructorId?.applicationId && typeof c.instructorId.applicationId === 'object'
+          ? c.instructorId.applicationId
+          : null;
+      const instApp = appDoc || (c.instructorId?._id ? instAppMap.get(String(c.instructorId._id)) : null);
+      const hydratedInstructor = c.instructorId
+        ? {
+            _id: c.instructorId._id,
+            applicationId: appDoc?._id || c.instructorId.applicationId || null,
+            fullName: instApp?.fullName || c.instructorName || '',
+            email: instApp?.email || '',
+            avatar: instApp?.avatar || '',
+            designation: instApp?.designation || ''
+          }
+        : null;
       return {
         ...c,
+        instructorId: hydratedInstructor,
         enrollmentCount: enrMap.get(String(c._id)) || 0,
         avgRating: rev.avgRating ? Number(rev.avgRating.toFixed(1)) : 0,
         reviewCount: rev.reviewCount
@@ -292,7 +325,14 @@ exports.getCourseDetails = async (req, res) => {
   try {
     const { courseId } = req.params;
     const course = await Course.findById(courseId)
-      .populate('instructorId', 'fullName email avatar designation bio')
+      .populate({
+        path: 'instructorId',
+        select: 'applicationId',
+        populate: {
+          path: 'applicationId',
+          select: 'applicationStatus fullName email avatar designation bio'
+        }
+      })
       .lean();
 
     if (!course) {
@@ -306,7 +346,9 @@ exports.getCourseDetails = async (req, res) => {
         .sort({ createdAt: -1 })
         .lean(),
       course.instructorId?._id
-        ? InstructorApplication.findOne({ instructorId: course.instructorId._id }).select('applicationStatus').lean()
+        ? InstructorApplication.findOne({ instructorId: course.instructorId._id })
+            .select('applicationStatus fullName email avatar designation bio')
+            .lean()
         : Promise.resolve(null)
     ]);
 
@@ -320,10 +362,31 @@ exports.getCourseDetails = async (req, res) => {
     }
     const avgRating = totalReviews > 0 ? Number((ratingSum / totalReviews).toFixed(1)) : 0;
 
+    const populatedApp =
+      course.instructorId?.applicationId && typeof course.instructorId.applicationId === 'object'
+        ? course.instructorId.applicationId
+        : null;
+    const resolvedApp = populatedApp || application;
+
+    const hydratedCourse = course.instructorId
+      ? {
+          ...course,
+          instructorId: {
+            _id: course.instructorId._id,
+            applicationId: populatedApp?._id || course.instructorId.applicationId || null,
+            fullName: resolvedApp?.fullName || course.instructorName || '',
+            email: resolvedApp?.email || '',
+            avatar: resolvedApp?.avatar || '',
+            designation: resolvedApp?.designation || '',
+            bio: resolvedApp?.bio || ''
+          }
+        }
+      : course;
+
     return res.status(200).json({
       success: true,
-      course,
-      instructorApplicationStatus: application ? application.applicationStatus : null,
+      course: hydratedCourse,
+      instructorApplicationStatus: resolvedApp ? resolvedApp.applicationStatus : null,
       enrollmentCount,
       rating: {
         average: avgRating,

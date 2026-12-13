@@ -509,16 +509,18 @@ exports.getApprovedInstructors = async (req, res) => {
     const instructors = await Promise.all(
       validApproved.map(async (app) => {
         const inst = app.instructorId;
-        const safeAvatar = await resolveSafeAvatarUrl(inst.avatar || '');
+        const safeAvatar = await resolveSafeAvatarUrl(app.avatar || inst.avatar || '');
         const cStats = courseMap.get(String(inst._id)) || { totalCourses: 0, publishedCourses: 0 };
         return {
           _id: inst._id,
           applicationId: app._id,
-          fullName: inst.fullName || '',
-          email: inst.email || '',
+          fullName: app.fullName || inst.fullName || '',
+          email: app.email || inst.email || '',
           avatar: safeAvatar,
-          designation: inst.designation || app.personalInfo?.professionalTitle || '',
-          keySkills: Array.isArray(inst.keySkills) ? inst.keySkills : [],
+          designation: app.designation || inst.designation || app.personalInfo?.professionalTitle || '',
+          keySkills: Array.isArray(app.keySkills) && app.keySkills.length > 0
+            ? app.keySkills
+            : (Array.isArray(inst.keySkills) ? inst.keySkills : []),
           primaryCategory: app.coursesExpertise?.primaryCategory || '',
           applicationStatus: 'approved',
           accountStatus: inst.accountStatus || 'active',

@@ -71,18 +71,25 @@ export const DedicatedVideoEditor = ({
   const [fileName, setFileName] = useState(() => vidMeta.fileName || 'lecture-video.mp4');
   const [fileSizeDisplay, setFileSizeDisplay] = useState(() => vidMeta.fileSize || '142.4 MB • Uploaded');
   const [thumbnailUrl, setThumbnailUrl] = useState(() => {
-    if (vidMeta.thumbnailUrl) return vidMeta.thumbnailUrl;
-    if (vidMeta.thumbnails && Array.isArray(vidMeta.thumbnails) && vidMeta.thumbnails[0]) return vidMeta.thumbnails[0];
-    if (vidMeta.muxPlaybackId && !vidMeta.muxPlaybackId.startsWith('mock_')) return `https://image.mux.com/${vidMeta.muxPlaybackId}/thumbnail.jpg?time=2`;
-    return 'https://images.unsplash.com/photo-1534972195531-a756b1126f24?w=600&auto=format&fit=crop&q=80';
+    if (vidMeta.thumbnailUrl && !vidMeta.thumbnailUrl.startsWith('blob:') && !vidMeta.thumbnailUrl.includes('unsplash.com')) {
+      return vidMeta.thumbnailUrl;
+    }
+    if (vidMeta.thumbnails && Array.isArray(vidMeta.thumbnails) && vidMeta.thumbnails[0] && !vidMeta.thumbnails[0].startsWith('blob:') && !vidMeta.thumbnails[0].includes('unsplash.com')) {
+      return vidMeta.thumbnails[0];
+    }
+    if (vidMeta.muxPlaybackId && !vidMeta.muxPlaybackId.startsWith('mock_') && !vidMeta.muxPlaybackId.startsWith('stream_')) {
+      return `https://image.mux.com/${vidMeta.muxPlaybackId}/thumbnail.jpg?time=2`;
+    }
+    return '';
   });
 
   // Thumbnail options (accepting 3 extracted real frames)
   const [thumbnailOptions, setThumbnailOptions] = useState(() => {
     if (vidMeta.thumbnails && Array.isArray(vidMeta.thumbnails) && vidMeta.thumbnails.length > 0) {
-      return vidMeta.thumbnails;
+      const valid = vidMeta.thumbnails.filter((u) => u && !u.startsWith('blob:') && !u.includes('unsplash.com'));
+      if (valid.length > 0) return valid;
     }
-    if (vidMeta.thumbnailUrl) {
+    if (vidMeta.thumbnailUrl && !vidMeta.thumbnailUrl.startsWith('blob:') && !vidMeta.thumbnailUrl.includes('unsplash.com')) {
       return [vidMeta.thumbnailUrl];
     }
     if (vidMeta.muxPlaybackId && !vidMeta.muxPlaybackId.startsWith('mock_') && !vidMeta.muxPlaybackId.startsWith('stream_')) {
@@ -92,11 +99,7 @@ export const DedicatedVideoEditor = ({
         `https://image.mux.com/${vidMeta.muxPlaybackId}/thumbnail.jpg?time=30`
       ];
     }
-    return [
-      'https://images.unsplash.com/photo-1534972195531-a756b1126f24?w=600&auto=format&fit=crop&q=80',
-      'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=600&auto=format&fit=crop&q=80',
-      'https://images.unsplash.com/photo-1526379095098-d400fd0bf935?w=600&auto=format&fit=crop&q=80'
-    ];
+    return [];
   });
 
   // Upload progress & processing status
@@ -254,9 +257,15 @@ export const DedicatedVideoEditor = ({
       }
 
       if (thumbs.length > 0) {
-        setThumbnailOptions(thumbs);
-        if (!thumbnailUrl || thumbnailUrl.includes('unsplash.com')) {
-          setThumbnailUrl(thumbs[0]);
+        const hasValidCurrent =
+          thumbnailUrl && !thumbnailUrl.includes('unsplash.com') && !thumbnailUrl.startsWith('blob:');
+        if (hasValidCurrent && !thumbs.includes(thumbnailUrl)) {
+          setThumbnailOptions([thumbnailUrl, ...thumbs.slice(0, 2)]);
+        } else {
+          setThumbnailOptions(thumbs);
+          if (!hasValidCurrent) {
+            setThumbnailUrl(thumbs[0]);
+          }
         }
       }
     } catch (e) {
@@ -270,7 +279,11 @@ export const DedicatedVideoEditor = ({
       if (dur > 0) {
         setDuration(dur);
       }
-      if (!thumbnailOptions || thumbnailOptions.length === 0 || thumbnailOptions[0].includes('unsplash.com')) {
+      const needsFrames =
+        !thumbnailOptions ||
+        thumbnailOptions.length < 2 ||
+        thumbnailOptions.some((u) => !u || u.includes('unsplash.com') || u.startsWith('blob:'));
+      if (needsFrames) {
         extractFramesFromVideoElement(videoRef.current);
       }
     }
@@ -1084,11 +1097,31 @@ export const DedicatedVideoEditor = ({
                   accept="image/png,image/jpeg,image/webp,image/jpg"
                   style={{ display: 'none' }}
                   onChange={(e) => {
-                    if (e.target.files && e.target.files[0]) {
-                      const customUrl = URL.createObjectURL(e.target.files[0]);
-                      setThumbnailUrl(customUrl);
-                      markDirty();
-                    }
+                    const file = e.target.files && e.target.files[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                      const img = new Image();
+                      img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        const maxW = 800;
+                        const scale = img.width > maxW ? maxW / img.width : 1;
+                        canvas.width = Math.round(img.width * scale);
+                        canvas.height = Math.round(img.height * scale);
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                        setThumbnailUrl(dataUrl);
+                        setThumbnailOptions((prev) => [
+                          dataUrl,
+                          ...prev.filter((u) => u && u !== dataUrl && !u.startsWith('blob:') && !u.includes('unsplash.com')).slice(0, 2)
+                        ]);
+                        markDirty();
+                      };
+                      img.src = ev.target.result;
+                    };
+                    reader.readAsDataURL(file);
+                    e.target.value = '';
                   }}
                 />
                 <div
