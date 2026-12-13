@@ -136,7 +136,7 @@ exports.updateApplication = async (req, res) => {
       });
     }
 
-    if (['pending', 'submitted', 'approved', 'rejected'].includes(application.applicationStatus)) {
+    if (['pending', 'submitted', 'rejected'].includes(application.applicationStatus)) {
       return res.status(403).json({
         success: false,
         message: 'Your application cannot be modified in its current status.',
@@ -589,7 +589,7 @@ exports.submitApplication = async (req, res) => {
       });
     }
 
-    if (['pending', 'submitted', 'approved', 'rejected'].includes(application.applicationStatus)) {
+    if (['pending', 'submitted', 'rejected'].includes(application.applicationStatus)) {
       return res.status(400).json({
         success: false,
         message: `Application has already been ${application.applicationStatus === 'submitted' ? 'submitted' : application.applicationStatus}.`,

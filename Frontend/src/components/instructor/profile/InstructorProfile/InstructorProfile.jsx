@@ -29,6 +29,7 @@ export const InstructorProfile = ({ user }) => {
   const [savingQualifications, setSavingQualifications] = useState(false);
 
   // Qualifications edit mode toggle
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [isEditingQualifications, setIsEditingQualifications] = useState(false);
 
   // Document preview modal state
@@ -284,6 +285,7 @@ export const InstructorProfile = ({ user }) => {
 
       if (data.success) {
         toast.success('Profile changes saved successfully!');
+        setIsEditingProfile(false);
         localStorage.removeItem('upskillr_user');
         const storedUser = sessionStorage.getItem('upskillr_user');
         if (storedUser) {
@@ -1201,13 +1203,25 @@ export const InstructorProfile = ({ user }) => {
         {/* ──────── TAB 1: ACTIVE EDITABLE PROFILE ──────── */}
         {activeSubTab === 'profile' && (
           <form className="profile-form" onSubmit={handleSaveProfile}>
-            <div className="form-section-intro">
-              <h3 className="section-title">Personal Profile Details</h3>
-              <p className="section-subtitle">
-                This public information appears across your published courses, student inquiries, and instructor cards.
-              </p>
+            <div className="form-section-intro" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px', flexWrap: 'wrap' }}>
+              <div>
+                <h3 className="section-title">Personal Profile Details</h3>
+                <p className="section-subtitle">
+                  This public information appears across your published courses, student inquiries, and instructor cards.
+                </p>
+              </div>
+              {!isEditingProfile && (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setIsEditingProfile(true)}
+                >
+                  Edit Profile
+                </button>
+              )}
             </div>
 
+            <fieldset disabled={!isEditingProfile} style={{ border: 'none', padding: 0, margin: 0 }}>
             <div className="wizard-form-grid">
               {/* Full Name */}
               <div className="form-group span-2">
@@ -1332,18 +1346,28 @@ export const InstructorProfile = ({ user }) => {
                 </div>
               </div>
             </div>
+            </fieldset>
 
-            {/* Save Button (Matches Reference Screenshot) */}
-            <div className="profile-form-actions">
-              <button
-                type="submit"
-                className="btn btn-primary btn-save-profile"
-                disabled={savingProfile}
-              >
-                <Save size={16} />
-                <span>{savingProfile ? 'Saving Changes...' : 'Save Profile Changes'}</span>
-              </button>
-            </div>
+            {isEditingProfile && (
+              <div className="profile-form-actions">
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-save-profile"
+                  disabled={savingProfile}
+                >
+                  <Save size={16} />
+                  <span>{savingProfile ? 'Saving Changes...' : 'Save Profile Changes'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setIsEditingProfile(false)}
+                  disabled={savingProfile}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
           </form>
         )}
 

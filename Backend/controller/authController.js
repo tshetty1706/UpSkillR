@@ -2205,6 +2205,13 @@ exports.updateProfile = async (req, res) => {
         instructorUpdate,
         { new: true }
       ).select('-password -verificationOtp -resetPasswordOtp');
+      if (!updatedUser) {
+        updatedUser = await InstructorApplication.findByIdAndUpdate(
+          userId,
+          instructorUpdate,
+          { new: true }
+        ).select('-password -verificationOtp -resetPasswordOtp');
+      }
       // NOTE: InstructorApplication is intentionally NOT mutated here.
       // Routine active profile updates must not overwrite the immutable application snapshot for admin review.
     }
@@ -2446,7 +2453,7 @@ exports.getInstructorProfileAndApplication = async (req, res) => {
           yearsOfExperience: application.professionalInfo?.yearsOfExperience || '',
           linkedinUrl: application.professionalInfo?.linkedinUrl || '',
           websiteUrl: application.professionalInfo?.websiteUrl || '',
-          keySkills: instructor.keySkills || []
+          keySkills: application.keySkills || []
         },
         education: {
           degree: application.education?.degree || '',
