@@ -779,12 +779,12 @@ exports.publishCourse = async (req, res) => {
       });
     }
 
-    const totalLessons = (course.lessons?.length || 0) + (course.modules || []).reduce((acc, m) => acc + (m.lessons?.length || 0), 0);
+    const hasPublishedModule = (course.modules || []).some((m) => m.state === 'published');
 
-    if (targetStatus === 'published' && totalLessons === 0) {
+    if (targetStatus === 'published' && !hasPublishedModule) {
       return res.status(400).json({
         success: false,
-        message: 'Add at least one lesson before publishing this course.'
+        message: 'Cannot publish course: A course requires at least one published module before it can be published.'
       });
     }
 

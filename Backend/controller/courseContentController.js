@@ -112,12 +112,12 @@ const verifyCourse = async (courseId, userId) => {
 
 // Auto-Draft Qualification Checks (Rule A.2.4)
 const canPublishModule = (mod) => {
-  return Array.isArray(mod.lessons) && mod.lessons.length > 0;
+  return Array.isArray(mod.lessons) && mod.lessons.some((l) => l.state === 'published');
 };
 
 const canPublishLesson = (lesson) => {
   const items = lesson.items || [];
-  return Array.isArray(items) && items.length > 0;
+  return Array.isArray(items) && items.some((item) => item.state === 'published');
 };
 
 const canPublishItem = (item) => {
@@ -380,7 +380,7 @@ exports.updateModule = async (req, res) => {
         if (!canPublishModule(mod)) {
           return res.status(400).json({
             success: false,
-            message: 'Cannot publish module: A module requires at least one lesson before it can be published.'
+            message: 'Cannot publish module: A module requires at least one published lesson before it can be published.'
           });
         }
         mod.state = 'published';
@@ -417,7 +417,7 @@ exports.toggleModuleState = async (req, res) => {
       if (!canPublishModule(mod)) {
         return res.status(400).json({
           success: false,
-          message: 'Cannot publish module: A module requires at least one lesson before it can be published.'
+          message: 'Cannot publish module: A module requires at least one published lesson before it can be published.'
         });
       }
       mod.state = 'published';
@@ -619,7 +619,7 @@ exports.toggleLessonState = async (req, res) => {
       if (!canPublishLesson(lesson)) {
         return res.status(400).json({
           success: false,
-          message: 'Cannot publish lesson: A lesson requires at least one item before it can be published.'
+          message: 'Cannot publish lesson: A lesson requires at least one published item before it can be published.'
         });
       }
       lesson.state = 'published';

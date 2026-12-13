@@ -16,6 +16,14 @@ const instructorSchema = new mongoose.Schema({
     type: Boolean,
     default: true
   },
+  avatar: {
+    type: String,
+    default: ''
+  },
+  avatarPublicId: {
+    type: String,
+    default: ''
+  },
   isApproved: {
     type: Boolean,
     default: true

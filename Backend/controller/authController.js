@@ -2236,6 +2236,20 @@ exports.updateProfile = async (req, res) => {
   }
 };
 
+// Helper to resolve an Instructor document from either Instructor._id or InstructorApplication._id
+const resolveInstructorById = async (userId) => {
+  let instructor = await Instructor.findById(userId);
+  if (instructor) return instructor;
+
+  const app = await InstructorApplication.findById(userId).select('instructorId');
+  if (app?.instructorId) {
+    instructor = await Instructor.findById(app.instructorId);
+    if (instructor) return instructor;
+  }
+
+  return await Instructor.findOne({ applicationId: userId });
+};
+
 // 12. Upload Profile Photo
 exports.uploadProfilePhoto = async (req, res) => {
   try {
@@ -2247,7 +2261,7 @@ exports.uploadProfilePhoto = async (req, res) => {
     const role = req.user.role;
 
     const existingUser = role === 'instructor'
-      ? await Instructor.findById(userId)
+      ? await resolveInstructorById(userId)
       : await Learner.findById(userId);
     if (!existingUser) {
       return res.status(404).json({ success: false, message: 'User not found.' });
@@ -2289,10 +2303,16 @@ exports.uploadProfilePhoto = async (req, res) => {
       ).select('-password');
     } else if (role === 'instructor') {
       updatedUser = await Instructor.findByIdAndUpdate(
-        userId,
+        existingUser._id,
         { avatar: photoUrl, avatarPublicId: photoPublicId },
         { new: true }
       ).select('-password');
+      if (existingUser.applicationId) {
+        await InstructorApplication.findByIdAndUpdate(
+          existingUser.applicationId,
+          { avatar: photoUrl, avatarPublicId: photoPublicId }
+        );
+      }
     }
 
     if (!updatedUser) {
@@ -2326,7 +2346,7 @@ exports.removeProfilePhoto = async (req, res) => {
 
     // Delete existing Cloudinary or local asset if present
     const existingUser = role === 'instructor'
-      ? await Instructor.findById(userId)
+      ? await resolveInstructorById(userId)
       : await Learner.findById(userId);
 
     if (existingUser && (existingUser.avatarPublicId || existingUser.avatar)) {
@@ -2350,11 +2370,19 @@ exports.removeProfilePhoto = async (req, res) => {
         { new: true }
       ).select('-password');
     } else if (role === 'instructor') {
-      updatedUser = await Instructor.findByIdAndUpdate(
-        userId,
-        { avatar: '', avatarPublicId: '' },
-        { new: true }
-      ).select('-password');
+      updatedUser = existingUser
+        ? await Instructor.findByIdAndUpdate(
+            existingUser._id,
+            { avatar: '', avatarPublicId: '' },
+            { new: true }
+          ).select('-password')
+        : null;
+      if (existingUser?.applicationId) {
+        await InstructorApplication.findByIdAndUpdate(
+          existingUser.applicationId,
+          { avatar: '', avatarPublicId: '' }
+        );
+      }
     }
 
     if (!updatedUser) {
