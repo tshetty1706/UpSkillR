@@ -10,26 +10,29 @@ const findUserByEmail = async (email) => {
   const normalizedEmail = email.toLowerCase().trim();
   let user = await Learner.findOne({ email: normalizedEmail });
   if (user) return user;
-  return await Instructor.findOne({ email: normalizedEmail });
+  return await InstructorApplication.findOne({ email: normalizedEmail });
 };
 
 // Helper to find a user by ID across both collections
 const findUserById = async (id) => {
   let user = await Learner.findById(id);
   if (user) return user;
-  return await Instructor.findById(id);
+  user = await InstructorApplication.findById(id);
+  if (user) return user;
+  const instructor = await Instructor.findById(id).populate('applicationId');
+  return instructor?.applicationId || instructor;
 };
 
 // Helper to find a user by OAuth provider ID or email across both collections
 const findUserByOAuth = async (query) => {
   let user = await Learner.findOne(query);
   if (user) return user;
-  return await Instructor.findOne(query);
+  return await InstructorApplication.findOne(query);
 };
 
 // Helper to get Model based on role
 const getModelByRole = (role) => {
-  return role === 'instructor' ? Instructor : Learner;
+  return role === 'instructor' ? InstructorApplication : Learner;
 };
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
@@ -303,11 +306,13 @@ const sendOAuthAccountNoticeEmail = async (userEmail, provider) => {
 };
 
 // Helper to fetch canonical application status for an instructor
-const getInstructorApplicationStatus = async (instructorId) => {
+const getInstructorApplicationStatus = async (id) => {
   try {
-    const app = await InstructorApplication.findOne({ instructorId }).select('applicationStatus');
+    let app = await InstructorApplication.findById(id).select('applicationStatus');
     if (app) return app.applicationStatus;
-    const instructor = await Instructor.findById(instructorId).select('isApproved');
+    app = await InstructorApplication.findOne({ instructorId: id }).select('applicationStatus');
+    if (app) return app.applicationStatus;
+    const instructor = await Instructor.findById(id).select('isApproved');
     return instructor?.isApproved ? 'approved' : 'not_started';
   } catch (e) {
     return 'not_started';
@@ -675,7 +680,7 @@ exports.verifyOtp = async (req, res) => {
     // Hash password with bcrypt and create verified account ONLY now
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(rawPassword, salt);
-    const TargetModel = userRole === 'instructor' ? Instructor : Learner;
+    const TargetModel = getModelByRole(userRole);
 
     let newUser;
     try {
@@ -700,7 +705,9 @@ exports.verifyOtp = async (req, res) => {
           password: hashedPassword,
           role: userRole,
           authProvider: 'local',
-          isVerified: true
+          isVerified: true,
+          applicationStatus: 'draft',
+          currentSection: 1
         });
       }
     } catch (createErr) {
@@ -731,15 +738,6 @@ exports.verifyOtp = async (req, res) => {
       } catch (streakErr) {
         console.warn('Auto streak update error on signup verification:', streakErr.message);
       }
-    }
-
-    // Create initial draft application for newly registered instructor
-    if (newUser.role === 'instructor') {
-      await InstructorApplication.findOneAndUpdate(
-        { instructorId: newUser._id },
-        { $setOnInsert: { instructorId: newUser._id, applicationStatus: 'draft', currentSection: 1 } },
-        { upsert: true, new: true }
-      );
     }
 
     // Instructor application remains 'draft' — email verification never grants admin approval
@@ -1649,16 +1647,11 @@ exports.googleOAuthCallback = async (req, res) => {
           authProvider: 'google',
           googleId: googleId ? String(googleId) : undefined,
           isVerified: true,
-          avatar: picture || ''
+          avatar: picture || '',
+          applicationStatus: 'draft',
+          currentSection: 1
         });
         await user.save();
-      }
-      if (user.role === 'instructor') {
-        await InstructorApplication.findOneAndUpdate(
-          { instructorId: user._id },
-          { $setOnInsert: { instructorId: user._id, applicationStatus: 'draft', currentSection: 1 } },
-          { upsert: true, new: true }
-        );
       }
     }
 
@@ -1864,16 +1857,11 @@ exports.githubOAuthCallback = async (req, res) => {
           authProvider: 'github',
           githubId: String(githubId),
           isVerified: true,
-          avatar: avatar_url || ''
+          avatar: avatar_url || '',
+          applicationStatus: 'draft',
+          currentSection: 1
         });
         await user.save();
-      }
-      if (user.role === 'instructor') {
-        await InstructorApplication.findOneAndUpdate(
-          { instructorId: user._id },
-          { $setOnInsert: { instructorId: user._id, applicationStatus: 'draft', currentSection: 1 } },
-          { upsert: true, new: true }
-        );
       }
     }
 
@@ -1934,10 +1922,15 @@ exports.getCurrentUser = async (req, res) => {
       delete userObj.currentStreak;
       delete userObj.longestStreak;
       delete userObj.lastCheckInDate;
-      const application = await InstructorApplication.findOne({ instructorId: user._id });
+      const application = user.applicationStatus !== undefined
+        ? user
+        : await InstructorApplication.findOne({ instructorId: user._id });
+      const instructorDoc = user.instructorId
+        ? await Instructor.findById(user.instructorId).select('accountStatus pauseReason isApproved')
+        : (user.isApproved !== undefined ? user : null);
       userObj.applicationStatus = application ? application.applicationStatus : 'not_started';
-      userObj.accountStatus = user.accountStatus || 'active';
-      userObj.pauseReason = user.pauseReason || '';
+      userObj.accountStatus = instructorDoc?.accountStatus || 'active';
+      userObj.pauseReason = instructorDoc?.pauseReason || '';
       userObj.changesRequestedReason = application?.changesRequestedReason || '';
       userObj.rejectionReason = application?.rejectionReason || '';
       userObj.designation = user.designation || '';
@@ -2375,45 +2368,36 @@ exports.logout = (req, res) => {
 exports.getInstructorProfileAndApplication = async (req, res) => {
   try {
     const userId = req.user.id;
-    const instructor = await Instructor.findById(userId).select('-password -verificationOtp -resetPasswordOtp');
-    if (!instructor) {
+    let application = await InstructorApplication.findById(userId).select('-password -verificationOtp -resetPasswordOtp');
+    if (!application) {
+      application = await InstructorApplication.findOne({ instructorId: userId }).select('-password -verificationOtp -resetPasswordOtp');
+    }
+    if (!application) {
       return res.status(404).json({ success: false, message: 'Instructor not found.' });
     }
+    const instructorDoc = application.instructorId
+      ? await Instructor.findById(application.instructorId).select('accountStatus isApproved')
+      : null;
 
-    let application = await InstructorApplication.findOne({ instructorId: userId });
-    if (!application) {
-      application = await InstructorApplication.findOneAndUpdate(
-        { instructorId: userId },
-        {
-          $setOnInsert: {
-            instructorId: userId,
-            applicationStatus: 'not_started',
-            currentSection: 1
-          }
-        },
-        { new: true, upsert: true }
-      );
-    }
-
-    const appStatus = application ? application.applicationStatus : 'not_started';
+    const appStatus = application.applicationStatus || 'not_started';
 
     const profileData = {
-      _id: instructor._id,
-      id: instructor._id,
-      fullName: instructor.fullName,
-      email: instructor.email,
-      avatar: instructor.avatar || '',
-      designation: instructor.designation || '',
-      specialization: instructor.designation || '',
-      bio: instructor.bio || '',
-      keySkills: instructor.keySkills || [],
-      role: instructor.role,
-      authProvider: instructor.authProvider,
-      isVerified: instructor.isVerified,
+      _id: application.instructorId || application._id,
+      id: application.instructorId || application._id,
+      fullName: application.fullName,
+      email: application.email,
+      avatar: application.avatar || '',
+      designation: application.designation || '',
+      specialization: application.designation || '',
+      bio: application.bio || '',
+      keySkills: application.keySkills || [],
+      role: application.role,
+      authProvider: application.authProvider,
+      isVerified: application.isVerified,
       applicationStatus: appStatus,
-      accountStatus: instructor.accountStatus || 'active',
-      passwordChangedAt: instructor.passwordChangedAt,
-      createdAt: instructor.createdAt
+      accountStatus: instructorDoc?.accountStatus || 'active',
+      passwordChangedAt: application.passwordChangedAt,
+      createdAt: application.createdAt
     };
 
     let applicationData = null;
@@ -2424,16 +2408,16 @@ exports.getInstructorProfileAndApplication = async (req, res) => {
         currentSection: application.currentSection,
         submittedAt: application.submittedAt,
         personalInfo: {
-          fullName: instructor.fullName || '',
-          email: instructor.email || '',
+          fullName: application.fullName || '',
+          email: application.email || '',
           phone: application.personalInfo?.phone || '',
           country: application.personalInfo?.country || '',
           countryCode: application.personalInfo?.countryCode || '',
           professionalTitle: application.personalInfo?.professionalTitle || '',
           professionalTitleOther: application.personalInfo?.professionalTitleOther || '',
-          bio: instructor.bio || '',
+          bio: application.bio || '',
           location: application.personalInfo?.location || '',
-          photoUrl: instructor.avatar || ''
+          photoUrl: application.avatar || ''
         },
         professionalInfo: {
           currentRole: application.professionalInfo?.currentRole || '',

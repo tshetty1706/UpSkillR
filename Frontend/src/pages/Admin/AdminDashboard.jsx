@@ -43,7 +43,7 @@ const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: LayoutGrid },
   { id: 'applications', label: 'Instructor Applications', icon: UserCheck },
   { id: 'inactivity', label: 'Inactivity Monitoring', icon: Clock },
-  { id: 'instructor-messages', label: 'Instructor Messages', icon: Mail },
+  { id: 'instructor-messages', label: 'Inbox', icon: Mail },
   { id: 'announcements', label: 'Announcements', icon: Megaphone },
   { id: 'contests', label: 'Weekly Contests', icon: Trophy },
   { id: 'instructors', label: 'Instructor', icon: GraduationCap },

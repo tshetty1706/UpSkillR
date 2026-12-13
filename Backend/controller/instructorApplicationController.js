@@ -13,16 +13,17 @@ const { streamDocumentToResponse } = require('../utils/documentProxyHelper');
  */
 function hydrateApplicationWithInstructor(application, instructor) {
   const appObj = application.toObject ? application.toObject() : { ...application };
+  const source = application || instructor || {};
   appObj.personalInfo = {
     ...(appObj.personalInfo || {}),
-    fullName: instructor.fullName || '',
-    email: instructor.email || '',
-    photoUrl: instructor.avatar || '',
-    bio: instructor.bio || ''
+    fullName: source.fullName || '',
+    email: source.email || '',
+    photoUrl: source.avatar || '',
+    bio: source.bio || ''
   };
   appObj.professionalInfo = {
     ...(appObj.professionalInfo || {}),
-    keySkills: instructor.keySkills || []
+    keySkills: source.keySkills || []
   };
   return appObj;
 }
@@ -33,14 +34,18 @@ function hydrateApplicationWithInstructor(application, instructor) {
  */
 exports.getApplication = async (req, res) => {
   try {
-    const instructorId = req.user.id;
+    const userId = req.user.id;
 
-    const instructor = await Instructor.findById(instructorId);
-    if (!instructor) {
-      return res.status(404).json({ success: false, message: 'Instructor account not found.' });
+    let application = await InstructorApplication.findById(userId);
+    if (!application) {
+      application = await InstructorApplication.findOne({ instructorId: userId });
     }
-
-    let application = await InstructorApplication.findOne({ instructorId });
+    if (!application) {
+      return res.status(404).json({ success: false, message: 'Instructor application not found.' });
+    }
+    const instructor = application.instructorId
+      ? await Instructor.findById(application.instructorId)
+      : null;
 
     if (!application) {
       // Initialize fresh application companion document
@@ -72,8 +77,8 @@ exports.getApplication = async (req, res) => {
     return res.status(200).json({
       success: true,
       applicationStatus: application.applicationStatus,
-      accountStatus: instructor.accountStatus || 'active',
-      pauseReason: instructor.pauseReason || '',
+      accountStatus: instructor?.accountStatus || 'active',
+      pauseReason: instructor?.pauseReason || '',
       changesRequestedReason: application.changesRequestedReason || '',
       changesRequestedAt: application.changesRequestedAt || null,
       rejectionReason: application.rejectionReason || '',
@@ -107,11 +112,14 @@ exports.updateApplication = async (req, res) => {
       currentSection
     } = req.body;
 
-    const instructor = await Instructor.findById(instructorId);
-    if (!instructor) {
-      return res.status(404).json({ success: false, message: 'Instructor account not found.' });
+    let application = await InstructorApplication.findById(instructorId);
+    if (!application) {
+      application = await InstructorApplication.findOne({ instructorId });
     }
-    if (instructor.accountStatus === 'paused') {
+    const instructor = application?.instructorId
+      ? await Instructor.findById(application.instructorId)
+      : null;
+    if (instructor && instructor.accountStatus === 'paused') {
       return res.status(403).json({
         success: false,
         isPaused: true,
@@ -119,8 +127,6 @@ exports.updateApplication = async (req, res) => {
         message: 'Your instructor account has temporarily been paused by the administrator. Please contact the admin for further assistance.'
       });
     }
-
-    let application = await InstructorApplication.findOne({ instructorId });
 
     if (!application) {
       application = new InstructorApplication({
@@ -140,21 +146,21 @@ exports.updateApplication = async (req, res) => {
 
     // 1. Personal Information Handling
     if (personalInfo) {
-      // Canonical Instructor Updates:
+      // Canonical Application Updates:
       if (typeof personalInfo.fullName === 'string' && personalInfo.fullName.trim()) {
-        instructor.fullName = personalInfo.fullName.trim();
+        application.fullName = personalInfo.fullName.trim();
       }
       if (personalInfo.bio !== undefined && typeof personalInfo.bio === 'string') {
-        instructor.bio = personalInfo.bio.trim();
+        application.bio = personalInfo.bio.trim();
       }
       if (personalInfo.photoUrl !== undefined) {
-        instructor.avatar = personalInfo.photoUrl || '';
+        application.avatar = personalInfo.photoUrl || '';
       }
       if (personalInfo.professionalTitle !== undefined) {
         const title = personalInfo.professionalTitle?.trim() || '';
         const titleOther = personalInfo.professionalTitleOther?.trim() || '';
         const isOther = title === 'Other' || title.toLowerCase().startsWith('other');
-        instructor.designation = isOther && titleOther ? titleOther : title;
+        application.designation = isOther && titleOther ? titleOther : title;
       }
 
       // Application-specific personalInfo fields (No redundant fullName/email/bio/photoUrl)
@@ -181,7 +187,7 @@ exports.updateApplication = async (req, res) => {
         } else if (typeof professionalInfo.keySkills === 'string') {
           skills = professionalInfo.keySkills.split(',').map((s) => s.trim()).filter(Boolean);
         }
-        instructor.keySkills = skills;
+        application.keySkills = skills;
       }
 
       // Application-specific professionalInfo fields (No redundant keySkills)
@@ -241,7 +247,9 @@ exports.updateApplication = async (req, res) => {
       application.applicationStatus = 'draft';
     }
 
-    await instructor.save();
+    if (instructor) {
+      await instructor.save();
+    }
     await application.save();
 
     const hydratedApplication = hydrateApplicationWithInstructor(application, instructor);
@@ -252,13 +260,13 @@ exports.updateApplication = async (req, res) => {
       applicationStatus: application.applicationStatus,
       application: hydratedApplication,
       user: {
-        id: instructor._id,
-        fullName: instructor.fullName,
-        email: instructor.email,
-        avatar: instructor.avatar,
-        designation: instructor.designation,
-        bio: instructor.bio,
-        keySkills: instructor.keySkills,
+        id: instructor?._id || application._id,
+        fullName: instructor?.fullName || application.fullName,
+        email: instructor?.email || application.email,
+        avatar: instructor?.avatar || application.avatar,
+        designation: instructor?.designation || application.designation,
+        bio: instructor?.bio || application.bio,
+        keySkills: instructor?.keySkills || application.keySkills,
         applicationStatus: application.applicationStatus
       }
     });
@@ -552,11 +560,14 @@ exports.submitApplication = async (req, res) => {
   try {
     const instructorId = req.user.id;
 
-    const instructor = await Instructor.findById(instructorId);
-    if (!instructor) {
-      return res.status(404).json({ success: false, message: 'Instructor account not found.' });
+    let application = await InstructorApplication.findById(instructorId);
+    if (!application) {
+      application = await InstructorApplication.findOne({ instructorId });
     }
-    if (instructor.accountStatus === 'paused') {
+    const instructor = application?.instructorId
+      ? await Instructor.findById(application.instructorId)
+      : null;
+    if (instructor && instructor.accountStatus === 'paused') {
       return res.status(403).json({
         success: false,
         isPaused: true,
@@ -564,8 +575,6 @@ exports.submitApplication = async (req, res) => {
         message: 'Your instructor account has temporarily been paused by the administrator. Please contact the admin for further assistance.'
       });
     }
-
-    let application = await InstructorApplication.findOne({ instructorId });
     if (!application) {
       return res.status(400).json({
         success: false,
@@ -581,15 +590,15 @@ exports.submitApplication = async (req, res) => {
       });
     }
 
-    // Check required fields from canonical Instructor record and application
-    if (!instructor.fullName?.trim()) {
+    // Check required fields from canonical InstructorApplication record
+    if (!application.fullName?.trim()) {
       return res.status(400).json({
         success: false,
         message: 'Full Name is required before submitting your application.'
       });
     }
 
-    if (!instructor.email?.trim()) {
+    if (!application.email?.trim()) {
       return res.status(400).json({
         success: false,
         message: 'Email address is required.'
@@ -835,7 +844,7 @@ exports.deleteInstructorMessage = async (req, res) => {
 exports.submitPausedInstructorMessage = async (req, res) => {
   try {
     const instructorId = req.user.id;
-    const instructor = await Instructor.findById(instructorId).select('fullName email accountStatus');
+    const instructor = await Instructor.findById(instructorId).populate('applicationId', 'fullName email').select('accountStatus applicationId');
     if (!instructor) {
       return res.status(404).json({ success: false, message: 'Instructor account not found.' });
     }

@@ -90,11 +90,24 @@ const protect = async (req, res, next) => {
     if (decoded.role === 'learner') {
       user = await Learner.findById(decoded.id).select('passwordChangedAt deletionStatus');
     } else if (decoded.role === 'instructor') {
-      user = await Instructor.findById(decoded.id).select('passwordChangedAt accountStatus');
+      user = await InstructorApplication.findById(decoded.id).select('passwordChangedAt instructorId');
+      if (!user) {
+        const inst = await Instructor.findById(decoded.id).populate('applicationId', 'passwordChangedAt').select('accountStatus applicationId');
+        if (inst) {
+          user = {
+            _id: inst._id,
+            passwordChangedAt: inst.applicationId?.passwordChangedAt,
+            accountStatus: inst.accountStatus
+          };
+        }
+      }
     } else {
       user = await Learner.findById(decoded.id).select('passwordChangedAt deletionStatus');
       if (!user) {
-        user = await Instructor.findById(decoded.id).select('passwordChangedAt accountStatus');
+        user = await InstructorApplication.findById(decoded.id).select('passwordChangedAt instructorId');
+      }
+      if (!user) {
+        user = await Instructor.findById(decoded.id).select('accountStatus');
       }
     }
 
@@ -198,19 +211,23 @@ const requireSubmittedInstructor = async (req, res, next) => {
   }
 
   try {
-    const [instructor, application] = await Promise.all([
-      Instructor.findById(req.user.id).select('accountStatus isApproved'),
-      InstructorApplication.findOne({ instructorId: req.user.id }).select('applicationStatus')
-    ]);
+    let instructor = await Instructor.findById(req.user.id).select('accountStatus isApproved applicationId');
+    let application = await InstructorApplication.findById(req.user.id).select('applicationStatus instructorId');
+    if (!application && instructor?.applicationId) {
+      application = await InstructorApplication.findById(instructor.applicationId).select('applicationStatus instructorId');
+    }
+    if (!instructor && application?.instructorId) {
+      instructor = await Instructor.findById(application.instructorId).select('accountStatus isApproved applicationId');
+    }
 
-    if (!instructor) {
+    if (!instructor && !application) {
       return res.status(401).json({
         success: false,
         message: 'Instructor account not found.'
       });
     }
 
-    if (instructor.accountStatus === 'paused') {
+    if (instructor && instructor.accountStatus === 'paused') {
       return res.status(403).json({
         success: false,
         isPaused: true,
@@ -219,10 +236,10 @@ const requireSubmittedInstructor = async (req, res, next) => {
       });
     }
 
-    const applicationStatus = instructor.isApproved
+    const applicationStatus = instructor?.isApproved
       ? 'approved'
       : (application ? application.applicationStatus : 'not_started');
-    if (!instructor.isApproved && applicationStatus !== 'approved') {
+    if (!instructor?.isApproved && applicationStatus !== 'approved') {
       return res.status(403).json({
         success: false,
         message: 'Access denied. Your instructor application must be approved by an administrator before accessing dashboard features.',
@@ -230,7 +247,7 @@ const requireSubmittedInstructor = async (req, res, next) => {
       });
     }
     req.user.applicationStatus = applicationStatus;
-    req.user.accountStatus = instructor.accountStatus || 'active';
+    req.user.accountStatus = instructor?.accountStatus || 'active';
 
     // Track course-content mutations (videos, PDFs, resources, lessons, quizzes, assessments)
     if (

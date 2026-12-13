@@ -39,9 +39,9 @@ const findApplicationAndInstructor = async (idOrInstructorId) => {
   if (!application) {
     return { application: null, instructor: null };
   }
-  const instructor = await Instructor.findById(application.instructorId).select(
-    '-password -verificationOtp -resetPasswordOtp'
-  );
+  const instructor = application.instructorId
+    ? await Instructor.findById(application.instructorId)
+    : null;
   return { application, instructor };
 };
 
@@ -239,15 +239,18 @@ exports.saveReviewNotes = async (req, res) => {
  */
 exports.approveApplication = async (req, res) => {
   try {
-    const { application, instructor } = await findApplicationAndInstructor(req.params.id);
-    if (!application || !instructor) {
+    const { application, instructor: existingInstructor } = await findApplicationAndInstructor(req.params.id);
+    if (!application) {
       return res.status(404).json({ success: false, message: 'Instructor application not found.' });
     }
 
-    if (application.applicationStatus === 'approved') {
-      return res.status(400).json({
-        success: false,
-        message: 'This application has already been approved.'
+    if (application.applicationStatus === 'approved' && existingInstructor) {
+      const detail = await formatHydratedDetail(application, existingInstructor);
+      return res.status(200).json({
+        success: true,
+        message: 'This application has already been approved.',
+        alreadyApproved: true,
+        ...detail
       });
     }
 
@@ -274,30 +277,38 @@ exports.approveApplication = async (req, res) => {
       createdAt: now
     });
 
-    instructor.isApproved = true;
-    if (!instructor.accountStatus) {
-      instructor.accountStatus = 'active';
-    }
-    instructor.approvedAt = instructor.approvedAt || now;
-    instructor.approvedBy = adminName;
+    const instructor = await Instructor.findOneAndUpdate(
+      { applicationId: application._id },
+      {
+        $setOnInsert: {
+          applicationId: application._id,
+          role: 'instructor',
+          isVerified: true,
+          isApproved: true,
+          accountStatus: 'active',
+          approvedAt: now,
+          approvedBy: adminName
+        }
+      },
+      { upsert: true, new: true }
+    );
 
-    await instructor.save();
+    application.instructorId = instructor._id;
+    await application.save();
 
     // Send approval email only if not already delivered for this decision
     let emailResult = { success: false, skipped: true };
     const alreadySentApproval = (application.emailNotifications || []).some(
       (n) => n.type === 'approval' && n.status === 'sent'
     );
-    if (!alreadySentApproval && instructor.email) {
+    if (!alreadySentApproval && application.email) {
       emailResult = await sendInstructorApprovalEmail({
-        to: instructor.email,
-        fullName: instructor.fullName
+        to: application.email,
+        fullName: application.fullName
       });
     }
 
     const detail = await formatHydratedDetail(application, instructor);
-    // Remove transferred application from InstructorApplication after successful Instructor activation
-    await InstructorApplication.deleteOne({ _id: application._id });
     return res.status(200).json({
       success: true,
       message: emailResult.success
@@ -320,8 +331,8 @@ exports.approveApplication = async (req, res) => {
  */
 exports.rejectApplication = async (req, res) => {
   try {
-    const { application, instructor } = await findApplicationAndInstructor(req.params.id);
-    if (!application || !instructor) {
+    const { application } = await findApplicationAndInstructor(req.params.id);
+    if (!application) {
       return res.status(404).json({ success: false, message: 'Instructor application not found.' });
     }
 
@@ -329,16 +340,13 @@ exports.rejectApplication = async (req, res) => {
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
 
     let emailResult = { success: false, skipped: true };
-    if (instructor.email) {
+    if (application.email) {
       emailResult = await sendInstructorRejectionEmail({
-        to: instructor.email,
-        fullName: instructor.fullName,
+        to: application.email,
+        fullName: application.fullName,
         reason
       });
     }
-
-    instructor.isApproved = false;
-    await instructor.save();
 
     await InstructorApplication.deleteOne({ _id: application._id });
 
