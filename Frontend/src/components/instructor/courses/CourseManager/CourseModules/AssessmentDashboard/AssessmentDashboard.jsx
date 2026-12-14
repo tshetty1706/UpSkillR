@@ -46,9 +46,7 @@ export const AssessmentDashboard = ({
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   // Internal fallback state when rendered without a controlled selectedAssessmentId
-  const [internalSelectedAssessmentId, setInternalSelectedAssessmentId] = useState(() => {
-    return courseAssessments.length > 0 ? courseAssessments[0]._id : null;
-  });
+  const [internalSelectedAssessmentId, setInternalSelectedAssessmentId] = useState(null);
 
   const isControlled = controlledSelectedAssessmentId !== undefined;
   const selectedAssessmentId = isControlled ? controlledSelectedAssessmentId : internalSelectedAssessmentId;
@@ -163,12 +161,7 @@ export const AssessmentDashboard = ({
   // Sync selected assessment when assessments list updates (uncontrolled fallback)
   useEffect(() => {
     if (isControlled) return;
-    if (courseAssessments.length > 0) {
-      const exists = courseAssessments.some(a => String(a._id) === String(internalSelectedAssessmentId));
-      if (!exists) {
-        setInternalSelectedAssessmentId(courseAssessments[0]._id);
-      }
-    } else if (internalSelectedAssessmentId !== null) {
+    if (courseAssessments.length === 0 && internalSelectedAssessmentId !== null) {
       setInternalSelectedAssessmentId(null);
     }
   }, [courseAssessments, internalSelectedAssessmentId, isControlled]);
@@ -545,7 +538,7 @@ export const AssessmentDashboard = ({
                 <div className="w-16 h-16 rounded-full bg-brand/10 text-brand flex items-center justify-center mx-auto mb-4">
                   <Award size={32} />
                 </div>
-                <h3 className="text-xl font-bold text-primary">No Assessment Selected</h3>
+                {courseAssessments.length < 0 ? (<h3 className="text-xl font-bold text-primary">No Assessment Selected</h3>) : (<h3 className="text-xl font-bold text-primary">Start to create assessment</h3>)}
                 <p className="text-secondary text-sm max-w-md mx-auto mt-2">
                   Create comprehensive, module-gated assessments to evaluate learner understanding of course concepts.
                 </p>

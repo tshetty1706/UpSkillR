@@ -240,7 +240,7 @@ exports.getCourses = async (req, res) => {
       Course.find(filter)
         .populate({
           path: 'instructorId',
-          select: 'applicationId',
+          select: 'applicationId name fullName email avatar',
           populate: {
             path: 'applicationId',
             select: 'fullName email avatar designation'
@@ -291,9 +291,9 @@ exports.getCourses = async (req, res) => {
         ? {
             _id: c.instructorId._id,
             applicationId: appDoc?._id || c.instructorId.applicationId || null,
-            fullName: instApp?.fullName || c.instructorName || '',
-            email: instApp?.email || '',
-            avatar: instApp?.avatar || '',
+            fullName: instApp?.fullName || c.instructorId.fullName || c.instructorId.name || c.instructorName || '',
+            email: instApp?.email || c.instructorId.email || '',
+            avatar: instApp?.avatar || c.instructorId.avatar || '',
             designation: instApp?.designation || ''
           }
         : null;

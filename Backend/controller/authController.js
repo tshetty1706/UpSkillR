@@ -1976,7 +1976,7 @@ exports.getInstructors = async (req, res) => {
     const Enrolment = require('../model/Enrolment');
 
     // Fetch all published courses
-    const courses = await Course.find({ status: 'published' });
+    const courses = await Course.find({ status: { $in: ['published', 'completed'] } });
 
     // Aggregate unique learner IDs per courseId in a single query
     const enrolmentsGrouped = await Enrolment.aggregate([
@@ -2087,7 +2087,7 @@ exports.getPublicInstructorById = async (req, res) => {
     // Published courses belonging to this instructor
     const instCourses = await Course.find({
       instructorId: id,
-      status: 'published'
+      status: { $in: ['published', 'completed'] }
     });
 
     const courseIds = instCourses.map((c) => c._id);

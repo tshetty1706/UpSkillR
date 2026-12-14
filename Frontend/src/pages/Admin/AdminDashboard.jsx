@@ -1306,7 +1306,7 @@ export function AdminDashboard({ user, onLogout }) {
                               </div>
                             </div>
                           </td>
-                          <td>{c.instructorId?.fullName || '—'}</td>
+                          <td>{c.instructorId?.fullName || c.instructorId?.name || c.instructorName || '—'}</td>
                           <td>{c.enrollmentCount ?? 0}</td>
                           <td>
                             <span className="admin-rating-inline">

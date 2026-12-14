@@ -117,7 +117,7 @@ export const AssessmentCreationWizard = ({
     return [defaultInitialQuestion];
   });
 
-  const [activeQuestionIndex, setActiveQuestionIndex] = useState(0);
+  const [activeQuestionIndex, setActiveQuestionIndex] = useState(null);
   const [questionSearchQuery, setQuestionSearchQuery] = useState('');
 
   // ── Step 4: Assessment Settings State ──
@@ -137,7 +137,7 @@ export const AssessmentCreationWizard = ({
   const [viewingQuestion, setViewingQuestion] = useState(null);
 
   // Track active question
-  const currentQuestion = questions[activeQuestionIndex] || questions[0] || defaultInitialQuestion;
+  const currentQuestion = activeQuestionIndex !== null ? questions[activeQuestionIndex] : null;
 
   // Filtered modules in Step 1
   const filteredModules = useMemo(() => {

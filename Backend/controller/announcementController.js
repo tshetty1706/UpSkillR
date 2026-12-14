@@ -330,7 +330,7 @@ exports.getLearnerCourseAnnouncements = async (req, res) => {
 
     const announcements = await Announcement.find({
       courseId,
-      status: 'published',
+      status: { $in: ['published', 'completed'] },
       targetAudience: { $in: allowedAudiences }
     })
       .sort({ publishedAt: -1, createdAt: -1 })

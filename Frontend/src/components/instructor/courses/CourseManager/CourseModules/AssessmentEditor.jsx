@@ -27,11 +27,7 @@ export const AssessmentEditor = ({
   const [initialEditStep, setInitialEditStep] = useState(1);
 
   const [selectedAssessmentId, setSelectedAssessmentId] = useState(() => {
-    const fromUrl = getAssessmentIdFromLocation();
-    if (fromUrl && courseAssessments.some(a => String(a._id) === String(fromUrl))) {
-      return fromUrl;
-    }
-    return fromUrl || (courseAssessments.length > 0 ? courseAssessments[0]._id : null);
+    return getAssessmentIdFromLocation() || null;
   });
 
   const syncUrlToAssessment = useCallback((assessmentId) => {
@@ -72,18 +68,11 @@ export const AssessmentEditor = ({
   }, [courseAssessments]);
 
   useEffect(() => {
-    if (courseAssessments.length > 0) {
-      const exists = courseAssessments.some(a => String(a._id) === String(selectedAssessmentId));
-      if (!exists) {
-        const firstId = courseAssessments[0]._id;
-        setSelectedAssessmentId(firstId);
-        syncUrlToAssessment(firstId);
-      } else {
-        syncUrlToAssessment(selectedAssessmentId);
-      }
-    } else if (selectedAssessmentId !== null) {
+    if (courseAssessments.length === 0 && selectedAssessmentId !== null) {
       setSelectedAssessmentId(null);
       syncUrlToAssessment(null);
+    } else if (selectedAssessmentId) {
+      syncUrlToAssessment(selectedAssessmentId);
     }
   }, [courseAssessments, selectedAssessmentId, syncUrlToAssessment]);
 

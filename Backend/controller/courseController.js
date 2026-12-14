@@ -547,7 +547,7 @@ exports.getPublicCourseById = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid course ID format.' });
     }
 
-    const course = await Course.findOne({ _id: id, status: 'published' })
+    const course = await Course.findOne({ _id: id, status: { $in: ['published', 'completed'] } })
       .populate('instructorId', 'fullName avatar designation bio');
 
     if (!course) {
@@ -1821,7 +1821,7 @@ exports.getPublishedCourses = async (req, res) => {
       return res.status(200).json({ success: true, courses: courseCache.published });
     }
 
-    const filter = { status: 'published' };
+    const filter = { status: { $in: ['published', 'completed'] } };
 
     const targetInstructorId = instructorId || instructor;
     if (targetInstructorId && mongoose.Types.ObjectId.isValid(targetInstructorId)) {

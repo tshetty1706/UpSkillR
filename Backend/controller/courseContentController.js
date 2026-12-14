@@ -36,26 +36,26 @@ const cleanupItemAssets = (course, item, excludeItemId = null) => {
       !mAssetId.includes('/') &&
       !isAssetReferencedInCourse(course, mAssetId, null, excludeItemId)
     ) {
-      deleteMuxAsset(mAssetId).catch(() => {});
+      deleteMuxAsset(mAssetId).catch(() => { });
     }
     if (vUrl && vUrl.includes('cloudinary.com') && !isAssetReferencedInCourse(course, null, vUrl, excludeItemId)) {
-      deleteCloudinaryAsset(vUrl, 'video').catch(() => {});
+      deleteCloudinaryAsset(vUrl, 'video').catch(() => { });
     } else if (vUrl && vUrl.includes('/uploads/videos/') && !isAssetReferencedInCourse(course, null, vUrl, excludeItemId)) {
       try {
         const vidPath = path.join(__dirname, '..', 'uploads', 'videos', path.basename(vUrl.split(/[?#]/)[0]));
         if (fs.existsSync(vidPath)) fs.unlinkSync(vidPath);
-      } catch (e) {}
+      } catch (e) { }
     }
   } else {
     const fUrl = item.fileUrl || item.mediaUrl || '';
     if (fUrl && fUrl.includes('cloudinary.com') && !isAssetReferencedInCourse(course, null, fUrl, excludeItemId)) {
       const resType = fUrl.includes('/raw/upload/') || fUrl.toLowerCase().endsWith('.pdf') ? 'raw' : 'image';
-      deleteCloudinaryAsset(fUrl, resType).catch(() => {});
+      deleteCloudinaryAsset(fUrl, resType).catch(() => { });
     } else if (fUrl && fUrl.includes('/uploads/resources/') && !isAssetReferencedInCourse(course, null, fUrl, excludeItemId)) {
       try {
         const resPath = path.join(__dirname, '..', 'uploads', 'resources', path.basename(fUrl.split(/[?#]/)[0]));
         if (fs.existsSync(resPath)) fs.unlinkSync(resPath);
-      } catch (e) {}
+      } catch (e) { }
     }
   }
 };
@@ -88,7 +88,7 @@ const rebalanceSiblingKeys = (items) => {
 };
 
 // Helper to verify course ownership & IDOR protection (Rule E.1)
-const verifyCourse = async (courseId, userId) => {
+const verifyCourse = async (courseId, userId, allowCompleted = false) => {
   if (!mongoose.Types.ObjectId.isValid(courseId)) {
     const err = new Error('Invalid Course ID format');
     err.status = 400;
@@ -104,6 +104,11 @@ const verifyCourse = async (courseId, userId) => {
   const instId = (course.instructorId || course.instructor)?.toString();
   if (instId !== uId) {
     const err = new Error('Access denied: You are not the instructor for this course');
+    err.status = 403;
+    throw err;
+  }
+  if (!allowCompleted && course.status === 'completed') {
+    const err = new Error('Completed courses are read-only and cannot be modified.');
     err.status = 403;
     throw err;
   }
@@ -124,7 +129,7 @@ const canPublishItem = (item) => {
   const itemType = (item.type || '').toLowerCase();
   if (itemType === 'quiz') {
     const questions = item.quiz?.questions || [];
-    return Array.isArray(questions) && questions.length > 0;
+    return Array.isArray(questions) && questions.length > 2;
   }
   if (itemType === 'video') {
     return Boolean(
@@ -148,13 +153,13 @@ const canPublishItem = (item) => {
 };
 
 const canPublishAssessment = (assessment) => {
-  const hasQuestions = Array.isArray(assessment.questions) && assessment.questions.length > 0;
+  const hasQuestions = Array.isArray(assessment.questions) && assessment.questions.length > 2;
   return hasQuestions;
 };
 
 // Write-Time Visibility Recompute (Rule A.2.2 & A.2.3)
 const recomputeEffectiveVisibility = (course) => {
-  const coursePublished = course.state === 'published' || course.status === 'published';
+  const coursePublished = course.state === 'published' || course.status === 'published' || course.status === 'completed';
   course.effective_visible = coursePublished;
 
   for (const mod of course.modules || []) {
@@ -209,7 +214,7 @@ const recomputeEffectiveVisibility = (course) => {
 exports.getCurriculumTree = async (req, res) => {
   try {
     const { courseId } = req.params;
-    const course = await verifyCourse(courseId, req.user);
+    const course = await verifyCourse(courseId, req.user, true);
 
     // Sort modules by sortKey
     const sortedModules = (course.modules || [])
@@ -1122,7 +1127,7 @@ exports.toggleContentItemState = async (req, res) => {
         if (targetItem.type === 'quiz') {
           return res.status(400).json({
             success: false,
-            message: 'Cannot publish quiz: A quiz requires at least one question before it can be published.'
+            message: 'Cannot publish quiz: A quiz requires more than 3 questions  before it can be published.'
           });
         }
         if (targetItem.type === 'video') {
@@ -1733,11 +1738,11 @@ exports.toggleAssessmentState = async (req, res) => {
     }
 
     if (assessment.state === 'draft') {
-      // Must have >= 1 question to publish
-      if (!assessment.questions || assessment.questions.length === 0) {
+      // Must have > 2 questions (at least 3) to publish
+      if (!canPublishAssessment(assessment)) {
         return res.status(400).json({
           success: false,
-          message: 'Cannot publish assessment: An assessment must have at least one question.'
+          message: 'Cannot publish assessment: An assessment requires more than 2 questions (at least 3) before it can be published.'
         });
       }
       assessment.state = 'published';
