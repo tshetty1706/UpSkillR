@@ -44,7 +44,7 @@ exports.getOverview = async (req, res) => {
       Instructor.countDocuments({}),
       InstructorApplication.countDocuments({ applicationStatus: 'approved' }),
       Course.countDocuments({}),
-      Course.countDocuments({ status: 'published' }),
+      Course.countDocuments({ status: { $in: ['published', 'completed'] } }),
       Enrollment.countDocuments({}),
       InstructorApplication.countDocuments({ applicationStatus: { $in: ['submitted', 'pending'] } }),
       Learner.countDocuments({ createdAt: { $lt: startDate } }),

@@ -590,7 +590,7 @@ exports.getInstructorDetail = async (req, res) => {
       formatHydratedDetail(application, instructor),
       InstructorMessage.find({ instructorId: instructor._id, deletedByAdmin: { $ne: true } }).sort({ createdAt: -1 }).lean(),
       Course.countDocuments({ instructorId: instructor._id }),
-      Course.countDocuments({ instructorId: instructor._id, status: 'published' })
+      Course.countDocuments({ instructorId: instructor._id, status: { $in: ['published', 'completed'] } })
     ]);
 
     return res.status(200).json({

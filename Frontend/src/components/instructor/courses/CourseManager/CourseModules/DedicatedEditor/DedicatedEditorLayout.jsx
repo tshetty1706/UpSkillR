@@ -77,7 +77,7 @@ export const DedicatedEditorLayout = ({
           {/* Course Status Pill */}
           <span className={`status-pill status-${courseStatus}`}>
             <span className="status-dot" />
-            <span>{courseStatus === 'published' ? 'Published' : 'Draft'}</span>
+            <span>{courseStatus === 'completed' ? 'Completed' : courseStatus === 'published' ? 'Published' : 'Draft'}</span>
           </span>
         </div>
       </header>

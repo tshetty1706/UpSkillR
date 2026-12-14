@@ -185,7 +185,6 @@ export const InstructorExploreCourses = ({ instructorId, user }) => {
             <ArrowLeft size={16} />
             <span>All Instructors</span>
           </button>
-          <span className="nav-active-name">{instructor.fullName}</span>
         </div>
 
         {/* ═══ 1. INSTRUCTOR ABOUT HEADER CARD (APPLICATION DATA) ═══ */}

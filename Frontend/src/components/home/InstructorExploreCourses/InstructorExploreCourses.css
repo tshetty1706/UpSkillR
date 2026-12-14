@@ -68,7 +68,7 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg, 16px);
-  padding: 2rem;
+  padding: 1.5rem 2rem;
   box-shadow: var(--shadow-sm, 0 2px 8px rgba(0, 0, 0, 0.04));
   margin-bottom: 2.5rem;
   transition: all 0.25s ease;
@@ -90,7 +90,7 @@
   display: flex;
   align-items: flex-start;
   gap: 1.75rem;
-  padding-bottom: 1.75rem;
+  padding-bottom: 1.15rem;
   border-bottom: 1px solid var(--border-subtle, rgba(0, 0, 0, 0.06));
 }
 
@@ -235,8 +235,8 @@
 .instructor-about-details-grid {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
-  padding-top: 1.5rem;
+  gap: 1.25rem;
+  padding-top: 1.15rem;
 }
 
 .about-block-heading {
@@ -251,7 +251,6 @@
   line-height: 1.65;
   color: var(--text-secondary);
   margin: 0;
-  max-width: 900px;
 }
 
 .about-highlights-grid {

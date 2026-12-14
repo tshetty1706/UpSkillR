@@ -2093,9 +2093,14 @@ exports.getPublicInstructorById = async (req, res) => {
     const Course = require('../model/Course');
     const Enrolment = require('../model/Enrolment');
 
-    // Published courses belonging to this instructor
+    const candidateInstructorIds = [new mongoose.Types.ObjectId(id)];
+    if (application?._id) {
+      candidateInstructorIds.push(application._id);
+    }
+
+    // Published courses belonging to this instructor (match Instructor._id or InstructorApplication._id)
     const instCourses = await Course.find({
-      instructorId: id,
+      instructorId: { $in: candidateInstructorIds },
       status: { $in: ['published', 'completed'] }
     });
 

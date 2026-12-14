@@ -193,7 +193,7 @@ exports.normalizeVideoContentItem = normalizeVideoContentItem;
 const sanitizeCourseForLearner = (course) => {
   if (!course) return null;
   const courseObj = course.toObject ? course.toObject() : { ...course };
-  const isCoursePublished = (courseObj.status === 'published' || courseObj.state === 'published');
+  const isCoursePublished = (courseObj.status === 'published' || courseObj.state === 'published' || courseObj.status === 'completed' || courseObj.state === 'completed');
 
   // 1. Gather all published notes from course.notes, and any mod/lesson notes
   const rawCourseNotes = Array.isArray(courseObj.notes) ? courseObj.notes : [];
@@ -1827,9 +1827,20 @@ exports.getPublishedCourses = async (req, res) => {
 
     const targetInstructorId = instructorId || instructor;
     if (targetInstructorId && mongoose.Types.ObjectId.isValid(targetInstructorId)) {
+      const InstructorApplication = require('../model/InstructorApplication');
+      const appDoc = await InstructorApplication.findOne({
+        $or: [
+          { instructorId: new mongoose.Types.ObjectId(targetInstructorId) },
+          { _id: new mongoose.Types.ObjectId(targetInstructorId) }
+        ]
+      }).select('_id instructorId').lean();
+
+      const candidateIds = [targetInstructorId, new mongoose.Types.ObjectId(targetInstructorId)];
+      if (appDoc?._id) candidateIds.push(appDoc._id, String(appDoc._id));
+      if (appDoc?.instructorId) candidateIds.push(appDoc.instructorId, String(appDoc.instructorId));
+
       filter.$or = [
-        { instructorId: targetInstructorId },
-        { instructorId: new mongoose.Types.ObjectId(targetInstructorId) }
+        { instructorId: { $in: candidateIds } }
       ];
     }
 
@@ -1862,7 +1873,7 @@ exports.getPublishedCourses = async (req, res) => {
     // 1 & 2. Fetch courses, module counts, enrollment counts, and canonical review stats concurrently
     const [courses, moduleCounts, enrolmentsGrouped, reviewsGrouped] = await Promise.all([
       Course.find(filter)
-        .select('title category skillLevel language price description shortDescription certificate thumbnail instructorId instructorName rating reviewCount overviewViews status createdAt updatedAt')
+        .select('title category skillLevel language price description shortDescription certificate thumbnail instructorId instructorName rating reviewCount overviewViews status courseAssessments createdAt updatedAt')
         .populate('instructorId', 'fullName avatar designation bio')
         .sort({ createdAt: -1 })
         .lean(),
@@ -1946,8 +1957,20 @@ exports.getPublishedCourses = async (req, res) => {
         c.modulesCount = publishedModules.length;
       }
 
-      // Assessment count
-      c.assessmentCount = (c.courseAssessments || []).length;
+      // Assessment count (course-level + module-level assessments/quizzes)
+      const courseLevelAssessments = Array.isArray(c.courseAssessments)
+        ? c.courseAssessments.filter((a) => a && (!a.state || a.state === 'published' || a.status === 'published' || a.state === 'completed' || a.completed === 'completed')).length
+        : 0;
+      let moduleLevelAssessments = 0;
+      for (const mod of publishedModules) {
+        if (Array.isArray(mod.assessments)) {
+          moduleLevelAssessments += mod.assessments.filter((a) => a && (!a.state || a.state === 'published' || a.status === 'published' || a.state === 'completed' || a.status === 'completed')).length;
+        }
+        if (Array.isArray(mod.lessons)) {
+          moduleLevelAssessments += mod.lessons.filter((l) => l && (l.type === 'assessment' || l.type === 'quiz')).length;
+        }
+      }
+      c.assessmentCount = courseLevelAssessments + moduleLevelAssessments;
 
       // Total completion time calculation from lessons, videos, and assessments
       let totalDurationSeconds = 0;
@@ -2029,7 +2052,7 @@ exports.enrolInCourse = async (req, res) => {
     }
 
     const course = await Course.findById(courseId);
-    if (!course || (course.status !== 'published' && course.state !== 'published')) {
+    if (!course || (course.status !== 'published' && course.state !== 'published') || (course.status !== 'completed' && course.state !== 'completed')) {
       return res.status(404).json({ success: false, message: 'Course not available for enrolment.' });
     }
 
