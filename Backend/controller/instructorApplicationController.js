@@ -759,12 +759,27 @@ exports.previewProxy = async (req, res) => {
  * GET /api/instructor/application/messages
  * Fetches admin messages strictly belonging to the logged-in approved active instructor.
  */
+async function resolveInstructorCandidateIds(instructorId) {
+  const candidateIds = [instructorId];
+  const [instDoc, appDoc] = await Promise.all([
+    Instructor.findById(instructorId).select('applicationId').lean().catch(() => null),
+    InstructorApplication.findOne({
+      $or: [{ _id: instructorId }, { instructorId }]
+    }).select('_id instructorId').lean().catch(() => null)
+  ]);
+  if (instDoc?.applicationId) candidateIds.push(instDoc.applicationId);
+  if (appDoc?._id) candidateIds.push(appDoc._id);
+  if (appDoc?.instructorId) candidateIds.push(appDoc.instructorId);
+  return candidateIds;
+}
+
 exports.getInstructorMessages = async (req, res) => {
   try {
-    const instructorId = req.user.id;
+    const candidateIds = await resolveInstructorCandidateIds(req.user.id);
+
     const [messages, unreadCount] = await Promise.all([
-      InstructorMessage.find({ instructorId, deletedByInstructor: { $ne: true } }).sort({ createdAt: -1 }).lean(),
-      InstructorMessage.countDocuments({ instructorId, deletedByInstructor: { $ne: true }, isReadByInstructor: false })
+      InstructorMessage.find({ instructorId: { $in: candidateIds }, deletedByInstructor: { $ne: true } }).sort({ createdAt: -1 }).lean(),
+      InstructorMessage.countDocuments({ instructorId: { $in: candidateIds }, deletedByInstructor: { $ne: true }, isReadByInstructor: false })
     ]);
     return res.status(200).json({
       success: true,
@@ -782,20 +797,20 @@ exports.getInstructorMessages = async (req, res) => {
  */
 exports.markInstructorMessageRead = async (req, res) => {
   try {
-    const instructorId = req.user.id;
+    const candidateIds = await resolveInstructorCandidateIds(req.user.id);
     const { id } = req.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ success: false, message: 'Invalid message ID.' });
     }
     const msg = await InstructorMessage.findOneAndUpdate(
-      { _id: id, instructorId },
+      { _id: id, instructorId: { $in: candidateIds } },
       { $set: { isReadByInstructor: true, readAt: new Date() } },
       { new: true }
     );
     if (!msg) {
       return res.status(404).json({ success: false, message: 'Message not found.' });
     }
-    const unreadCount = await InstructorMessage.countDocuments({ instructorId, isReadByInstructor: false });
+    const unreadCount = await InstructorMessage.countDocuments({ instructorId: { $in: candidateIds }, isReadByInstructor: false });
     return res.status(200).json({ success: true, unreadCount, messageRecord: msg });
   } catch (error) {
     console.error('markInstructorMessageRead error:', error);
@@ -808,9 +823,9 @@ exports.markInstructorMessageRead = async (req, res) => {
  */
 exports.markAllInstructorMessagesRead = async (req, res) => {
   try {
-    const instructorId = req.user.id;
+    const candidateIds = await resolveInstructorCandidateIds(req.user.id);
     await InstructorMessage.updateMany(
-      { instructorId, isReadByInstructor: false },
+      { instructorId: { $in: candidateIds }, isReadByInstructor: false },
       { $set: { isReadByInstructor: true, readAt: new Date() } }
     );
     return res.status(200).json({ success: true, unreadCount: 0 });
@@ -826,12 +841,12 @@ exports.markAllInstructorMessagesRead = async (req, res) => {
  */
 exports.deleteInstructorMessage = async (req, res) => {
   try {
-    const instructorId = req.user.id;
+    const candidateIds = await resolveInstructorCandidateIds(req.user.id);
     const { id } = req.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ success: false, message: 'Invalid message ID.' });
     }
-    const msg = await InstructorMessage.findOne({ _id: id, instructorId });
+    const msg = await InstructorMessage.findOne({ _id: id, instructorId: { $in: candidateIds } });
     if (!msg || msg.deletedByInstructor) {
       return res.status(404).json({ success: false, message: 'Message not found.' });
     }

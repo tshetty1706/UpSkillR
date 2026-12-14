@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import Hls from 'hls.js';
 import {
   ArrowLeft,
   UploadCloud,
@@ -49,6 +50,7 @@ export const DedicatedVideoEditor = ({
   toast
 }) => {
   // ── Form State ──
+  const isCourseCompleted = (course?.status || course?.state || '').toLowerCase() === 'completed';
   const isEditingExisting = Boolean((initialItem?._id || initialItem?.itemId || initialItem?.id) && !initialItem?.isNewUnsaved);
   const itemId = (!initialItem?.isNewUnsaved) ? (initialItem?._id || initialItem?.itemId || initialItem?.id || null) : null;
 
@@ -382,6 +384,11 @@ export const DedicatedVideoEditor = ({
 
     const validExtensions = ['.mp4', '.mov', '.webm', '.avi', '.mkv'];
     const hasValidExt = validExtensions.some((ext) => file.name.toLowerCase().endsWith(ext));
+    if (isCourseCompleted) {
+      toast?.error?.('Cannot replace video when the course is declared as completed.');
+      return;
+    }
+
     if (!file.type.startsWith('video/') && !hasValidExt) {
       toast?.error?.('Please select a valid video file (MP4, MOV, WebM, AVI, MKV).');
       return;
@@ -425,7 +432,7 @@ export const DedicatedVideoEditor = ({
     }
 
     try {
-      const token = sessionStorage.getItem('upskillr_token') || localStorage.getItem('upskillr_token');
+      const token = sessionStorage.getItem('upskillr_token') || localStorage.getItem('upskillr_token') || localStorage.getItem('token');
       const rawAuthHeaders = token ? { Authorization: `Bearer ${token}` } : getAuthHeader();
       const authHeaders = { ...rawAuthHeaders };
       delete authHeaders['Content-Type'];
@@ -436,6 +443,7 @@ export const DedicatedVideoEditor = ({
           'Content-Type': 'application/json',
           ...authHeaders
         },
+        credentials: 'include',
         body: JSON.stringify({ type: 'video' })
       });
       const credData = await credRes.json();
@@ -678,12 +686,39 @@ export const DedicatedVideoEditor = ({
     if (onBack) onBack();
   };
 
+  const [useHlsFallback, setUseHlsFallback] = useState(false);
+
   // Determine playable video stream source (prefer local blob/uploaded file)
   const activeVideoSrc = (externalUrl && (externalUrl.startsWith('blob:') || (externalUrl.startsWith('http') && !externalUrl.includes('stream.mux.com'))))
     ? externalUrl
     : (muxPlaybackId && !muxPlaybackId.startsWith('mock_') && !muxPlaybackId.startsWith('stream_') && !muxPlaybackId.startsWith('asset_') && !muxPlaybackId.startsWith('upload_'))
-      ? `https://stream.mux.com/${muxPlaybackId}/capped-1080p.mp4`
+      ? (useHlsFallback
+        ? `https://stream.mux.com/${muxPlaybackId}.m3u8`
+        : `https://stream.mux.com/${muxPlaybackId}/capped-1080p.mp4`)
       : externalUrl || '';
+
+  useEffect(() => {
+    setUseHlsFallback(false);
+  }, [muxPlaybackId, externalUrl]);
+
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (!videoEl || !activeVideoSrc || !activeVideoSrc.includes('.m3u8')) return;
+
+    if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
+      videoEl.src = activeVideoSrc;
+      return;
+    }
+
+    if (Hls.isSupported()) {
+      const hls = new Hls();
+      hls.loadSource(activeVideoSrc);
+      hls.attachMedia(videoEl);
+      return () => {
+        hls.destroy();
+      };
+    }
+  }, [activeVideoSrc]);
 
   // Ruler tick intervals
   const totalDuration = duration || 564;
@@ -756,11 +791,19 @@ export const DedicatedVideoEditor = ({
             <button
               type="button"
               className="dve-btn-replace-outline"
-              onClick={() => fileInputRef.current?.click()}
-              title="Replace or upload a new video file"
+              disabled={isCourseCompleted || isUploading}
+              onClick={() => {
+                if (isCourseCompleted) {
+                  toast?.error?.('Cannot replace video when the course is declared as completed.');
+                  return;
+                }
+                fileInputRef.current?.click();
+              }}
+              title={isCourseCompleted ? 'Cannot replace video in a completed course' : 'Replace or upload a new video file'}
+              style={isCourseCompleted ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
             >
               <UploadCloud size={16} />
-              <span>Replace Video</span>
+              <span>{isUploading ? 'Uploading...' : 'Replace Video'}</span>
             </button>
 
             {/* Hidden Video File Input */}
@@ -779,7 +822,35 @@ export const DedicatedVideoEditor = ({
 
           {/* Video Player Card */}
           <div className="dve-player-card">
-            <div className="dve-player-viewport" onClick={() => setShowSettingsMenu(false)}>
+            <div className="dve-player-viewport" onClick={() => setShowSettingsMenu(false)} style={{ position: 'relative' }}>
+              {isUploading && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    zIndex: 20,
+                    background: 'rgba(10, 15, 13, 0.85)',
+                    backdropFilter: 'blur(4px)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '12px',
+                    color: '#fff',
+                    padding: '24px',
+                    textAlign: 'center'
+                  }}
+                >
+                  <RefreshCw size={32} className="spin" style={{ animation: 'spin 1s linear infinite', color: '#22c55e' }} />
+                  <div style={{ fontWeight: 600, fontSize: '1rem' }}>
+                    {uploadStatusText || 'Uploading new video...'}
+                  </div>
+                  <div style={{ width: '220px', height: '6px', background: 'rgba(255,255,255,0.15)', borderRadius: '999px', overflow: 'hidden' }}>
+                    <div style={{ width: `${uploadProgress}%`, height: '100%', background: '#22c55e', transition: 'width 0.3s ease' }} />
+                  </div>
+                  <div style={{ fontSize: '0.85rem', opacity: 0.8 }}>{uploadProgress}%</div>
+                </div>
+              )}
               {activeVideoSrc ? (
                 <video
                   key={activeVideoSrc}
@@ -787,7 +858,7 @@ export const DedicatedVideoEditor = ({
                   className="dve-main-video-el"
                   crossOrigin="anonymous"
                   poster={thumbnailUrl}
-                  src={activeVideoSrc}
+                  src={activeVideoSrc.includes('.m3u8') ? undefined : activeVideoSrc}
                   preload="metadata"
                   playsInline
                   onTimeUpdate={handleTimeUpdate}
@@ -795,7 +866,12 @@ export const DedicatedVideoEditor = ({
                   onPlay={() => setIsPlaying(true)}
                   onPause={() => setIsPlaying(false)}
                   onEnded={() => setIsPlaying(false)}
-                  onError={() => setIsPlaying(false)}
+                  onError={() => {
+                    if (activeVideoSrc.includes('capped-1080p.mp4') && !useHlsFallback) {
+                      setUseHlsFallback(true);
+                    }
+                    setIsPlaying(false);
+                  }}
                   onClick={(e) => {
                     e.stopPropagation();
                     togglePlayPause();
@@ -1251,10 +1327,18 @@ export const DedicatedVideoEditor = ({
               <button
                 type="button"
                 className="dve-btn-banner-replace"
-                onClick={() => fileInputRef.current?.click()}
-                title="Replace or upload a new video file"
+                disabled={isCourseCompleted || isUploading}
+                onClick={() => {
+                  if (isCourseCompleted) {
+                    toast?.error?.('Cannot replace video when the course is declared as completed.');
+                    return;
+                  }
+                  fileInputRef.current?.click();
+                }}
+                title={isCourseCompleted ? 'Cannot replace video in a completed course' : 'Replace or upload a new video file'}
+                style={isCourseCompleted ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
               >
-                Replace Video
+                {isUploading ? 'Uploading...' : 'Replace Video'}
               </button>
             </div>
           </div>

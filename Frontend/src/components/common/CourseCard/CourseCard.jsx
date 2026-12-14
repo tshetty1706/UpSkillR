@@ -34,7 +34,6 @@ export const CourseCard = ({
 }) => {
   const publishedModCount = course.moduleCount ?? course.modulesCount ?? (course.modules ? course.modules.filter(m => m.state === 'published' || m.status === 'published').length : 0);
   const assessmentCount = course.assessmentCount ?? (course.courseAssessments ? course.courseAssessments.length : 0);
-  const durationText = course.formattedDuration || 'Duration unavailable';
   const hasCertificate = isCourseCertificateEnabled(course);
   const descriptionText = course.description || course.shortDescription || '';
   const learnersCount = course.learnersCount ?? 0;
@@ -173,11 +172,6 @@ export const CourseCard = ({
             <div className="course-stat-item" title={`${assessmentCount} course assessments`}>
               <FileText size={13} className="stat-icon" />
               <span>{assessmentCount} {assessmentCount === 1 ? 'Assessment' : 'Assessments'}</span>
-            </div>
-            <span className="course-stat-divider">|</span>
-            <div className="course-stat-item" title={`Estimated completion time: ${durationText}`}>
-              <Clock size={13} className="stat-icon" />
-              <span>{durationText}</span>
             </div>
           </div>
         )}

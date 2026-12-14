@@ -44,6 +44,8 @@ export const CourseOverviewPage = ({ courseId, user = null }) => {
     const token = sessionStorage.getItem('upskillr_token');
     if (!token) return;
     try {
+      const storedUser = JSON.parse(sessionStorage.getItem('upskillr_user') || '{}');
+      if ((storedUser?.role || '').toLowerCase() !== 'learner') return;
       const res = await fetch('http://localhost:5000/api/courses/learner/my-enrolments', {
         headers: { Authorization: `Bearer ${token}` }
       });

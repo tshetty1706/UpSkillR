@@ -38,6 +38,18 @@ exports.createIssue = async (req, res) => {
       isReadByInstructor: false
     });
 
+    await Notification.create({
+      recipientId: course.instructorId,
+      courseId,
+      courseTitle: course.title || '',
+      type: 'ISSUE_REPORTED',
+      section: 'general',
+      issueId: String(issue._id),
+      referenceId: String(issue._id),
+      title: 'New Issue Reported by Learner',
+      message: `A learner reported an issue in "${course.title || 'your course'}": ${description.trim().slice(0, 120)}`
+    }).catch((err) => console.warn('Issue reported notification error:', err.message));
+
     return res.status(201).json({
       success: true,
       message: 'Issue reported successfully.',

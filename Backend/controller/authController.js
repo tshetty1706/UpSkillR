@@ -1997,9 +1997,21 @@ exports.getInstructors = async (req, res) => {
     });
 
     const instructorsWithStats = instructors.map((inst) => {
+      const app = (inst.applicationId && inst.applicationId.fullName)
+        ? inst.applicationId
+        : (appByInstructorId[inst._id.toString()] || inst.applicationId || {});
+
+      const candidateIds = new Set(
+        [
+          inst._id?.toString(),
+          inst.applicationId?._id?.toString() || (typeof inst.applicationId === 'string' ? inst.applicationId : inst.applicationId?.toString()),
+          app._id?.toString()
+        ].filter(Boolean)
+      );
+
       // Filter courses belonging to this instructor
       const instCourses = courses.filter(
-        (c) => c.instructorId && c.instructorId.toString() === inst._id.toString()
+        (c) => c.instructorId && candidateIds.has(c.instructorId.toString())
       );
 
       const uniqueLearnerIds = new Set();
@@ -2024,9 +2036,6 @@ exports.getInstructors = async (req, res) => {
         ? Math.round((totalRatingsSum / ratedCoursesCount) * 10) / 10
         : null;
 
-      const app = (inst.applicationId && inst.applicationId.fullName)
-        ? inst.applicationId
-        : (appByInstructorId[inst._id.toString()] || inst.applicationId || {});
       const keySkills = (inst.keySkills && inst.keySkills.length > 0)
         ? inst.keySkills
         : (app.keySkills || []);

@@ -1867,7 +1867,7 @@ export function AdminDashboard({ user, onLogout }) {
             <div className="admin-announcements-wrap">
               <div className="admin-page-header">
                 <div>
-                  <h1 className="admin-page-title">Instructor Messages</h1>
+                  <h1 className="admin-page-title">Inbox</h1>
                   <p className="admin-page-subtitle">Read-only messages submitted by paused instructors.</p>
                 </div>
               </div>

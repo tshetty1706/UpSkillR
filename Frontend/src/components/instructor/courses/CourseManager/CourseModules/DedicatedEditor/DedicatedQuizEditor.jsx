@@ -882,21 +882,6 @@ export const DedicatedQuizEditor = ({
           </div>
 
           <div className="dqe-header-right">
-            <div
-              className={`dqe-status-pill ${publicationStatus}`}
-              onClick={() => {
-                const nextStatus = publicationStatus === 'published' ? 'draft' : 'published';
-                setPublicationStatus(nextStatus);
-                markDirty();
-                toast?.info?.(`Marked as ${nextStatus}. Remember to save.`);
-              }}
-              title="Click to toggle publication status"
-            >
-              <span className="dqe-status-dot" />
-              <span className="dqe-status-label">
-                {publicationStatus === 'published' ? 'Published' : 'Draft'}
-              </span>
-            </div>
 
             <button
               type="button"

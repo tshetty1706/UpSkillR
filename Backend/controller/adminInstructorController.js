@@ -647,6 +647,16 @@ exports.sendMessageToInstructor = async (req, res) => {
       emailStatus: isPaused ? 'failed' : 'not_applicable'
     });
 
+    const Notification = require('../model/Notification');
+    await Notification.create({
+      recipientId: instructor._id,
+      type: 'ADMIN_MESSAGE',
+      section: 'general',
+      referenceId: String(createdMessage._id),
+      title: subject ? `Message from Admin: ${subject}` : 'New Message from Admin',
+      message: messageText.slice(0, 160)
+    }).catch((err) => console.warn('Admin message notification error:', err.message));
+
     let emailSent = false;
     let emailError = '';
 
@@ -1039,7 +1049,7 @@ exports.getPausedInstructorMessages = async (req, res) => {
     const pageSize = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
     const search = (req.query.search || '').trim();
 
-    const filter = { deletedByAdmin: { $ne: true } };
+    const filter = { senderRole: 'instructor', deletedByAdmin: { $ne: true } };
     if (search) {
       filter.$or = [
         { senderName: { $regex: search, $options: 'i' } },

@@ -211,13 +211,32 @@ exports.notifyStudentsOnNewContent = async ({
  * GET /api/learners/me/notifications
  * Retrieves unread and recent notifications for the logged-in learner.
  */
+async function resolveRecipientIds(user) {
+  const userId = user.id;
+  const candidateIds = [userId];
+  if ((user.role || '').toLowerCase() === 'instructor') {
+    const Instructor = require('../model/Instructor');
+    const InstructorApplication = require('../model/InstructorApplication');
+    const [instDoc, appDoc] = await Promise.all([
+      Instructor.findById(userId).select('applicationId').lean().catch(() => null),
+      InstructorApplication.findOne({
+        $or: [{ _id: userId }, { instructorId: userId }]
+      }).select('_id instructorId').lean().catch(() => null)
+    ]);
+    if (instDoc?.applicationId) candidateIds.push(instDoc.applicationId);
+    if (appDoc?._id) candidateIds.push(appDoc._id);
+    if (appDoc?.instructorId) candidateIds.push(appDoc.instructorId);
+  }
+  return candidateIds;
+}
+
 exports.getLearnerNotifications = async (req, res) => {
   try {
-    const learnerId = req.user.id;
+    const candidateIds = await resolveRecipientIds(req.user);
 
     const [unreadCount, rawNotifications] = await Promise.all([
-      Notification.countDocuments({ recipientId: learnerId, isRead: false }),
-      Notification.find({ recipientId: learnerId })
+      Notification.countDocuments({ recipientId: { $in: candidateIds }, isRead: false }),
+      Notification.find({ recipientId: { $in: candidateIds } })
         .sort({ isRead: 1, createdAt: -1 })
         .limit(30)
         .lean()
@@ -247,7 +266,7 @@ exports.getLearnerNotifications = async (req, res) => {
  */
 exports.markNotificationAsRead = async (req, res) => {
   try {
-    const learnerId = req.user.id;
+    const candidateIds = await resolveRecipientIds(req.user);
     const { id } = req.params;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -255,7 +274,7 @@ exports.markNotificationAsRead = async (req, res) => {
     }
 
     const notification = await Notification.findOneAndUpdate(
-      { _id: id, recipientId: learnerId },
+      { _id: id, recipientId: { $in: candidateIds } },
       { $set: { isRead: true, readAt: new Date() } },
       { new: true }
     );
@@ -284,10 +303,10 @@ exports.markNotificationAsRead = async (req, res) => {
  */
 exports.markAllNotificationsAsRead = async (req, res) => {
   try {
-    const learnerId = req.user.id;
+    const candidateIds = await resolveRecipientIds(req.user);
 
     await Notification.updateMany(
-      { recipientId: learnerId, isRead: false },
+      { recipientId: { $in: candidateIds }, isRead: false },
       { $set: { isRead: true, readAt: new Date() } }
     );
 

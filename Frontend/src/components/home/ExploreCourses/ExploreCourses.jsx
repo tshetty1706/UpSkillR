@@ -4,7 +4,7 @@ import { API_BASE } from '../../../config/api';
 const EXPLORE_CACHE_TTL_MS = 60 * 1000;
 let exploreCoursesCache = { courses: null, timestamp: 0 };
 import {
-  BookOpen, Search, Sparkles, SlidersHorizontal, BarChart2, ChevronRight, ChevronDown, ChevronUp, X
+  BookOpen, Search, Sparkles, Tag, BarChart2, ArrowUpDown, ChevronRight, X
 } from 'lucide-react';
 import './ExploreCourses.css';
 import { useToast } from '../../../context/ToastContext';
@@ -22,7 +22,6 @@ export const ExploreCourses = () => {
   const [selectedStatus, setSelectedStatus] = useState('all');
   const [selectedPrice, setSelectedPrice] = useState('all');
   const [sortBy, setSortBy] = useState('relevant');
-  const [showFiltersPanel, setShowFiltersPanel] = useState(false);
   const [enrolledMap, setEnrolledMap] = useState({});
   const [bookmarksMap, setBookmarksMap] = useState({});
   const categoryScrollRef = useRef(null);
@@ -74,6 +73,8 @@ export const ExploreCourses = () => {
     try {
       const token = sessionStorage.getItem('upskillr_token');
       if (!token) return;
+      const storedUser = JSON.parse(sessionStorage.getItem('upskillr_user') || '{}');
+      if ((storedUser?.role || '').toLowerCase() !== 'learner') return;
       const response = await fetch('http://localhost:5000/api/courses/learner/my-enrolments', {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -233,22 +234,25 @@ export const ExploreCourses = () => {
         {/* Filter Bar */}
         <div className="explore-toolbar-top">
           <div className="explore-toolbar-filters">
-            <button
-              type="button"
-              className={`btn btn-outline toolbar-btn ${showFiltersPanel ? 'active' : ''}`}
-              onClick={() => setShowFiltersPanel((prev) => !prev)}
-              aria-expanded={showFiltersPanel}
-            >
-              <SlidersHorizontal size={14} />
-              <span>Filter</span>
-              {showFiltersPanel ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
+            <div className="toolbar-select-wrap">
+              <Tag size={15} className="toolbar-select-icon" />
+              <select
+                aria-label="Filter by price"
+                className="toolbar-select"
+                value={selectedPrice}
+                onChange={(e) => setSelectedPrice(e.target.value)}
+              >
+                <option value="all">All Prices</option>
+                <option value="free">Free</option>
+                <option value="paid">Paid</option>
+              </select>
+            </div>
 
             <div className="toolbar-select-wrap">
-              <BarChart2 size={14} className="toolbar-select-icon" />
+              <BarChart2 size={15} className="toolbar-select-icon" />
               <select
                 aria-label="Filter by level"
-                className="btn btn-outline toolbar-btn toolbar-select"
+                className="toolbar-select"
                 value={selectedLevel}
                 onChange={(e) => setSelectedLevel(e.target.value)}
               >
@@ -260,10 +264,10 @@ export const ExploreCourses = () => {
             </div>
 
             <div className="toolbar-select-wrap">
-              <BookOpen size={14} className="toolbar-select-icon" />
+              <BookOpen size={15} className="toolbar-select-icon" />
               <select
                 aria-label="Filter by course status"
-                className="btn btn-outline toolbar-btn toolbar-select"
+                className="toolbar-select"
                 value={selectedStatus}
                 onChange={(e) => setSelectedStatus(e.target.value)}
               >
@@ -273,10 +277,25 @@ export const ExploreCourses = () => {
               </select>
             </div>
 
+            <div className="toolbar-select-wrap">
+              <ArrowUpDown size={15} className="toolbar-select-icon" />
+              <select
+                aria-label="Sort courses"
+                className="toolbar-select"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+              >
+                <option value="relevant">Most relevant</option>
+                <option value="popular">Most popular</option>
+                <option value="rating">Highest rated</option>
+                <option value="newest">Newest</option>
+              </select>
+            </div>
+
             {hasActiveFilters && (
               <button
                 type="button"
-                className="btn btn-outline toolbar-btn"
+                className="toolbar-clear-btn"
                 onClick={clearAllFilters}
               >
                 <X size={14} />
@@ -285,41 +304,10 @@ export const ExploreCourses = () => {
             )}
           </div>
 
-          <div className="explore-toolbar-sort">
-            <select
-              aria-label="Sort courses"
-              className="btn btn-outline toolbar-btn toolbar-select"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-            >
-              <option value="relevant">Most relevant</option>
-              <option value="popular">Most popular</option>
-              <option value="rating">Highest rated</option>
-              <option value="newest">Newest</option>
-            </select>
-          </div>
+          <span className="explore-results-count">
+            Showing {filteredCourses.length} {filteredCourses.length === 1 ? 'course' : 'courses'}
+          </span>
         </div>
-
-        {showFiltersPanel && (
-          <div className="explore-toolbar-top" style={{ marginTop: '-8px', paddingTop: '8px', gap: '10px', flexWrap: 'wrap' }}>
-            <div className="explore-toolbar-filters">
-              <span style={{ fontSize: '0.85rem', opacity: 0.75, marginRight: '4px' }}>Price:</span>
-              {['all', 'free', 'paid'].map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  className={`chip ${selectedPrice === p ? 'active' : ''}`}
-                  onClick={() => setSelectedPrice(p)}
-                >
-                  {p === 'all' ? 'All' : p === 'free' ? 'Free' : 'Paid'}
-                </button>
-              ))}
-            </div>
-            <span style={{ fontSize: '0.85rem', opacity: 0.75 }}>
-              Showing {filteredCourses.length} {filteredCourses.length === 1 ? 'course' : 'courses'}
-            </span>
-          </div>
-        )}
 
         <div className="explore-toolbar-bottom">
           <div className="category-chips-scroll" ref={categoryScrollRef}>

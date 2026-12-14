@@ -1862,7 +1862,7 @@ exports.getPublishedCourses = async (req, res) => {
     // 1 & 2. Fetch courses, module counts, enrollment counts, and canonical review stats concurrently
     const [courses, moduleCounts, enrolmentsGrouped, reviewsGrouped] = await Promise.all([
       Course.find(filter)
-        .select('title category skillLevel language price description shortDescription certificate thumbnail instructorId instructorName rating reviewCount overviewViews createdAt updatedAt')
+        .select('title category skillLevel language price description shortDescription certificate thumbnail instructorId instructorName rating reviewCount overviewViews status createdAt updatedAt')
         .populate('instructorId', 'fullName avatar designation bio')
         .sort({ createdAt: -1 })
         .lean(),
@@ -3717,10 +3717,23 @@ exports.getPublicCourseOverview = async (req, res) => {
 
     let instructorProfile = null;
     if (instructorUser) {
+      let resolvedPhoto = instructorUser.avatar || instructorUser.profilePhoto || '';
+      if (!resolvedPhoto && course.instructorId) {
+        const appDoc = await InstructorApplication.findOne({
+          $or: [
+            { _id: course.instructorId },
+            { instructorId: course.instructorId },
+            ...(instructorUser.email ? [{ email: instructorUser.email }] : [])
+          ]
+        }).select('profilePhoto avatar').lean();
+        if (appDoc) {
+          resolvedPhoto = appDoc.profilePhoto || appDoc.avatar || '';
+        }
+      }
       instructorProfile = {
         name: instructorUser.fullName,
-        profilePhoto: instructorUser.avatar || instructorUser.profilePhoto || '',
-        avatar: instructorUser.avatar || instructorUser.profilePhoto || '',
+        profilePhoto: resolvedPhoto,
+        avatar: resolvedPhoto,
         bio: instructorUser.bio || '',
         headline: instructorUser.headline || 'UpSkillr Instructor',
         email: instructorUser.email

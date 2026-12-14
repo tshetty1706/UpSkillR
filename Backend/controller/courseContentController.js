@@ -1742,7 +1742,7 @@ exports.toggleAssessmentState = async (req, res) => {
       if (!canPublishAssessment(assessment)) {
         return res.status(400).json({
           success: false,
-          message: 'Cannot publish assessment: An assessment requires more than 2 questions (at least 3) before it can be published.'
+          message: 'Cannot publish assessment: An assessment requires at least 3 questions before it can be published.'
         });
       }
       assessment.state = 'published';

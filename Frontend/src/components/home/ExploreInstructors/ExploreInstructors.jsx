@@ -44,13 +44,20 @@ export const ExploreInstructors = () => {
     window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path } }));
   };
 
+  const defaultExpertiseTags = [
+    'React', 'Node.js', 'MongoDB', 'Express.js', 'JavaScript', 'Python',
+    'Java', 'TypeScript', 'Data Science', 'Machine Learning', 'UI/UX Design',
+    'AWS', 'Docker', 'SQL', 'Next.js', 'HTML/CSS'
+  ];
+
   const expertiseOptions = Array.from(
-    new Set(
-      instructors.flatMap((inst) =>
+    new Set([
+      ...instructors.flatMap((inst) =>
         Array.isArray(inst?.expertise) ? inst.expertise.filter(Boolean) : []
-      )
-    )
-  ).slice(0, 12);
+      ),
+      ...defaultExpertiseTags
+    ])
+  ).slice(0, 24);
 
   const filteredInstructors = instructors
     .filter((inst) => {

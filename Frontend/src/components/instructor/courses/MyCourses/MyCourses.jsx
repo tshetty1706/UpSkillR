@@ -15,7 +15,7 @@ import './MyCourses.css';
 import { CourseThumbnail } from '../../../common/CourseThumbnail';
 
 export const MyCourses = ({ courses, onNavigate, onPublishToggle }) => {
-  const [filterStatus, setFilterStatus] = useState('all'); // 'all' | 'published' | 'draft'
+  const [filterStatus, setFilterStatus] = useState('all'); // 'all' | 'published' | 'completed' | 'draft'
   const [searchQuery, setSearchQuery] = useState('');
 
   const filteredCourses = courses.filter((course) => {
@@ -31,6 +31,9 @@ export const MyCourses = ({ courses, onNavigate, onPublishToggle }) => {
 
   const publishedCount = courses.filter(
     (c) => (c.status || c.state || '').toLowerCase() === 'published'
+  ).length;
+  const completedCount = courses.filter(
+    (c) => (c.status || c.state || '').toLowerCase() === 'completed'
   ).length;
   const draftCount = courses.filter(
     (c) => (c.status || c.state || 'draft').toLowerCase() === 'draft'
@@ -73,6 +76,13 @@ export const MyCourses = ({ courses, onNavigate, onPublishToggle }) => {
             onClick={() => setFilterStatus('published')}
           >
             Published ({publishedCount})
+          </button>
+          <button
+            type="button"
+            className={`filter-tab ${filterStatus === 'completed' ? 'active' : ''}`}
+            onClick={() => setFilterStatus('completed')}
+          >
+            Completed ({completedCount})
           </button>
           <button
             type="button"
