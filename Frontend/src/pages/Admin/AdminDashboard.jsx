@@ -1789,6 +1789,9 @@ export function AdminDashboard({ user, onLogout }) {
                     </div>
                     <span className="admin-page-subtitle" style={{ margin: 0 }}>
                       {inactivityPagination.totalRecords} instructors · Threshold: {thresholdLabel} ({inactivityThreshold.totalDays} days)
+                      {inactivityThreshold.updatedAt && (
+                        <> · Updated: {new Date(inactivityThreshold.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</>
+                      )}
                     </span>
                   </div>
 
