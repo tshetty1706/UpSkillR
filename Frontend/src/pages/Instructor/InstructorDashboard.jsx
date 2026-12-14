@@ -189,17 +189,14 @@ export const InstructorDashboard = ({ user, onLogout }) => {
   };
 
   const handleMarkAllMessagesRead = async () => {
+    setUnreadMessagesCount(0);
+    setAdminMessages((prev) => prev.map((m) => ({ ...m, isReadByInstructor: true })));
     try {
       const token = sessionStorage.getItem('upskillr_token');
-      const res = await fetch(`${API_BASE}/instructor/application/messages/read-all`, {
+      await fetch(`${API_BASE}/instructor/application/messages/read-all`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}` }
       });
-      const data = await res.json();
-      if (data.success) {
-        setAdminMessages((prev) => prev.map((m) => ({ ...m, isReadByInstructor: true })));
-        setUnreadMessagesCount(0);
-      }
     } catch (_) { }
   };
 

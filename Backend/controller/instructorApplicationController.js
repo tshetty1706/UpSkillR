@@ -874,7 +874,25 @@ exports.deleteInstructorMessage = async (req, res) => {
 exports.submitPausedInstructorMessage = async (req, res) => {
   try {
     const instructorId = req.user.id;
-    const instructor = await Instructor.findById(instructorId).populate('applicationId', 'fullName email').select('accountStatus applicationId');
+    let instructor = await Instructor.findById(instructorId)
+      .populate('applicationId', 'fullName email')
+      .select('fullName email accountStatus applicationId');
+
+    if (!instructor) {
+      instructor = await Instructor.findOne({ applicationId: instructorId })
+        .populate('applicationId', 'fullName email')
+        .select('fullName email accountStatus applicationId');
+    }
+
+    if (!instructor) {
+      const appDoc = await InstructorApplication.findById(instructorId).select('instructorId').lean();
+      if (appDoc?.instructorId) {
+        instructor = await Instructor.findById(appDoc.instructorId)
+          .populate('applicationId', 'fullName email')
+          .select('fullName email accountStatus applicationId');
+      }
+    }
+
     if (!instructor) {
       return res.status(404).json({ success: false, message: 'Instructor account not found.' });
     }
@@ -892,8 +910,8 @@ exports.submitPausedInstructorMessage = async (req, res) => {
     const saved = await InstructorMessage.create({
       instructorId: instructor._id,
       senderRole: 'instructor',
-      senderName: instructor.fullName || 'Instructor',
-      senderEmail: instructor.email || '',
+      senderName: instructor.fullName || instructor.applicationId?.fullName || 'Instructor',
+      senderEmail: instructor.email || instructor.applicationId?.email || '',
       subject,
       message: messageText,
       isReadByInstructor: true

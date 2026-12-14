@@ -170,6 +170,7 @@ export function AdminDashboard({ user, onLogout }) {
   const [thresholdError, setThresholdError] = useState('');
   const [thresholdSaving, setThresholdSaving] = useState(false);
 
+  const [unreadInboxCount, setUnreadInboxCount] = useState(0);
   const [pausedMessages, setPausedMessages] = useState([]);
   const [pausedMsgSearch, setPausedMsgSearch] = useState('');
   const [pausedMsgPage, setPausedMsgPage] = useState(1);
@@ -354,6 +355,25 @@ export function AdminDashboard({ user, onLogout }) {
   }, [fetchOverview, timeframe]);
 
   useEffect(() => {
+    const fetchUnreadInboxCount = async () => {
+      try {
+        const res = await fetch(`${API_BASE}/admin/instructor-messages?limit=50`, {
+          headers: getAuthHeaders(),
+          credentials: 'include'
+        });
+        const data = await res.json();
+        if (data.success && Array.isArray(data.messages)) {
+          const count = data.messages.filter((m) => m.senderRole === 'instructor' && !m.readAt).length;
+          setUnreadInboxCount(count);
+        }
+      } catch {
+        // ignore
+      }
+    };
+    fetchUnreadInboxCount();
+  }, []);
+
+  useEffect(() => {
     if (activeTab !== 'overview') {
       fetchTabData(activeTab);
     }
@@ -401,6 +421,9 @@ export function AdminDashboard({ user, onLogout }) {
                   className={`admin-nav-item upskillr-sidebar-nav-item ${activeTab === item.id ? 'active' : ''}`}
                   onClick={() => {
                     setActiveTab(item.id);
+                    if (item.id === 'instructor-messages') {
+                      setUnreadInboxCount(0);
+                    }
                     setSelectedApplicationId(null);
                     setSelectedInstructorId(null);
                     setSelectedCourseDetails(null);
@@ -413,6 +436,9 @@ export function AdminDashboard({ user, onLogout }) {
                   </span>
                   {item.id === 'applications' && stats.pendingApplications > 0 && (
                     <span className="admin-nav-badge">{stats.pendingApplications}</span>
+                  )}
+                  {item.id === 'instructor-messages' && unreadInboxCount > 0 && (
+                    <span className="admin-nav-badge">{unreadInboxCount > 99 ? '99+' : unreadInboxCount}</span>
                   )}
                 </button>
               );
