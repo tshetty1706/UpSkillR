@@ -83,17 +83,49 @@ export const ModuleLessonEditor = ({
   toast
 }) => {
   const isReadOnly = Boolean(isReadOnlyProp || course?.status === 'completed' || course?.state === 'completed');
+  const modStorageKey = course?._id ? `upskillr_editor_mod_${course._id}` : null;
+  const lessonStorageKey = course?._id ? `upskillr_editor_lesson_${course._id}` : null;
+
   // Navigation & selection state
   const [selectedModuleId, setSelectedModuleId] = useState(() => {
-    return modules.length > 0 ? modules[0]._id : null;
-  });
-
-  const [selectedLessonId, setSelectedLessonId] = useState(() => {
-    if (modules.length > 0 && modules[0].lessons && modules[0].lessons.length > 0) {
-      return modules[0].lessons[0]._id;
+    if (modStorageKey) {
+      const savedModId = sessionStorage.getItem(modStorageKey);
+      if (savedModId && modules.some(m => m._id === savedModId)) {
+        return savedModId;
+      }
     }
     return null;
   });
+
+  const [selectedLessonId, setSelectedLessonId] = useState(() => {
+    if (modStorageKey && lessonStorageKey) {
+      const savedModId = sessionStorage.getItem(modStorageKey);
+      const savedLessonId = sessionStorage.getItem(lessonStorageKey);
+      const matchedMod = modules.find(m => m._id === savedModId);
+      if (matchedMod && savedLessonId && matchedMod.lessons?.some(l => l._id === savedLessonId)) {
+        return savedLessonId;
+      }
+    }
+    return null;
+  });
+
+  useEffect(() => {
+    if (!modStorageKey) return;
+    if (selectedModuleId) {
+      sessionStorage.setItem(modStorageKey, selectedModuleId);
+    } else {
+      sessionStorage.removeItem(modStorageKey);
+    }
+  }, [modStorageKey, selectedModuleId]);
+
+  useEffect(() => {
+    if (!lessonStorageKey) return;
+    if (selectedLessonId) {
+      sessionStorage.setItem(lessonStorageKey, selectedLessonId);
+    } else {
+      sessionStorage.removeItem(lessonStorageKey);
+    }
+  }, [lessonStorageKey, selectedLessonId]);
 
   // 'lesson' | 'module_settings' | 'video_editor' | 'quiz_editor' | 'article_editor' | 'document_editor' | 'note_editor'
   const [activePaneView, setActivePaneView] = useState('lesson');
@@ -267,34 +299,30 @@ export const ModuleLessonEditor = ({
   const [previewingVideo, setPreviewingVideo] = useState(null);
   const [isCheckingMux, setIsCheckingMux] = useState(false);
 
-  // Keep selection synchronized if modules change
+  // Keep selection synchronized if modules change (without forcing M1 or Lesson 1)
   useEffect(() => {
-    if (modules.length > 0) {
-      if (!selectedModuleId || !modules.some(m => m._id === selectedModuleId)) {
-        setSelectedModuleId(modules[0]._id);
-        if (modules[0].lessons && modules[0].lessons.length > 0) {
-          setSelectedLessonId(modules[0].lessons[0]._id);
-          setActivePaneView('lesson');
-        } else {
-          setSelectedLessonId(null);
-          setActivePaneView('module_settings');
-        }
-      } else {
-        const curMod = modules.find(m => m._id === selectedModuleId);
-        if (curMod && curMod.lessons && curMod.lessons.length > 0) {
-          if (!selectedLessonId || !curMod.lessons.some(l => l._id === selectedLessonId)) {
-            setSelectedLessonId(curMod.lessons[0]._id);
-          }
-        }
-      }
-    } else {
+    if (modules.length === 0) {
       setSelectedModuleId(null);
       setSelectedLessonId(null);
+      return;
     }
-  }, [modules]);
+
+    if (selectedModuleId && !modules.some(m => m._id === selectedModuleId)) {
+      setSelectedModuleId(null);
+      setSelectedLessonId(null);
+      return;
+    }
+
+    if (selectedModuleId && selectedLessonId) {
+      const curMod = modules.find(m => m._id === selectedModuleId);
+      if (curMod && !curMod.lessons?.some(l => l._id === selectedLessonId)) {
+        setSelectedLessonId(null);
+      }
+    }
+  }, [modules, selectedModuleId, selectedLessonId]);
 
   // Active entities
-  const activeModule = modules.find(m => m._id === selectedModuleId) || (modules.length > 0 ? modules[0] : null);
+  const activeModule = modules.find(m => m._id === selectedModuleId) || null;
   const activeLesson = activeModule?.lessons?.find(l => l._id === selectedLessonId) || null;
 
   // Sync lesson title and description state whenever active lesson changes

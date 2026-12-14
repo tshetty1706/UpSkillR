@@ -101,7 +101,7 @@ export const CourseCard = ({
       {/* 2. Card Body */}
       <div className="course-card-body">
         {showCertificateBadge && (
-          <div className="course-card-top-meta">
+          <div className="course-card-top-meta" style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
             {hasCertificate ? (
               <span className="course-certificate-badge" title="Completion Certificate Included">
                 <Award size={12} className="certificate-icon" />
@@ -110,6 +110,15 @@ export const CourseCard = ({
             ) : (
               <span className="course-certificate-placeholder" aria-hidden="true" />
             )}
+            {(course.status === 'completed' || course.state === 'completed') ? (
+              <span className="course-certificate-badge" title="Course Completed">
+                <span>Completed</span>
+              </span>
+            ) : (course.status === 'published' || course.state === 'published') ? (
+              <span className="course-certificate-badge" title="Ongoing Course">
+                <span>Ongoing</span>
+              </span>
+            ) : null}
           </div>
         )}
 

@@ -349,7 +349,7 @@ export const InstructorAnalytics = ({ courses: initialCourses = [] }) => {
                 <span className="summary-title">Total Courses</span>
                 <span className="summary-value">{summary.totalCourses ?? 0}</span>
                 <span className="summary-subtext">
-                  {summary.publishedCourses ?? 0} Published • {summary.draftCourses ?? 0} Draft
+                  {summary.publishedCourses ?? 0} Published • {summary.completedCourses ?? 0} Completed • {summary.draftCourses ?? 0} Draft
                 </span>
               </div>
             </div>

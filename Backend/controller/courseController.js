@@ -482,6 +482,7 @@ exports.getInstructorCourses = async (req, res) => {
 
     const totalCourses = courses.length;
     const publishedCourses = courses.filter((c) => (c.status || c.state) === 'published').length;
+    const completedCourses = courses.filter((c) => (c.status || c.state) === 'completed').length;
     const draftCourses = courses.filter((c) => (c.status || c.state || 'draft') === 'draft').length;
 
     const ratedCourses = courses.filter((c) => c.rating !== null && c.rating !== undefined);
@@ -506,6 +507,7 @@ exports.getInstructorCourses = async (req, res) => {
       stats: {
         totalCourses,
         publishedCourses,
+        completedCourses,
         draftCourses,
         totalLearners: totalEnrolments,
         averageRating: averageRating !== null ? Math.round(averageRating * 10) / 10 : null

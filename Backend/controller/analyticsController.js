@@ -204,8 +204,9 @@ exports.getInstructorAnalytics = async (req, res) => {
 
       // 1. Summary Cards
       const totalCourses = courses.length;
-      const publishedCourses = courses.filter((c) => c.status === 'published').length;
-      const draftCourses = courses.filter((c) => c.status === 'draft').length;
+      const publishedCourses = courses.filter((c) => (c.status || c.state) === 'published').length;
+      const completedCourses = courses.filter((c) => (c.status || c.state) === 'completed').length;
+      const draftCourses = courses.filter((c) => (c.status || c.state || 'draft') === 'draft').length;
 
       // Unique learners across all instructor's courses
       const distinctLearnerIds = await Enrolment.distinct('learnerId', {
@@ -386,6 +387,7 @@ exports.getInstructorAnalytics = async (req, res) => {
         summaryCards: {
           totalCourses,
           publishedCourses,
+          completedCourses,
           draftCourses,
           totalEnrollments,
           courseCompletions,

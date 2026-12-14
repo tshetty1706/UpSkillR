@@ -4,7 +4,7 @@ import { API_BASE } from '../../../config/api';
 const EXPLORE_CACHE_TTL_MS = 60 * 1000;
 let exploreCoursesCache = { courses: null, timestamp: 0 };
 import {
-  BookOpen, Search, Sparkles, SlidersHorizontal, BarChart2, ChevronRight, X
+  BookOpen, Search, Sparkles, SlidersHorizontal, BarChart2, ChevronRight, ChevronDown, ChevronUp, X
 } from 'lucide-react';
 import './ExploreCourses.css';
 import { useToast } from '../../../context/ToastContext';
@@ -18,6 +18,11 @@ export const ExploreCourses = () => {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
+  const [selectedLevel, setSelectedLevel] = useState('all');
+  const [selectedStatus, setSelectedStatus] = useState('all');
+  const [selectedPrice, setSelectedPrice] = useState('all');
+  const [sortBy, setSortBy] = useState('relevant');
+  const [showFiltersPanel, setShowFiltersPanel] = useState(false);
   const [enrolledMap, setEnrolledMap] = useState({});
   const [bookmarksMap, setBookmarksMap] = useState({});
   const categoryScrollRef = useRef(null);
@@ -138,14 +143,55 @@ export const ExploreCourses = () => {
     return `http://localhost:5000${avatar}`;
   };
 
-  const filteredCourses = courses.filter((c) => {
-    const matchesCategory = selectedCategory === 'all' || c.category.toLowerCase() === selectedCategory.toLowerCase();
-    const matchesSearch =
-      c.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      c.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (c.instructorName && c.instructorName.toLowerCase().includes(searchQuery.toLowerCase()));
-    return matchesCategory && matchesSearch;
-  });
+  const filteredCourses = courses
+    .filter((c) => {
+      const matchesCategory =
+        selectedCategory === 'all' ||
+        (c.category || '').toLowerCase() === selectedCategory.toLowerCase();
+      const matchesLevel =
+        selectedLevel === 'all' ||
+        (c.skillLevel || c.level || '').toLowerCase() === selectedLevel.toLowerCase();
+      const courseStatus = (c.status || c.state || '').toLowerCase();
+      const matchesStatus =
+        selectedStatus === 'all' ||
+        (selectedStatus === 'published' && courseStatus === 'published') ||
+        (selectedStatus === 'completed' && courseStatus === 'completed');
+      const priceVal = Number(c.price || 0);
+      const matchesPrice =
+        selectedPrice === 'all' ||
+        (selectedPrice === 'free' && priceVal === 0) ||
+        (selectedPrice === 'paid' && priceVal > 0);
+      const q = searchQuery.trim().toLowerCase();
+      const matchesSearch =
+        !q ||
+        (c.title || '').toLowerCase().includes(q) ||
+        (c.description || '').toLowerCase().includes(q) ||
+        (c.instructorName && c.instructorName.toLowerCase().includes(q));
+      return matchesCategory && matchesLevel && matchesStatus && matchesPrice && matchesSearch;
+    })
+    .sort((a, b) => {
+      if (sortBy === 'rating') return (Number(b.rating) || 0) - (Number(a.rating) || 0);
+      if (sortBy === 'popular') return (Number(b.learnersCount) || 0) - (Number(a.learnersCount) || 0);
+      if (sortBy === 'newest') return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+      return 0;
+    });
+
+  const hasActiveFilters =
+    selectedCategory !== 'all' ||
+    selectedLevel !== 'all' ||
+    selectedStatus !== 'all' ||
+    selectedPrice !== 'all' ||
+    searchQuery.trim() !== '' ||
+    sortBy !== 'relevant';
+
+  const clearAllFilters = () => {
+    setSelectedCategory('all');
+    setSelectedLevel('all');
+    setSelectedStatus('all');
+    setSelectedPrice('all');
+    setSearchQuery('');
+    setSortBy('relevant');
+  };
 
   const categories = ['all', 'Web Development', 'Data Science', 'Design', 'Business', 'Marketing', 'Finance', 'Productivity', 'AI & ML', 'Photography'];
 
@@ -184,28 +230,96 @@ export const ExploreCourses = () => {
           </div>
         </div>
 
-        {/* Filter Bar matching reference image layout */}
+        {/* Filter Bar */}
         <div className="explore-toolbar-top">
           <div className="explore-toolbar-filters">
-            <button type="button" className="btn btn-outline toolbar-btn">
+            <button
+              type="button"
+              className={`btn btn-outline toolbar-btn ${showFiltersPanel ? 'active' : ''}`}
+              onClick={() => setShowFiltersPanel((prev) => !prev)}
+              aria-expanded={showFiltersPanel}
+            >
               <SlidersHorizontal size={14} />
               <span>Filter</span>
+              {showFiltersPanel ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
-            <button type="button" className="btn btn-outline toolbar-btn">
-              <BarChart2 size={14} />
-              <span>Level</span>
-            </button>
-            <button type="button" className="btn btn-outline toolbar-btn">
-              <BookOpen size={14} />
-              <span>Category</span>
-            </button>
+
+            <div className="toolbar-select-wrap">
+              <BarChart2 size={14} className="toolbar-select-icon" />
+              <select
+                aria-label="Filter by level"
+                className="btn btn-outline toolbar-btn toolbar-select"
+                value={selectedLevel}
+                onChange={(e) => setSelectedLevel(e.target.value)}
+              >
+                <option value="all">All Levels</option>
+                <option value="Beginner">Beginner</option>
+                <option value="Intermediate">Intermediate</option>
+                <option value="Advanced">Advanced</option>
+              </select>
+            </div>
+
+            <div className="toolbar-select-wrap">
+              <BookOpen size={14} className="toolbar-select-icon" />
+              <select
+                aria-label="Filter by course status"
+                className="btn btn-outline toolbar-btn toolbar-select"
+                value={selectedStatus}
+                onChange={(e) => setSelectedStatus(e.target.value)}
+              >
+                <option value="all">All Status</option>
+                <option value="published">Ongoing (Published)</option>
+                <option value="completed">Completed</option>
+              </select>
+            </div>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                className="btn btn-outline toolbar-btn"
+                onClick={clearAllFilters}
+              >
+                <X size={14} />
+                <span>Clear</span>
+              </button>
+            )}
           </div>
+
           <div className="explore-toolbar-sort">
-            <button type="button" className="btn btn-outline toolbar-btn">
-              <span>Most relevant</span>
-            </button>
+            <select
+              aria-label="Sort courses"
+              className="btn btn-outline toolbar-btn toolbar-select"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+            >
+              <option value="relevant">Most relevant</option>
+              <option value="popular">Most popular</option>
+              <option value="rating">Highest rated</option>
+              <option value="newest">Newest</option>
+            </select>
           </div>
         </div>
+
+        {showFiltersPanel && (
+          <div className="explore-toolbar-top" style={{ marginTop: '-8px', paddingTop: '8px', gap: '10px', flexWrap: 'wrap' }}>
+            <div className="explore-toolbar-filters">
+              <span style={{ fontSize: '0.85rem', opacity: 0.75, marginRight: '4px' }}>Price:</span>
+              {['all', 'free', 'paid'].map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className={`chip ${selectedPrice === p ? 'active' : ''}`}
+                  onClick={() => setSelectedPrice(p)}
+                >
+                  {p === 'all' ? 'All' : p === 'free' ? 'Free' : 'Paid'}
+                </button>
+              ))}
+            </div>
+            <span style={{ fontSize: '0.85rem', opacity: 0.75 }}>
+              Showing {filteredCourses.length} {filteredCourses.length === 1 ? 'course' : 'courses'}
+            </span>
+          </div>
+        )}
 
         <div className="explore-toolbar-bottom">
           <div className="category-chips-scroll" ref={categoryScrollRef}>

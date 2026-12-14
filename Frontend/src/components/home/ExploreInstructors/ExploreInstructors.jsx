@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Sparkles, BookOpen, Users, Award, ArrowRight, User, CheckCircle2, Star } from 'lucide-react';
+import { Search, Sparkles, BookOpen, Users, Award, ArrowRight, User, CheckCircle2, Star, X, SlidersHorizontal, ChevronDown, ChevronUp } from 'lucide-react';
 import './ExploreInstructors.css';
 import { Avatar } from '../../common/Avatar/Avatar';
 import exploreInstructorSvg from '../../../assets/illustrations/explore_instructor.svg?raw';
@@ -8,6 +8,15 @@ export const ExploreInstructors = () => {
   const [instructors, setInstructors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedExpertiseTags, setSelectedExpertiseTags] = useState([]);
+  const [showExpertiseFilter, setShowExpertiseFilter] = useState(false);
+  const [sortBy, setSortBy] = useState('popular');
+
+  const toggleExpertiseTag = (tag) => {
+    setSelectedExpertiseTags((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+    );
+  };
 
   useEffect(() => {
     fetchInstructors();
@@ -35,14 +44,42 @@ export const ExploreInstructors = () => {
     window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path } }));
   };
 
-  const filteredInstructors = instructors.filter((inst) => {
-    const query = (searchQuery || '').toLowerCase();
-    const matchesName = (inst?.fullName || '').toLowerCase().includes(query);
-    const matchesExpertise = Array.isArray(inst?.expertise) && inst.expertise.some((exp) =>
-      (exp || '').toLowerCase().includes(query)
-    );
-    return matchesName || matchesExpertise;
-  });
+  const expertiseOptions = Array.from(
+    new Set(
+      instructors.flatMap((inst) =>
+        Array.isArray(inst?.expertise) ? inst.expertise.filter(Boolean) : []
+      )
+    )
+  ).slice(0, 12);
+
+  const filteredInstructors = instructors
+    .filter((inst) => {
+      const query = (searchQuery || '').trim().toLowerCase();
+      const matchesName = (inst?.fullName || '').toLowerCase().includes(query);
+      const matchesExpertiseSearch =
+        Array.isArray(inst?.expertise) &&
+        inst.expertise.some((exp) => (exp || '').toLowerCase().includes(query));
+      const matchesQuery = !query || matchesName || matchesExpertiseSearch;
+
+      const matchesExpertiseFilter =
+        selectedExpertiseTags.length === 0 ||
+        (Array.isArray(inst?.expertise) &&
+          selectedExpertiseTags.every((tag) =>
+            inst.expertise.some((exp) => (exp || '').toLowerCase() === tag.toLowerCase())
+          ));
+
+      return matchesQuery && matchesExpertiseFilter;
+    })
+    .sort((a, b) => {
+      if (sortBy === 'rating') return (Number(b.averageRating || b.rating) || 0) - (Number(a.averageRating || a.rating) || 0);
+      if (sortBy === 'courses') return (Number(b.coursesCount || b.totalCourses) || 0) - (Number(a.coursesCount || a.totalCourses) || 0);
+      if (sortBy === 'name') return (a.fullName || '').localeCompare(b.fullName || '');
+      const popA = (Number(a.learnersCount || a.totalLearners) || 0) * 10 + (Number(a.coursesCount || a.totalCourses) || 0);
+      const popB = (Number(b.learnersCount || b.totalLearners) || 0) * 10 + (Number(b.coursesCount || b.totalCourses) || 0);
+      return popB - popA;
+    });
+
+  const hasActiveFilters = selectedExpertiseTags.length > 0 || searchQuery.trim() !== '' || sortBy !== 'popular';
 
   return (
     <div className="explore-instructors-page section">
@@ -78,6 +115,73 @@ export const ExploreInstructors = () => {
             />
           </div>
         </div>
+
+        {/* Instructors Filter & Sort Bar */}
+        <div className="explore-toolbar-top" style={{ marginBottom: showExpertiseFilter ? '0.75rem' : '1.25rem' }}>
+          <div className="explore-toolbar-filters">
+            <button
+              type="button"
+              className={`btn btn-outline toolbar-btn ${showExpertiseFilter ? 'active' : ''}`}
+              onClick={() => setShowExpertiseFilter((prev) => !prev)}
+              aria-expanded={showExpertiseFilter}
+            >
+              <SlidersHorizontal size={14} />
+              <span>
+                Expertise{selectedExpertiseTags.length > 0 ? ` (${selectedExpertiseTags.length})` : ''}
+              </span>
+              {showExpertiseFilter ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </button>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                className="btn btn-outline toolbar-btn"
+                onClick={() => {
+                  setSelectedExpertiseTags([]);
+                  setSearchQuery('');
+                  setSortBy('popular');
+                }}
+              >
+                <X size={14} />
+                <span>Clear</span>
+              </button>
+            )}
+          </div>
+
+          <div className="explore-toolbar-sort">
+            <select
+              aria-label="Sort instructors"
+              className="btn btn-outline toolbar-btn"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+            >
+              <option value="popular">Most popular</option>
+              <option value="rating">Highest rated</option>
+              <option value="courses">Most courses</option>
+              <option value="name">Name (A–Z)</option>
+            </select>
+          </div>
+        </div>
+
+        {showExpertiseFilter && (
+          <div className="explore-toolbar-bottom" style={{ marginBottom: '1.25rem', flexWrap: 'wrap', gap: '8px' }}>
+            <div className="category-chips-scroll" style={{ flexWrap: 'wrap', gap: '8px' }}>
+              {expertiseOptions.map((exp) => {
+                const isSelected = selectedExpertiseTags.includes(exp);
+                return (
+                  <button
+                    key={exp}
+                    type="button"
+                    className={`chip ${isSelected ? 'active' : ''}`}
+                    onClick={() => toggleExpertiseTag(exp)}
+                  >
+                    {exp}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Instructors Cards Grid */}
         {loading ? (

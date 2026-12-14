@@ -136,9 +136,9 @@ export const Navbar = ({ user: propUser }) => {
     <header className="navbar-header">
       <div className="container navbar-container">
         {/* LEFT: Logo */}
-        <a 
-          href="/" 
-          className="navbar-logo" 
+        <a
+          href="/"
+          className="navbar-logo"
           aria-label="UpSkillr Home"
           onClick={(e) => { e.preventDefault(); navigate('/'); }}
         >
@@ -150,22 +150,22 @@ export const Navbar = ({ user: propUser }) => {
 
         {/* CENTER: Desktop Navigation */}
         <nav className="navbar-nav" aria-label="Main Navigation">
-          <a 
-            href="/" 
+          <a
+            href="/"
             className={`nav-link ${isActive('/') ? 'active' : ''}`}
             onClick={(e) => { e.preventDefault(); navigate('/'); }}
           >
             Home
           </a>
-          <a 
-            href="/explore" 
+          <a
+            href="/explore"
             className={`nav-link ${isActive('/explore') || isActive('/courses') ? 'active' : ''}`}
             onClick={(e) => { e.preventDefault(); navigate('/explore'); }}
           >
             Courses
           </a>
-          <a 
-            href="/instructors" 
+          <a
+            href="/instructors"
             className={`nav-link ${isActive('/instructors') ? 'active' : ''}`}
             onClick={(e) => { e.preventDefault(); navigate('/instructors'); }}
           >
@@ -175,13 +175,7 @@ export const Navbar = ({ user: propUser }) => {
 
         {/* RIGHT: Actions */}
         <div className="navbar-actions">
-          <button 
-            className="icon-btn" 
-            aria-label="Search courses"
-            onClick={() => navigate('/explore')}
-          >
-            <Search size={19} aria-hidden="true" />
-          </button>
+
 
           <button className="icon-btn" onClick={toggleTheme} aria-label={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}>
             {isDarkMode ? <Sun size={19} aria-hidden="true" /> : <Moon size={19} aria-hidden="true" />}
@@ -236,16 +230,16 @@ export const Navbar = ({ user: propUser }) => {
             </div>
           ) : (
             <>
-              <a 
-                href="/login" 
+              <a
+                href="/login"
                 className="login-link"
                 onClick={(e) => { e.preventDefault(); navigate('/login'); }}
               >
                 Log in
               </a>
 
-              <a 
-                href="/signup" 
+              <a
+                href="/signup"
                 className="btn btn-primary start-learning-btn"
                 onClick={(e) => { e.preventDefault(); navigate('/signup'); }}
               >
@@ -255,7 +249,7 @@ export const Navbar = ({ user: propUser }) => {
           )}
 
           {/* Mobile Menu Toggle */}
-          <button 
+          <button
             className="mobile-toggle-btn"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-label="Toggle Navigation Menu"
@@ -270,22 +264,22 @@ export const Navbar = ({ user: propUser }) => {
       {mobileMenuOpen && (
         <div className="mobile-menu-drawer">
           <nav className="mobile-nav-links" aria-label="Mobile Navigation">
-            <a 
-              href="/" 
+            <a
+              href="/"
               className={`mobile-nav-link ${isActive('/') ? 'active' : ''}`}
               onClick={(e) => { e.preventDefault(); setMobileMenuOpen(false); navigate('/'); }}
             >
               Home
             </a>
-            <a 
-              href="/explore" 
+            <a
+              href="/explore"
               className={`mobile-nav-link ${isActive('/explore') || isActive('/courses') ? 'active' : ''}`}
               onClick={(e) => { e.preventDefault(); setMobileMenuOpen(false); navigate('/explore'); }}
             >
               Courses
             </a>
-            <a 
-              href="/instructors" 
+            <a
+              href="/instructors"
               className={`mobile-nav-link ${isActive('/instructors') ? 'active' : ''}`}
               onClick={(e) => { e.preventDefault(); setMobileMenuOpen(false); navigate('/instructors'); }}
             >
@@ -302,16 +296,16 @@ export const Navbar = ({ user: propUser }) => {
               </button>
             ) : (
               <>
-                <a 
-                  href="/login" 
-                  className="mobile-nav-link" 
+                <a
+                  href="/login"
+                  className="mobile-nav-link"
                   onClick={(e) => { e.preventDefault(); setMobileMenuOpen(false); navigate('/login'); }}
                 >
                   Log in
                 </a>
-                <a 
-                  href="/signup" 
-                  className="btn btn-primary mobile-start-btn" 
+                <a
+                  href="/signup"
+                  className="btn btn-primary mobile-start-btn"
                   onClick={(e) => { e.preventDefault(); setMobileMenuOpen(false); navigate('/signup'); }}
                 >
                   Start Learning
@@ -322,7 +316,7 @@ export const Navbar = ({ user: propUser }) => {
         </div>
       )}
 
-      <LogoutModal 
+      <LogoutModal
         isOpen={showLogoutModal}
         onClose={() => setShowLogoutModal(false)}
         onConfirm={handleLogout}

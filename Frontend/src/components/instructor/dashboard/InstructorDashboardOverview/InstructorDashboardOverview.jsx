@@ -124,14 +124,16 @@ export const InstructorDashboardOverview = ({
           style={{ cursor: 'pointer' }}
         >
           <div className="metric-header">
-            <span className="metric-title">Published Courses</span>
+            <span className="metric-title">Live & Visible to Learners</span>
             <div className="metric-icon-box success">
               <CheckCircle2 size={20} />
             </div>
           </div>
           <div className="metric-body">
-            <span className="metric-value">{stats?.publishedCourses || 0}</span>
-            <span className="metric-desc">Live & visible to learners</span>
+            <span className="metric-value">{(stats?.publishedCourses || 0) + (stats?.completedCourses || 0)}</span>
+            <span className="metric-desc">
+              {stats?.publishedCourses || 0} Published • {stats?.completedCourses || 0} Completed
+            </span>
           </div>
         </div>
 
