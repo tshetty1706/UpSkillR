@@ -10,6 +10,8 @@ export const CourseModules = ({ courseId, course, onCurriculumUpdated, onNavigat
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
 
+  const isReadOnly = course?.status === 'completed' || course?.state === 'completed';
+
   // Curriculum Data
   const [modules, setModules] = useState([]);
   const [notes, setNotes] = useState([]);
@@ -95,6 +97,7 @@ export const CourseModules = ({ courseId, course, onCurriculumUpdated, onNavigat
           course={course}
           modules={modules}
           notes={notes}
+          isReadOnly={isReadOnly}
           onBack={() => setContentSubView('landing')}
           onCurriculumUpdated={handleCurriculumUpdated}
           apiBase={API_BASE}
@@ -109,6 +112,7 @@ export const CourseModules = ({ courseId, course, onCurriculumUpdated, onNavigat
           courseId={courseId}
           modules={modules}
           courseAssessments={courseAssessments}
+          isReadOnly={isReadOnly}
           onBack={() => setContentSubView('landing')}
           onNavigateToModules={() => setContentSubView('modules')}
           onCurriculumUpdated={handleCurriculumUpdated}

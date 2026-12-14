@@ -312,10 +312,10 @@ export const InstructorDashboard = ({ user, onLogout }) => {
   };
 
   // Publish / Unpublish toggle
-  const handlePublishToggle = async (courseId, currentStatus) => {
+  const handlePublishToggle = async (courseId, currentStatus, explicitTargetStatus) => {
     try {
       const token = sessionStorage.getItem('upskillr_token');
-      const targetStatus = currentStatus === 'published' ? 'draft' : 'published';
+      const targetStatus = explicitTargetStatus || (currentStatus === 'published' ? 'draft' : 'published');
       const response = await fetch(`${API_BASE}/courses/${courseId}/publish`, {
         method: 'POST',
         headers: {

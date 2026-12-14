@@ -94,10 +94,10 @@ exports.computeInstructorInactivitySnapshots = async (thresholdDays) => {
     .select('fullName email avatar accountStatus lastContentActivityAt inactivityMonitoring approvedAt createdAt')
     .lean();
 
-  // Fetch all ongoing (draft or published, NOT completed) courses for approved instructors
+  // Fetch all ongoing (published, NOT completed) courses for approved instructors
   const ongoingCourses = await Course.find({
     instructorId: { $in: approvedIds },
-    status: { $in: ['draft', 'published'] },
+    status: 'published',
     state: { $ne: 'completed' }
   })
     .select('_id instructorId updatedAt createdAt status')

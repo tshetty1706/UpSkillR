@@ -2740,6 +2740,13 @@
   border-color: var(--border-strong);
 }
 
+.dark .as-card-checkbox.checked,
+[data-theme="dark"] .as-card-checkbox.checked {
+  background: var(--brand-primary, #10b981);
+  border-color: var(--brand-primary, #10b981);
+  color: var(--btn-primary-text, #ffffff);
+}
+
 .dark .as-dock-badge-btn,
 [data-theme="dark"] .as-dock-badge-btn {
   background: var(--surface-elevated);

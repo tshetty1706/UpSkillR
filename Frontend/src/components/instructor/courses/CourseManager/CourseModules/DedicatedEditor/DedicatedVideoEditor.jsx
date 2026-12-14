@@ -207,15 +207,28 @@ export const DedicatedVideoEditor = ({
 
   // ── Video Playback Handlers ──
   const togglePlayPause = () => {
-    if (videoRef.current) {
-      if (isPlaying) {
-        videoRef.current.pause();
+    const videoEl = videoRef.current;
+    if (videoEl) {
+      if (!videoEl.paused && !videoEl.ended) {
+        videoEl.pause();
         setIsPlaying(false);
       } else {
-        videoRef.current.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(true));
+        const playPromise = videoEl.play();
+        if (playPromise !== undefined) {
+          playPromise
+            .then(() => setIsPlaying(true))
+            .catch((err) => {
+              if (err?.name !== 'AbortError') {
+                console.warn('Video play error:', err);
+              }
+              setIsPlaying(false);
+            });
+        } else {
+          setIsPlaying(true);
+        }
       }
     } else {
-      setIsPlaying(!isPlaying);
+      setIsPlaying((prev) => !prev);
     }
   };
 
@@ -225,10 +238,32 @@ export const DedicatedVideoEditor = ({
     }
   };
 
-  // Extract canvas frame thumbnails from video element
+  // Extract canvas frame thumbnails using an offscreen video element so live playback is never interrupted
   const extractFramesFromVideoElement = async (videoEl) => {
+    const src = videoEl?.currentSrc || videoEl?.src;
+    if (!src) return;
+
+    const offscreenVideo = document.createElement('video');
+    offscreenVideo.crossOrigin = 'anonymous';
+    offscreenVideo.muted = true;
+    offscreenVideo.playsInline = true;
+    offscreenVideo.preload = 'auto';
+
     try {
-      const dur = videoEl.duration;
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Offscreen metadata timeout')), 5000);
+        offscreenVideo.onloadedmetadata = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        offscreenVideo.onerror = () => {
+          clearTimeout(timer);
+          reject(new Error('Offscreen video load error'));
+        };
+        offscreenVideo.src = src;
+      });
+
+      const dur = offscreenVideo.duration;
       if (!dur || isNaN(dur) || dur < 0.5) return;
       const canvas = document.createElement('canvas');
       canvas.width = 480;
@@ -239,19 +274,19 @@ export const DedicatedVideoEditor = ({
 
       for (const t of times) {
         const thumb = await new Promise((res) => {
-          const timeout = setTimeout(() => res(null), 1200);
+          const timeout = setTimeout(() => res(null), 1500);
           const onSeek = () => {
             clearTimeout(timeout);
-            videoEl.removeEventListener('seeked', onSeek);
+            offscreenVideo.removeEventListener('seeked', onSeek);
             try {
-              ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+              ctx.drawImage(offscreenVideo, 0, 0, canvas.width, canvas.height);
               res(canvas.toDataURL('image/jpeg', 0.85));
             } catch (err) {
               res(null);
             }
           };
-          videoEl.addEventListener('seeked', onSeek);
-          videoEl.currentTime = t;
+          offscreenVideo.addEventListener('seeked', onSeek);
+          offscreenVideo.currentTime = t;
         });
         if (thumb) thumbs.push(thumb);
       }
@@ -270,6 +305,10 @@ export const DedicatedVideoEditor = ({
       }
     } catch (e) {
       console.warn('Frame extraction warning:', e);
+    } finally {
+      offscreenVideo.pause();
+      offscreenVideo.removeAttribute('src');
+      offscreenVideo.load();
     }
   };
 
@@ -353,6 +392,11 @@ export const DedicatedVideoEditor = ({
       return;
     }
 
+    if (videoRef.current) {
+      videoRef.current.pause();
+    }
+    setIsPlaying(false);
+    setCurrentTime(0);
     setFileName(file.name);
     const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
     setFileSizeDisplay(`${sizeMB} MB • Uploading`);
@@ -375,7 +419,6 @@ export const DedicatedVideoEditor = ({
       });
       if (clientDuration > 0) {
         setDuration(clientDuration);
-        setTrimEnd(clientDuration);
       }
     } catch (dErr) {
       console.warn('Metadata duration check warning:', dErr);
@@ -441,8 +484,12 @@ export const DedicatedVideoEditor = ({
               setExternalUrl(`https://stream.mux.com/${statusData.playbackId}.m3u8`);
               const finalDur = statusData.duration || clientDuration || 564;
               setDuration(finalDur);
-              setTrimEnd(finalDur);
               setThumbnailUrl(`https://image.mux.com/${statusData.playbackId}/thumbnail.jpg?time=2`);
+              setThumbnailOptions([
+                `https://image.mux.com/${statusData.playbackId}/thumbnail.jpg?time=2`,
+                `https://image.mux.com/${statusData.playbackId}/thumbnail.jpg?time=15`,
+                `https://image.mux.com/${statusData.playbackId}/thumbnail.jpg?time=30`
+              ]);
               isReady = true;
               break;
             } else if (statusData.status === 'failed') {
@@ -482,9 +529,10 @@ export const DedicatedVideoEditor = ({
           setExternalUrl(uploadDirectData.url);
           setMuxAssetId(uploadDirectData.assetId || `local_${Date.now()}`);
           setMuxPlaybackId('');
+          setThumbnailOptions([]);
+          setThumbnailUrl('');
           if (clientDuration > 0) {
             setDuration(clientDuration);
-            setTrimEnd(clientDuration);
           }
           toast?.success?.('Video uploaded to course storage successfully!');
         } else {
@@ -734,14 +782,20 @@ export const DedicatedVideoEditor = ({
             <div className="dve-player-viewport" onClick={() => setShowSettingsMenu(false)}>
               {activeVideoSrc ? (
                 <video
+                  key={activeVideoSrc}
                   ref={videoRef}
                   className="dve-main-video-el"
+                  crossOrigin="anonymous"
                   poster={thumbnailUrl}
                   src={activeVideoSrc}
                   preload="metadata"
                   playsInline
                   onTimeUpdate={handleTimeUpdate}
                   onLoadedMetadata={handleLoadedMetadata}
+                  onPlay={() => setIsPlaying(true)}
+                  onPause={() => setIsPlaying(false)}
+                  onEnded={() => setIsPlaying(false)}
+                  onError={() => setIsPlaying(false)}
                   onClick={(e) => {
                     e.stopPropagation();
                     togglePlayPause();

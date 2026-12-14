@@ -28,7 +28,9 @@ import {
   MessageSquare,
   UserCheck,
   ShieldCheck,
-  ExternalLink
+  ExternalLink,
+  ChevronDown,
+  ChevronRight
 } from 'lucide-react';
 import { CertificatePreviewModal } from '../../../common/CertificatePreviewModal';
 import './CourseManager.css';
@@ -109,6 +111,28 @@ export const CourseManager = ({
   const [showCertPreview, setShowCertPreview] = useState(false);
   const [showRecipientsModal, setShowRecipientsModal] = useState(false);
   const [certStats, setCertStats] = useState({ totalIssued: 0, recipients: [], certificateEnabled: false });
+  const [expandedSyllabusModules, setExpandedSyllabusModules] = useState({});
+
+  const toggleSyllabusModule = (modKey) => {
+    setExpandedSyllabusModules((prev) => ({
+      ...prev,
+      [modKey]: !prev[modKey]
+    }));
+  };
+
+  const toggleAllSyllabusModules = () => {
+    if (!Array.isArray(course?.modules) || course.modules.length === 0) return;
+    const allOpen = course.modules.every((mod, idx) => Boolean(expandedSyllabusModules[mod._id || idx]));
+    if (allOpen) {
+      setExpandedSyllabusModules({});
+    } else {
+      const next = {};
+      course.modules.forEach((mod, idx) => {
+        next[mod._id || idx] = true;
+      });
+      setExpandedSyllabusModules(next);
+    }
+  };
 
   const storedUser = JSON.parse(sessionStorage.getItem('upskillr_user') || '{}');
   const [instructorInfo, setInstructorInfo] = useState({
@@ -780,7 +804,7 @@ export const CourseManager = ({
                 </p>
               </div>
 
-              {!isEditingDetails && (
+              {!isEditingDetails && course?.status !== 'completed' && course?.state !== 'completed' && (
                 <button
                   type="button"
                   className="btn-edit-action"
@@ -893,9 +917,12 @@ export const CourseManager = ({
                         Syllabus Structure
                       </h3>
                     </div>
-                    <span className="syllabus-counter-badge">
-                      {(course.modules?.length || 0)} Modules • {course.modules?.reduce((acc, m) => acc + (m.lessons?.length || 0), 0) || (course.lessons?.length || 0)} Lessons
-                    </span>
+                    <div className="syllabus-header-actions">
+                      <span className="syllabus-counter-badge">
+                        {(course.modules?.length || 0)} Modules • {course.modules?.reduce((acc, m) => acc + (m.lessons?.length || 0), 0) || (course.lessons?.length || 0)} Lessons
+                      </span>
+
+                    </div>
                   </div>
 
                   {(!Array.isArray(course.modules) || course.modules.length === 0) ? (
@@ -907,27 +934,55 @@ export const CourseManager = ({
                     </div>
                   ) : (
                     <div className="syllabus-modules-summary-list">
-                      {course.modules.map((mod, idx) => (
-                        <div key={mod._id || idx} className="syllabus-mod-item">
-                          <div className="syllabus-mod-top">
-                            <span className="syllabus-mod-title">Module {idx + 1}: {mod.title}</span>
-                            <span className={`state-badge-sm ${mod.state || 'draft'}`}>{mod.state || 'draft'}</span>
-                          </div>
-                          {mod.description && <p className="syllabus-mod-desc">{mod.description}</p>}
-                          {Array.isArray(mod.lessons) && mod.lessons.length > 0 && (
-                            <ul className="syllabus-lesson-bullets">
-                              {mod.lessons.map((less, lIdx) => (
-                                <li key={less._id || lIdx} className="syllabus-lesson-bullet">
-                                  <span>{idx + 1}.{lIdx + 1} {less.title}</span>
-                                  <span className="lesson-item-count">
-                                    {(less.items?.length || 0)} items
+                      {course.modules.map((mod, idx) => {
+                        const modKey = mod._id || idx;
+                        const isOpen = Boolean(expandedSyllabusModules[modKey]);
+                        const lessonCount = Array.isArray(mod.lessons) ? mod.lessons.length : 0;
+
+                        return (
+                          <div key={modKey} className={`syllabus-mod-item ${isOpen ? 'is-open' : 'is-closed'}`}>
+                            <button
+                              type="button"
+                              className="syllabus-mod-toggle-btn"
+                              onClick={() => toggleSyllabusModule(modKey)}
+                              aria-expanded={isOpen}
+                            >
+                              <div className="syllabus-mod-left">
+                                <span className="syllabus-mod-chevron" aria-hidden="true">
+                                  {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                                </span>
+                                <div className="syllabus-mod-heading-wrap">
+                                  <span className="syllabus-mod-title">Module {idx + 1}: {mod.title}</span>
+                                  <span className="syllabus-mod-meta">
+                                    {lessonCount} {lessonCount === 1 ? 'lesson' : 'lessons'}
                                   </span>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </div>
-                      ))}
+                                </div>
+                              </div>
+                              <span className={`state-badge-sm ${mod.state || 'draft'}`}>{mod.state || 'draft'}</span>
+                            </button>
+
+                            {isOpen && (
+                              <div className="syllabus-mod-content">
+                                {mod.description && <p className="syllabus-mod-desc">{mod.description}</p>}
+                                {lessonCount > 0 ? (
+                                  <ul className="syllabus-lesson-bullets">
+                                    {mod.lessons.map((less, lIdx) => (
+                                      <li key={less._id || lIdx} className="syllabus-lesson-bullet">
+                                        <span>{idx + 1}.{lIdx + 1} {less.title}</span>
+                                        <span className="lesson-item-count">
+                                          {(less.items?.length || 0)} items
+                                        </span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                ) : (
+                                  <p className="syllabus-mod-empty-lessons">No lessons added in this module yet.</p>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -1174,7 +1229,7 @@ export const CourseManager = ({
                   <span>Preview Overview</span>
                 </button>
 
-                {!isEditingOverview && (
+                {!isEditingOverview && course?.status !== 'completed' && course?.state !== 'completed' && (
                   <button
                     type="button"
                     className="btn-edit-action"

@@ -576,9 +576,8 @@ export const AssessmentDashboard = ({
                         {activeAssessment.title}
                       </h2>
                       <span
-                        className={`as-card-status-pill cursor-pointer ${
-                          activeAssessment.state === 'published' ? 'is-published' : 'is-draft'
-                        }`}
+                        className={`as-card-status-pill cursor-pointer ${activeAssessment.state === 'published' ? 'is-published' : 'is-draft'
+                          }`}
                         onClick={(e) => handleToggleState(activeAssessment._id, e)}
                         title="Click to toggle Draft / Published state"
                       >
@@ -792,33 +791,10 @@ export const AssessmentDashboard = ({
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="p-3 border rounded-lg bg-surface-subtle flex flex-col gap-1">
-                    <span className="text-xs text-muted font-bold uppercase">Time Limit</span>
+                    <span className="text-xs text-muted font-bold uppercase">Time Limit : </span>
                     <span className="text-sm font-semibold text-primary">{activeTimeLimit} Minutes</span>
                   </div>
-
-                  <div className="p-3 border rounded-lg bg-surface-subtle flex flex-col gap-1">
-                    <span className="text-xs text-muted font-bold uppercase">Question Order</span>
-                    <span className="text-sm font-semibold text-primary">
-                      {activeAssessment.shuffleQuestions ? 'Shuffled for Each Learner' : 'Original Instructor Order'}
-                    </span>
-                  </div>
-
-                  <div className="p-3 border rounded-lg bg-surface-subtle flex flex-col gap-1">
-                    <span className="text-xs text-muted font-bold uppercase">Result Visibility</span>
-                    <span className="text-sm font-semibold text-primary">
-                      {activeAssessment.resultVisibility === 'after_review' ? 'After Instructor Review' : 'Immediate'}
-                    </span>
-                  </div>
                 </div>
-
-                {activeAssessment.instructions && (
-                  <div className="p-3 border rounded-lg bg-surface-subtle mt-2 flex flex-col gap-1">
-                    <span className="text-xs text-muted font-bold uppercase">Learner Instructions</span>
-                    <p className="text-xs text-secondary leading-relaxed">
-                      {activeAssessment.instructions}
-                    </p>
-                  </div>
-                )}
               </div>
             </div>
           )}

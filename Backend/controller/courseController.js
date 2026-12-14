@@ -9,6 +9,8 @@ const QuizAttempt = require('../model/QuizAttempt');
 const AssessmentAttempt = require('../model/AssessmentAttempt');
 const Announcement = require('../model/Announcement');
 const { Instructor, Learner } = require('../model/User');
+const InstructorApplication = require('../model/InstructorApplication');
+const { resolveSafeAvatarUrl } = require('../utils/documentProxyHelper');
 const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
 const fs = require('fs');
@@ -317,6 +319,37 @@ const sanitizeCourseForLearner = (course) => {
 };
 exports.sanitizeCourseForLearner = sanitizeCourseForLearner;
 
+const resolveInstructorAvatarForCourse = async (courseObj) => {
+  if (!courseObj) return courseObj;
+  const rawInstId =
+    (courseObj.instructor && courseObj.instructor._id) ||
+    (typeof courseObj.instructorId === 'object' ? courseObj.instructorId?._id : courseObj.instructorId);
+
+  let rawAvatar =
+    courseObj.instructorAvatar ||
+    courseObj.instructor?.avatar ||
+    courseObj.instructor?.profilePhoto ||
+    '';
+
+  if (!rawAvatar && rawInstId) {
+    const [instDoc, appDoc] = await Promise.all([
+      Instructor.findById(rawInstId).select('avatar').lean(),
+      InstructorApplication.findOne({ instructorId: rawInstId }).select('avatar').lean()
+    ]);
+    rawAvatar = instDoc?.avatar || appDoc?.avatar || '';
+  }
+
+  if (rawAvatar) {
+    const safeAvatar = await resolveSafeAvatarUrl(rawAvatar);
+    courseObj.instructorAvatar = safeAvatar;
+    if (courseObj.instructor && typeof courseObj.instructor === 'object') {
+      courseObj.instructor.avatar = safeAvatar;
+      courseObj.instructor.profilePhoto = safeAvatar;
+    }
+  }
+  return courseObj;
+};
+
 /**
  * Sanitizes course structure strictly for public/prospective learners on Course Overview.
  * Returns only published module and lesson structural hierarchy (titles, durations, descriptions, order).
@@ -522,7 +555,7 @@ exports.getPublicCourseById = async (req, res) => {
     }
 
     const enrolCount = await Enrolment.countDocuments({ courseId: course._id });
-    const courseObj = sanitizeCourseForPublicOverview(course);
+    const courseObj = await resolveInstructorAvatarForCourse(sanitizeCourseForPublicOverview(course));
     courseObj.learnersCount = enrolCount;
 
     return res.status(200).json({ success: true, course: courseObj });
@@ -827,7 +860,12 @@ exports.publishCourse = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: `Course ${targetStatus === 'published' ? 'published and made live to learners' : 'moved back to draft'}!`,
+      message:
+        targetStatus === 'published'
+          ? 'Course published and made live to learners!'
+          : targetStatus === 'completed'
+            ? 'Course marked as completed successfully!'
+            : 'Course moved back to draft!',
       course
     });
   } catch (error) {
@@ -2700,7 +2738,7 @@ exports.getEnrolledCourseLearning = async (req, res) => {
     }
 
     const enrolCount = await Enrolment.countDocuments({ courseId: course._id });
-    const courseObj = sanitizeCourseForLearner(course);
+    const courseObj = await resolveInstructorAvatarForCourse(sanitizeCourseForLearner(course));
     courseObj.learnersCount = enrolCount;
 
     const certEnabled = isCourseCertificateEnabled(course);
@@ -3718,7 +3756,11 @@ exports.getPublicCourseOverview = async (req, res) => {
       } catch (e) { }
     });
 
-    const courseObj = sanitizeCourseForPublicOverview(course);
+    const courseObj = await resolveInstructorAvatarForCourse(sanitizeCourseForPublicOverview(course));
+    if (courseObj?.instructorAvatar && instructorProfile && !instructorProfile.avatar) {
+      instructorProfile.avatar = courseObj.instructorAvatar;
+      instructorProfile.profilePhoto = courseObj.instructorAvatar;
+    }
 
     const responsePayload = {
       success: true,

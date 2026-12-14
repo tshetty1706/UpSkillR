@@ -139,21 +139,6 @@ export const AssessmentCreationWizard = ({
   // Track active question
   const currentQuestion = questions[activeQuestionIndex] || questions[0] || defaultInitialQuestion;
 
-  // Duration calculation helper
-  const getModuleDuration = (mod) => {
-    if (mod?.durationMinutes) return `${mod.durationMinutes} min`;
-    const lessons = mod?.lessons || [];
-    let totalMin = 0;
-    lessons.forEach(l => {
-      if (l?.duration) {
-        const parsed = parseInt(l.duration, 10);
-        if (!isNaN(parsed)) totalMin += parsed;
-      }
-    });
-    if (totalMin > 0) return `${totalMin} min`;
-    return `${Math.max(15, lessons.length * 15)} min`;
-  };
-
   // Filtered modules in Step 1
   const filteredModules = useMemo(() => {
     if (!moduleSearchQuery.trim()) return modules;
@@ -613,10 +598,7 @@ export const AssessmentCreationWizard = ({
                             <BookOpen size={12} />
                             <span>{lessonCount} {lessonCount === 1 ? 'Lesson' : 'Lessons'}</span>
                           </span>
-                          <span className="as-meta-pill">
-                            <Clock size={12} />
-                            <span>{getModuleDuration(mod)}</span>
-                          </span>
+
                         </div>
                       </div>
                     </div>
@@ -766,7 +748,7 @@ export const AssessmentCreationWizard = ({
                         <div className="as-selected-chip-info">
                           <h5 className="as-selected-chip-title">{mObj?.title || 'Selected Module'}</h5>
                           <span className="as-selected-chip-meta">
-                            {lessonCount} {lessonCount === 1 ? 'lesson' : 'lessons'} • {getModuleDuration(mObj)}
+                            {lessonCount} {lessonCount === 1 ? 'lesson' : 'lessons'}
                           </span>
                         </div>
                         <button
@@ -1081,7 +1063,7 @@ export const AssessmentCreationWizard = ({
                         <div className="as-review-mod-info">
                           <h5 className="as-review-mod-title">{mObj?.title || 'Selected Module'}</h5>
                           <span className="as-review-mod-meta">
-                            {lessonCount} {lessonCount === 1 ? 'lesson' : 'lessons'} • {getModuleDuration(mObj)}
+                            {lessonCount} {lessonCount === 1 ? 'lesson' : 'lessons'}
                           </span>
                         </div>
                       </div>
@@ -1189,10 +1171,10 @@ export const AssessmentCreationWizard = ({
                   disabled={isSubmitting}
                 >
                   <FileText size={15} />
-                  <span>Save as Draft</span>
+                  <span>Save</span>
                 </button>
 
-                <button
+                {/* <button
                   type="button"
                   className="btn-as-action btn-as-action-primary"
                   onClick={() => handleSaveAssessment('published')}
@@ -1200,7 +1182,7 @@ export const AssessmentCreationWizard = ({
                 >
                   <Check size={16} />
                   <span>Publish Assessment</span>
-                </button>
+                </button> */}
               </div>
             </div>
           </div>

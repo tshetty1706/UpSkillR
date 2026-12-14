@@ -151,7 +151,12 @@ export const CourseOverviewTemplate = ({
   const hasCertificate = isCourseCertificateEnabled(course, overview);
   const instructorName = instructor?.name || instructor?.fullName || course?.instructorName || 'UpSkillr Instructor';
   const instructorHeadline = instructor?.headline || instructor?.designation || 'Instructor';
-  const instructorAvatar = instructor?.profilePhoto || instructor?.avatar;
+  const instructorAvatar =
+    instructor?.profilePhoto ||
+    instructor?.avatar ||
+    course?.instructorAvatar ||
+    course?.instructor?.avatar ||
+    course?.instructor?.profilePhoto;
 
   // Width management for companion sections:
   const hasPrerequisites = prerequisites.length > 0;

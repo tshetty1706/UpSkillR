@@ -74,6 +74,7 @@ export const ModuleLessonEditor = ({
   course = {},
   modules = [],
   notes = [],
+  isReadOnly: isReadOnlyProp,
   onBack,
   onCurriculumUpdated,
   onEnterPreview,
@@ -81,6 +82,7 @@ export const ModuleLessonEditor = ({
   getAuthHeader,
   toast
 }) => {
+  const isReadOnly = Boolean(isReadOnlyProp || course?.status === 'completed' || course?.state === 'completed');
   // Navigation & selection state
   const [selectedModuleId, setSelectedModuleId] = useState(() => {
     return modules.length > 0 ? modules[0]._id : null;
@@ -347,6 +349,7 @@ export const ModuleLessonEditor = ({
   };
 
   const handleDeleteLesson = (moduleId, lessonId) => {
+    if (isReadOnly) return;
     const parentMod = modules.find(m => m._id === moduleId);
     const lesObj = (parentMod?.lessons || []).find(l => l._id === lessonId);
     setDeleteTarget({
@@ -358,6 +361,7 @@ export const ModuleLessonEditor = ({
   };
 
   const handleDeleteItem = (lessonId, itemId) => {
+    if (isReadOnly) return;
     const itemObj = (activeLesson?.items || []).find(i => i._id === itemId);
     setDeleteTarget({
       type: 'item',

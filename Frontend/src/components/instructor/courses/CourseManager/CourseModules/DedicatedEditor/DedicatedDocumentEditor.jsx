@@ -84,13 +84,12 @@ export const DedicatedDocumentEditor = ({
 
     setUploadError('');
 
-    // Allowed extensions & mime types
-    const validExts = ['.pdf', '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx', '.txt'];
+    // Allowed extension & mime type: PDF only
     const lowerName = file.name.toLowerCase();
-    const isValidExt = validExts.some(ext => lowerName.endsWith(ext));
+    const isPdf = lowerName.endsWith('.pdf') || file.type === 'application/pdf';
 
-    if (!isValidExt && !file.type.includes('pdf') && !file.type.includes('document')) {
-      setUploadError('Unsupported document format. Please upload PDF, Word, PowerPoint, Excel, or Text document.');
+    if (!isPdf) {
+      setUploadError('Unsupported file format. Only PDF files (.pdf) are allowed.');
       return;
     }
 
@@ -317,7 +316,7 @@ export const DedicatedDocumentEditor = ({
       <input
         ref={fileInputRef}
         type="file"
-        accept=".pdf,application/pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt"
+        accept=".pdf,application/pdf"
         style={{ display: 'none' }}
         onChange={(e) => {
           const file = e.target.files?.[0];
@@ -462,13 +461,13 @@ export const DedicatedDocumentEditor = ({
                 <UploadCloud size={28} />
               </div>
               <h3 className="dde-dropzone-heading">
-                Choose a PDF or Document from your device
+                Choose a PDF file from your device
               </h3>
               <p className="dde-dropzone-subtext">
-                Drag and drop files here, or <span className="dde-link-highlight">browse files</span>
+                Drag and drop a PDF file here, or <span className="dde-link-highlight">browse files</span>
               </p>
               <div className="dde-dropzone-formats-badge">
-                Supported: PDF, DOC, DOCX, PPT, PPTX, TXT (up to 50MB)
+                Supported: PDF only (up to 50MB)
               </div>
             </div>
           )}
