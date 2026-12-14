@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Bell, MessageSquare, Mail, BookOpen } from 'lucide-react';
+import { Bell, MessageSquare, Mail, BookOpen, ExternalLink } from 'lucide-react';
 import './InstructorNotifications.css';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
@@ -9,6 +9,7 @@ const NOTIFICATION_ROUTE_MAP = {
   NEW_QUESTION: 'inquiries',
   course_enquiry: 'inquiries',
   admin_message: 'admin-messages',
+  ADMIN_MESSAGE: 'admin-messages',
   NEW_REVIEW: 'analytics',
   COURSE_REVIEW: 'analytics'
 };
@@ -97,8 +98,20 @@ export const InstructorNotifications = ({ onNavigate }) => {
     };
   }, []);
 
+  const isInboxMessage = (notif) => {
+    const type = String(notif?.type || '').toLowerCase();
+    return (
+      type === 'admin_message' ||
+      notif?.section === 'admin-messages' ||
+      String(notif?.link || '').includes('admin-messages') ||
+      String(notif?.link || '').includes('inbox')
+    );
+  };
+
   const handleNotificationClick = (notif) => {
-    const targetTab = NOTIFICATION_ROUTE_MAP[notif.type] || (notif.section === 'qa' ? 'inquiries' : 'dashboard');
+    const targetTab = isInboxMessage(notif)
+      ? 'admin-messages'
+      : NOTIFICATION_ROUTE_MAP[notif.type] || (notif.section === 'qa' ? 'inquiries' : 'dashboard');
     setIsOpen(false);
     if (onNavigate) {
       onNavigate(targetTab, notif.courseId || null);
@@ -169,6 +182,12 @@ export const InstructorNotifications = ({ onNavigate }) => {
                       <div className="instructor-notif-item-title">{notif.title}</div>
                       {notif.message && (
                         <div className="instructor-notif-item-msg">{notif.message}</div>
+                      )}
+                      {isInboxMessage(notif) && (
+                        <span className="instructor-notif-open-link">
+                          <span>Open</span>
+                          <ExternalLink size={12} />
+                        </span>
                       )}
                     </div>
                     <span className="instructor-notif-item-time">

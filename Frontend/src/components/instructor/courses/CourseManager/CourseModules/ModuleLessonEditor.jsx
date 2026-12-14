@@ -86,28 +86,10 @@ export const ModuleLessonEditor = ({
   const modStorageKey = course?._id ? `upskillr_editor_mod_${course._id}` : null;
   const lessonStorageKey = course?._id ? `upskillr_editor_lesson_${course._id}` : null;
 
-  // Navigation & selection state
-  const [selectedModuleId, setSelectedModuleId] = useState(() => {
-    if (modStorageKey) {
-      const savedModId = sessionStorage.getItem(modStorageKey);
-      if (savedModId && modules.some(m => m._id === savedModId)) {
-        return savedModId;
-      }
-    }
-    return null;
-  });
+  // Navigation & selection state (starts unselected until the instructor clicks a module)
+  const [selectedModuleId, setSelectedModuleId] = useState(null);
 
-  const [selectedLessonId, setSelectedLessonId] = useState(() => {
-    if (modStorageKey && lessonStorageKey) {
-      const savedModId = sessionStorage.getItem(modStorageKey);
-      const savedLessonId = sessionStorage.getItem(lessonStorageKey);
-      const matchedMod = modules.find(m => m._id === savedModId);
-      if (matchedMod && savedLessonId && matchedMod.lessons?.some(l => l._id === savedLessonId)) {
-        return savedLessonId;
-      }
-    }
-    return null;
-  });
+  const [selectedLessonId, setSelectedLessonId] = useState(null);
 
   useEffect(() => {
     if (!modStorageKey) return;

@@ -817,6 +817,19 @@ exports.pauseInstructorAccount = async (req, res) => {
     });
     await application.save();
 
+    if (instructor.email) {
+      const pauseMessage = reason
+        ? `Your UpSkillr instructor account has been paused by ${adminName}. Reason: ${reason}`
+        : `Your UpSkillr instructor account has been paused by ${adminName}.`;
+      sendInstructorAdminMessageEmail({
+        to: instructor.email,
+        fullName: instructor.fullName || application.fullName,
+        subject: 'Your UpSkillr Instructor Account Has Been Paused',
+        message: pauseMessage,
+        sentAt: now
+      }).catch((err) => console.warn('Pause instructor email error:', err.message));
+    }
+
     const detail = await formatHydratedDetail(application, instructor);
     return res.status(200).json({
       success: true,
@@ -872,6 +885,19 @@ exports.resumeInstructorAccount = async (req, res) => {
       createdAt: now
     });
     await application.save();
+
+    if (instructor.email) {
+      const pauseMessage = reason
+        ? `Your UpSkillr instructor account has been paused by ${adminName}. Reason: ${reason}`
+        : `Your UpSkillr instructor account has been paused by ${adminName}.`;
+      sendInstructorAdminMessageEmail({
+        to: instructor.email,
+        fullName: instructor.fullName || application.fullName,
+        subject: 'Your UpSkillr Instructor Account Has Been Paused',
+        message: pauseMessage,
+        sentAt: now
+      }).catch((err) => console.warn('Pause instructor email error:', err.message));
+    }
 
     const detail = await formatHydratedDetail(application, instructor);
     return res.status(200).json({

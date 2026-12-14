@@ -599,14 +599,18 @@ export function AdminDashboard({ user, onLogout }) {
                   }}
                 >
                   <div className="admin-stat-top">
-                    <span className="admin-stat-label">PUBLISHED COURSES</span>
+                    <span className="admin-stat-label">LIVE & VISIBLE TO LEARNERS</span>
                     <BookOpen size={16} className="admin-stat-icon" />
                   </div>
                   <div className="admin-stat-value-row">
-                    <span className="admin-stat-value">{stats.publishedCourses}</span>
+                    <span className="admin-stat-value">
+                      {(stats.publishedCourses || 0) + (stats.completedCourses || 0)}
+                    </span>
                     <ArrowUpRight size={16} className="admin-stat-arrow" />
                   </div>
-                  <span className="admin-stat-sub">{stats.totalCourses} total in catalog</span>
+                  <span className="admin-stat-sub">
+                    {stats.publishedCourses || 0} Published • {stats.completedCourses || 0} Completed
+                  </span>
                 </div>
 
                 <div

@@ -481,27 +481,35 @@ exports.getPointHistory = async (req, res) => {
   }
 };
 
+const { resolveInstructorMap, extractInstructorId } = require('../utils/instructorResolver');
+
 // ─── 8. GET /api/learners/me/reviews — Learner's own reviews ───
 exports.getLearnerReviews = async (req, res) => {
   try {
     const learnerId = req.user.id;
     const reviews = await CourseReview.find({ learnerId })
-      .populate('courseId', 'title thumbnail category instructorName')
+      .populate('courseId', 'title thumbnail category instructorId instructorName')
       .sort({ createdAt: -1 });
 
-    const formatted = reviews.map(r => ({
-      _id: r._id,
-      courseId: r.courseId?._id || r.courseId,
-      courseTitle: r.courseId?.title || 'Course',
-      courseThumbnail: r.courseId?.thumbnail || '',
-      category: r.courseId?.category || 'General',
-      instructorName: r.courseId?.instructorName || 'UpSkillr Instructor',
-      rating: r.rating,
-      feedback: r.feedback,
-      tags: r.tags || [],
-      createdAt: r.createdAt,
-      updatedAt: r.updatedAt
-    }));
+    const instructorMap = await resolveInstructorMap(reviews.map(r => r.courseId?.instructorId));
+
+    const formatted = reviews.map(r => {
+      const instKey = extractInstructorId(r.courseId?.instructorId);
+      const resolvedInst = instKey ? instructorMap.get(instKey) : null;
+      return {
+        _id: r._id,
+        courseId: r.courseId?._id || r.courseId,
+        courseTitle: r.courseId?.title || 'Course',
+        courseThumbnail: r.courseId?.thumbnail || '',
+        category: r.courseId?.category || 'General',
+        instructorName: resolvedInst?.fullName || r.courseId?.instructorName || 'UpSkillr Instructor',
+        rating: r.rating,
+        feedback: r.feedback,
+        tags: r.tags || [],
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt
+      };
+    });
 
     return res.status(200).json({ success: true, count: formatted.length, reviews: formatted });
   } catch (error) {

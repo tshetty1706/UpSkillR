@@ -502,6 +502,8 @@ exports.getInstructorCourses = async (req, res) => {
       })
     );
 
+    await attachResolvedInstructorToCourses(courseStatsList);
+
     return res.status(200).json({
       success: true,
       stats: {
