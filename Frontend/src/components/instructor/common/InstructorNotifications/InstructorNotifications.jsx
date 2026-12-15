@@ -183,6 +183,26 @@ export const InstructorNotifications = ({ onNavigate }) => {
                       {notif.message && (
                         <div className="instructor-notif-item-msg">{notif.message}</div>
                       )}
+                      {(isInboxMessage(notif) ||
+                        notif.type === 'COURSE_QUESTION' ||
+                        notif.type === 'NEW_QUESTION' ||
+                        notif.type === 'course_enquiry' ||
+                        notif.section === 'qa') && (
+                        <span
+                          className="instructor-notif-open-link"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            marginTop: '4px',
+                            fontSize: '11px',
+                            fontWeight: 600,
+                            color: 'var(--primary, #16a34a)'
+                          }}
+                        >
+                          Open <ExternalLink size={11} />
+                        </span>
+                      )}
                       {isInboxMessage(notif) && (
                         <span className="instructor-notif-open-link">
                           <span>Open</span>

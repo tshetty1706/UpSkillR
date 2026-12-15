@@ -23,7 +23,7 @@ import './InstructorSidebar.css';
 import { Avatar } from '../../../common/Avatar/Avatar';
 import { LogoutModal } from '../../../common/LogoutModal/LogoutModal';
 
-export const InstructorSidebar = ({ activeTab, setActiveTab, user, unreadAdminMessagesCount = 0, onLogout }) => {
+export const InstructorSidebar = ({ activeTab, setActiveTab, user, unreadAdminMessagesCount = 0, unreadInquiriesCount = 0, onLogout }) => {
   const { theme, toggleTheme, isDarkMode } = useTheme();
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const navSections = [
@@ -40,7 +40,7 @@ export const InstructorSidebar = ({ activeTab, setActiveTab, user, unreadAdminMe
       title: 'TEACHING / CONTENT',
       items: [
         { id: 'issues', label: 'Issues', icon: AlertTriangle },
-        { id: 'inquiries', label: 'Course Inquiries', icon: MessageSquare }
+        { id: 'inquiries', label: 'Course Inquiries', icon: MessageSquare, badge: unreadInquiriesCount }
       ]
     },
     {
@@ -107,6 +107,8 @@ export const InstructorSidebar = ({ activeTab, setActiveTab, user, unreadAdminMe
                       }}
                     >
                       <IconComponent size={18} className="sidebar-btn-icon" />
+                      <span className="sidebar-btn-label">{item.label}</span>
+
                       {item.badge > 0 && (
                         <span
                           style={{
@@ -127,7 +129,7 @@ export const InstructorSidebar = ({ activeTab, setActiveTab, user, unreadAdminMe
                           {item.badge > 99 ? '99+' : item.badge}
                         </span>
                       )}
-                      <span className="sidebar-btn-label">{item.label}</span>
+
                       {isActive && <ChevronRight size={14} className="sidebar-active-indicator" />}
                     </button>
                   </li>

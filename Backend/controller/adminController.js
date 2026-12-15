@@ -5,6 +5,7 @@ const CourseReview = require('../model/CourseReview');
 const InstructorApplication = require('../model/InstructorApplication');
 const AdminAnnouncement = require('../model/AdminAnnouncement');
 const Notification = require('../model/Notification');
+const { resolveInstructorMap, extractInstructorId } = require('../utils/instructorResolver');
 
 const RANGE_DAYS = {
   '7D': 7,

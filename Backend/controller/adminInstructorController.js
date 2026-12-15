@@ -817,12 +817,13 @@ exports.pauseInstructorAccount = async (req, res) => {
     });
     await application.save();
 
-    if (instructor.email) {
+    const recipientEmail = instructor.email || application.email;
+    if (recipientEmail) {
       const pauseMessage = reason
         ? `Your UpSkillr instructor account has been paused by ${adminName}. Reason: ${reason}`
         : `Your UpSkillr instructor account has been paused by ${adminName}.`;
-      sendInstructorAdminMessageEmail({
-        to: instructor.email,
+      await sendInstructorAdminMessageEmail({
+        to: recipientEmail,
         fullName: instructor.fullName || application.fullName,
         subject: 'Your UpSkillr Instructor Account Has Been Paused',
         message: pauseMessage,
@@ -886,17 +887,16 @@ exports.resumeInstructorAccount = async (req, res) => {
     });
     await application.save();
 
-    if (instructor.email) {
-      const pauseMessage = reason
-        ? `Your UpSkillr instructor account has been paused by ${adminName}. Reason: ${reason}`
-        : `Your UpSkillr instructor account has been paused by ${adminName}.`;
-      sendInstructorAdminMessageEmail({
-        to: instructor.email,
+    const recipientEmail = instructor.email || application.email;
+    if (recipientEmail) {
+      const resumeMessage = `Your UpSkillr instructor account has been resumed by ${adminName}. Your dashboard access has been restored.`;
+      await sendInstructorAdminMessageEmail({
+        to: recipientEmail,
         fullName: instructor.fullName || application.fullName,
-        subject: 'Your UpSkillr Instructor Account Has Been Paused',
-        message: pauseMessage,
+        subject: 'Your UpSkillr Instructor Account Has Been Resumed',
+        message: resumeMessage,
         sentAt: now
-      }).catch((err) => console.warn('Pause instructor email error:', err.message));
+      }).catch((err) => console.warn('Resume instructor email error:', err.message));
     }
 
     const detail = await formatHydratedDetail(application, instructor);

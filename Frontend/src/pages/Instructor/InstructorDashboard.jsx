@@ -86,6 +86,40 @@ export const InstructorDashboard = ({ user, onLogout }) => {
   const [loading, setLoading] = useState(true);
   const [adminMessages, setAdminMessages] = useState([]);
   const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
+  const [unreadInquiriesCount, setUnreadInquiriesCount] = useState(0);
+
+  useEffect(() => {
+    const fetchNewInquiriesCount = async () => {
+      try {
+        const token = sessionStorage.getItem('upskillr_token') || localStorage.getItem('token');
+        if (!token) return;
+        const res = await fetch(`${API_BASE}/courses/instructor/questions`, {
+          headers: { Authorization: `Bearer ${token}` },
+          credentials: 'include'
+        });
+        const data = await res.json();
+        if (res.ok && data.success && Array.isArray(data.questions)) {
+          const lastSeen = localStorage.getItem('upskillr_inquiries_last_seen');
+          const lastSeenTime = lastSeen ? new Date(lastSeen).getTime() : 0;
+          const newCount = data.questions.filter((q) => {
+            if (q.status === 'answered') return false;
+            const createdTime = q.createdAt ? new Date(q.createdAt).getTime() : 0;
+            return createdTime > lastSeenTime;
+          }).length;
+          setUnreadInquiriesCount(newCount);
+        }
+      } catch {
+        // ignore
+      }
+    };
+    fetchNewInquiriesCount();
+    const interval = setInterval(() => {
+      if (activeTab !== 'inquiries') {
+        fetchNewInquiriesCount();
+      }
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [user?._id, activeTab]);
 
   const [isPausedAccount, setIsPausedAccount] = useState(user?.accountStatus === 'paused');
 
@@ -223,6 +257,10 @@ export const InstructorDashboard = ({ user, onLogout }) => {
 
 
   const handleNavigate = (tab, courseId = null, options = null) => {
+    if (tab === 'inquiries') {
+      setUnreadInquiriesCount(0);
+      localStorage.setItem('upskillr_inquiries_last_seen', new Date().toISOString());
+    }
     setActiveTab(tab);
     if (courseId) {
       setSelectedCourseId(courseId);
@@ -564,6 +602,7 @@ export const InstructorDashboard = ({ user, onLogout }) => {
           setActiveTab={(tab) => handleNavigate(tab)}
           user={user}
           unreadAdminMessagesCount={unreadMessagesCount}
+          unreadInquiriesCount={unreadInquiriesCount}
           onLogout={onLogout}
         />
       }

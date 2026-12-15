@@ -49,9 +49,12 @@ const verifyCourseOwnership = async (req, res, next) => {
     // Attach verified course to request context
     req.course = course;
 
-    // Enforce permanent read-only mode for completed courses on any mutating request
+    // Enforce permanent read-only mode for completed courses on any mutating request,
+    // except instructor replies to learner Q&A inquiries.
+    const isQuestionReply = /\/questions\/[^/]+\/reply\/?$/.test(req.path || '');
     if (
       req.method !== 'GET' &&
+      !isQuestionReply &&
       (course.status === 'completed' || course.state === 'completed')
     ) {
       return res.status(403).json({
