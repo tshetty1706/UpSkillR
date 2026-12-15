@@ -33,7 +33,7 @@ function renderInline(text) {
           style={{
             padding: '2px 6px',
             borderRadius: '5px',
-            background: 'rgba(255,255,255,0.08)',
+            background: 'rgba(148, 163, 184, 0.18)',
             fontFamily: 'monospace',
             fontSize: '0.9em'
           }}
@@ -93,7 +93,8 @@ export function MarkdownRenderer({ content, className = '' }) {
           style={{
             padding: '14px 16px',
             borderRadius: '10px',
-            background: '#090e0c',
+            background: '#0f1714',
+            color: '#e2e8e4',
             border: '1px solid rgba(255,255,255,0.1)',
             overflowX: 'auto',
             fontSize: '13.5px',
@@ -101,7 +102,7 @@ export function MarkdownRenderer({ content, className = '' }) {
             margin: '12px 0'
           }}
         >
-          <code>{codeLines.join('\n')}</code>
+          <code style={{ background: 'transparent', color: '#e2e8e4' }}>{codeLines.join('\n')}</code>
         </pre>
       );
       continue;
