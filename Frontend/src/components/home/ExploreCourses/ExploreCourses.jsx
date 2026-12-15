@@ -272,7 +272,7 @@ export const ExploreCourses = () => {
                 onChange={(e) => setSelectedStatus(e.target.value)}
               >
                 <option value="all">All Status</option>
-                <option value="published">Ongoing (Published)</option>
+                <option value="published">Ongoing </option>
                 <option value="completed">Completed</option>
               </select>
             </div>

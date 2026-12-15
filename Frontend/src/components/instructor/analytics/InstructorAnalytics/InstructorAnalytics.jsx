@@ -447,6 +447,9 @@ export const InstructorAnalytics = ({ courses: initialCourses = [] }) => {
               <div className="summary-content">
                 <span className="summary-title">Total Modules</span>
                 <span className="summary-value">{overview.totalModules ?? 0}</span>
+                <span className="summary-subtext">
+                  {overview.publishedModules ?? 0} Published • {overview.draftModules ?? 0} Draft
+                </span>
               </div>
             </div>
 
@@ -455,6 +458,9 @@ export const InstructorAnalytics = ({ courses: initialCourses = [] }) => {
               <div className="summary-content">
                 <span className="summary-title">Total Assessments</span>
                 <span className="summary-value">{overview.totalAssessments ?? 0}</span>
+                <span className="summary-subtext">
+                  {overview.publishedAssessments ?? 0} Published • {overview.draftAssessments ?? 0} Draft
+                </span>
               </div>
             </div>
           </div>

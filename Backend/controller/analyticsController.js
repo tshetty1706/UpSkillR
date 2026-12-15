@@ -113,7 +113,6 @@ function buildLearnerEngagement(enrolments) {
       activeLearners += 1;
     } else {
       notStartedLearners += 1;
-      activeLearners += 1;
     }
   }
 
@@ -689,7 +688,14 @@ exports.getInstructorAnalytics = async (req, res) => {
     ]);
     const totalEnrollments = courseEnrolmentsList.length;
     const courseCompletions = courseEnrolmentsList.filter((e) => e.status === 'completed').length;
-    const totalModules = (course.modules || []).length;
+    const modulesList = course.modules || [];
+    const totalModules = modulesList.length;
+    const publishedModules = modulesList.filter((m) => m.state === 'published').length;
+    const draftModules = totalModules - publishedModules;
+    const assessmentsList = course.courseAssessments || [];
+    const totalCourseAssessments = assessmentsList.length;
+    const publishedAssessments = assessmentsList.filter((a) => a.state === 'published').length;
+    const draftAssessments = totalCourseAssessments - publishedAssessments;
     const learnerEngagement = buildLearnerEngagement(courseEnrolmentsList);
 
     const moduleCompletion = (course.modules || []).map((mod, idx) => {
@@ -723,8 +729,32 @@ exports.getInstructorAnalytics = async (req, res) => {
     );
     const totalEligibleLearners = eligibleLearnerIds.size;
 
-    const quizAttempts = courseAttempts.filter((a) => a.assessmentType === 'quiz');
-    const assessmentAttempts = courseAttempts.filter((a) => a.assessmentType === 'assessment');
+    const publishedQuizIds = new Set();
+    (course.modules || []).forEach((m) => {
+      if (m.state !== 'published') return;
+      (m.lessons || []).forEach((l) => {
+        if (l.state !== 'published') return;
+        (l.items || []).forEach((item) => {
+          if ((item.type === 'quiz' || item.type === 'Quiz') && item.state === 'published') {
+            const qid = String(item._id || item.id || '');
+            if (qid) publishedQuizIds.add(qid);
+          }
+        });
+      });
+    });
+    const publishedAssessmentIds = new Set(
+      (course.courseAssessments || [])
+        .filter((a) => a.state === 'published')
+        .map((a) => String(a._id || a.id || ''))
+        .filter(Boolean)
+    );
+
+    const quizAttempts = courseAttempts.filter(
+      (a) => a.assessmentType === 'quiz' && publishedQuizIds.has(String(a.assessmentId || ''))
+    );
+    const assessmentAttempts = courseAttempts.filter(
+      (a) => a.assessmentType === 'assessment' && publishedAssessmentIds.has(String(a.assessmentId || ''))
+    );
     const uniqueQuizLearners = new Set(
       quizAttempts
         .map((a) => String(a.learnerId))
@@ -735,17 +765,8 @@ exports.getInstructorAnalytics = async (req, res) => {
         .map((a) => String(a.learnerId))
         .filter((id) => eligibleLearnerIds.has(id))
     ).size;
-    let courseQuizCount = 0;
-    (course.modules || []).forEach((m) => {
-      (m.lessons || []).forEach((l) => {
-        (l.items || []).forEach((item) => {
-          if (item.type === 'quiz' || item.type === 'Quiz') {
-            courseQuizCount += 1;
-          }
-        });
-      });
-    });
-    const courseAssessmentCount = (course.courseAssessments || []).length;
+    const courseQuizCount = publishedQuizIds.size;
+    const courseAssessmentCount = publishedAssessmentIds.size;
 
     const participation = {
       quiz: {
@@ -774,7 +795,11 @@ exports.getInstructorAnalytics = async (req, res) => {
         totalEnrollments,
         courseCompletions,
         totalModules,
-        totalAssessments: (course.courseAssessments || []).length,
+        publishedModules,
+        draftModules,
+        totalAssessments: totalCourseAssessments,
+        publishedAssessments,
+        draftAssessments,
         lessonsCount,
         resourcesCount,
         assessmentsCount,

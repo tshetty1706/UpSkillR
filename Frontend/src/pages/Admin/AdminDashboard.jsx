@@ -1269,10 +1269,12 @@ export function AdminDashboard({ user, onLogout }) {
           {activeTab === 'courses' && !selectedCourseDetails && (() => {
             const q = courseSearch.trim().toLowerCase();
             const filteredCourses = coursesData.filter((c) =>
-              !q ||
-              (c.title || '').toLowerCase().includes(q) ||
-              (c.category || '').toLowerCase().includes(q) ||
-              (c.instructorId?.fullName || '').toLowerCase().includes(q)
+              c.status !== 'draft' && (
+                !q ||
+                (c.title || '').toLowerCase().includes(q) ||
+                (c.category || '').toLowerCase().includes(q) ||
+                (c.instructorId?.fullName || '').toLowerCase().includes(q)
+              )
             );
             return (
               <section className="admin-table-card">

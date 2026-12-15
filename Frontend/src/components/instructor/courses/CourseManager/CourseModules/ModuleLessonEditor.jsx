@@ -1811,17 +1811,16 @@ export const ModuleLessonEditor = ({
           {/* ══════════════════════════════════════════════════════════
               MAIN EDITOR PANE
               ══════════════════════════════════════════════════════════ */}
-          <main className={`curriculum-main-editor-pane ${
-            activePaneView === 'video_editor'
-              ? 'editor-pane-fullscreen-fit'
-              : activePaneView === 'video_upload'
-                ? 'editor-pane-upload-fit'
-                : activePaneView === 'quiz_editor'
-                  ? 'editor-pane-quiz-fit'
-                  : activePaneView === 'article_editor' || activePaneView === 'document_editor' || activePaneView === 'note_editor'
-                    ? 'editor-pane-article-fit'
-                    : ''
-          }`}>
+          <main className={`curriculum-main-editor-pane ${activePaneView === 'video_editor'
+            ? 'editor-pane-fullscreen-fit'
+            : activePaneView === 'video_upload'
+              ? 'editor-pane-upload-fit'
+              : activePaneView === 'quiz_editor'
+                ? 'editor-pane-quiz-fit'
+                : activePaneView === 'article_editor' || activePaneView === 'document_editor' || activePaneView === 'note_editor'
+                  ? 'editor-pane-article-fit'
+                  : ''
+            }`}>
             {activePaneView === 'video_upload' ? (
               <DedicatedVideoUpload
                 courseId={courseId}
@@ -1982,70 +1981,36 @@ export const ModuleLessonEditor = ({
                     </div>
                   </div>
 
-                  <div className="lesson-header-actions-right">
-                    <div className="lesson-header-menu-wrap">
-                      <button
-                        type="button"
-                        className="btn-lesson-header-menu"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setOpenLessonMenu(!openLessonMenu);
-                        }}
-                        title="Lesson Settings & Actions"
-                        aria-label="Lesson Settings & Actions"
-                      >
-                        <MoreVertical size={16} />
-                      </button>
-
-                      {openLessonMenu && (
-                        <div className="lesson-header-dropdown-menu" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            className="dropdown-menu-item"
-                            onClick={() => {
-                              setOpenLessonMenu(false);
-                              setActiveLessonTab('settings');
-                            }}
-                          >
-                            <Settings size={14} />
-                            <span>Edit Lesson Details & Settings</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="dropdown-menu-item"
-                            onClick={() => {
-                              setOpenLessonMenu(false);
-                              handleToggleLessonState(activeModule._id, activeLesson._id);
-                            }}
-                          >
-                            {activeLesson.state === 'draft' ? (
-                              <>
-                                <CheckCircle2 size={14} />
-                                <span>Publish Lesson</span>
-                              </>
-                            ) : (
-                              <>
-                                <EyeOff size={14} />
-                                <span>Unpublish (Set to Draft)</span>
-                              </>
-                            )}
-                          </button>
-                          <div className="dropdown-divider" />
-                          <button
-                            type="button"
-                            className="dropdown-menu-item item-danger"
-                            onClick={() => {
-                              setOpenLessonMenu(false);
-                              handleDeleteLesson(activeModule._id, activeLesson._id);
-                            }}
-                          >
-                            <Trash2 size={14} />
-                            <span>Delete Lesson</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
+                  {(() => {
+                    const moduleLessons = activeModule.lessons || [];
+                    const currentIdx = moduleLessons.findIndex((l) => l._id === activeLesson._id);
+                    const prevLesson = currentIdx > 0 ? moduleLessons[currentIdx - 1] : null;
+                    const nextLesson = currentIdx >= 0 && currentIdx < moduleLessons.length - 1 ? moduleLessons[currentIdx + 1] : null;
+                    return (
+                      <div className="lesson-header-nav-group" role="group" aria-label="Lesson navigation within module">
+                        <button
+                          type="button"
+                          className="lesson-header-nav-btn"
+                          onClick={() => prevLesson && setSelectedLessonId(prevLesson._id)}
+                          disabled={!prevLesson}
+                          title={prevLesson ? `Previous: ${prevLesson.title}` : 'No previous lesson in this module'}
+                          aria-label={prevLesson ? `Previous lesson: ${prevLesson.title}` : 'No previous lesson'}
+                        >
+                          <ChevronLeft size={18} />
+                        </button>
+                        <button
+                          type="button"
+                          className="lesson-header-nav-btn"
+                          onClick={() => nextLesson && setSelectedLessonId(nextLesson._id)}
+                          disabled={!nextLesson}
+                          title={nextLesson ? `Next: ${nextLesson.title}` : 'No next lesson in this module'}
+                          aria-label={nextLesson ? `Next lesson: ${nextLesson.title}` : 'No next lesson'}
+                        >
+                          <ChevronRight size={18} />
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* ── Tabs Bar: Lesson Content & Lesson Details & Settings ── */}

@@ -75,7 +75,7 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
       if (tabParam && ['curriculum', 'reviews', 'qa', 'leaderboard', 'assessments', 'notices'].includes(tabParam)) {
         return tabParam;
       }
-    } catch (e) {}
+    } catch (e) { }
     return 'curriculum';
   });
 
@@ -533,8 +533,8 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
           items: Array.isArray(les.items) && les.items.length > 0
             ? les.items
             : Array.isArray(les.contentItems) && les.contentItems.length > 0
-            ? les.contentItems
-            : []
+              ? les.contentItems
+              : []
         }))
       };
     });
@@ -820,7 +820,7 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
           if (qData?.success && Array.isArray(qData.questions)) {
             setQuestions(qData.questions);
           }
-        } catch (e) {}
+        } catch (e) { }
       } else {
         toast.error(json.message || 'Failed to submit question.');
       }
@@ -946,8 +946,8 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
   const instructorObj = (course?.instructor && typeof course.instructor === 'object')
     ? course.instructor
     : (course?.instructorId && typeof course.instructorId === 'object')
-    ? course.instructorId
-    : null;
+      ? course.instructorId
+      : null;
 
   const instructorName = instructorObj?.fullName || instructorObj?.name || course?.instructorName || 'Joy Arthur';
   const instructorAvatar = instructorObj?.avatar || instructorObj?.profilePicture || course?.instructorAvatar;
@@ -1183,8 +1183,8 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
                   {/* Rating */}
                   <span className="meta-chip rating-chip">
                     <Star size={14} className="star-fill" />
-                    <span>{course.rating ? course.rating.toFixed(1) : '4.8'}</span>
-                    <span className="meta-count">({course.reviewCount || '320'})</span>
+                    <span>{course.rating ? course.rating.toFixed(1) : '-'}</span>
+                    <span className="meta-count">({course.reviewCount || '0'})</span>
                   </span>
 
                   {/* Learners Count */}
@@ -1721,10 +1721,10 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
                             <span className="review-date-text">
                               {reviewDate
                                 ? new Date(reviewDate).toLocaleDateString(undefined, {
-                                    year: 'numeric',
-                                    month: 'short',
-                                    day: 'numeric'
-                                  })
+                                  year: 'numeric',
+                                  month: 'short',
+                                  day: 'numeric'
+                                })
                                 : 'Verified Learner'}
                             </span>
                           </div>
@@ -1866,10 +1866,10 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
                               <Clock size={11} />
                               {q.createdAt
                                 ? new Date(q.createdAt).toLocaleDateString(undefined, {
-                                    month: 'short',
-                                    day: 'numeric',
-                                    year: 'numeric'
-                                  })
+                                  month: 'short',
+                                  day: 'numeric',
+                                  year: 'numeric'
+                                })
                                 : 'Recently'}
                             </span>
                           </div>
@@ -1968,10 +1968,10 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
         initialRating={
           enrolment?.rating
             ? {
-                rating: enrolment.rating,
-                feedback: enrolment.feedback || '',
-                tags: enrolment.feedbackTags || []
-              }
+              rating: enrolment.rating,
+              feedback: enrolment.feedback || '',
+              tags: enrolment.feedbackTags || []
+            }
             : null
         }
         onSubmit={async () => {
