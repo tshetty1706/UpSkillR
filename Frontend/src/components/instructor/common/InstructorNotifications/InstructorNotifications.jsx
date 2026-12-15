@@ -119,18 +119,25 @@ export const InstructorNotifications = ({ onNavigate }) => {
   };
 
   const markAllAsReadOnView = async () => {
+    const prevCount = unreadCount;
+    const prevNotifications = notifications;
     setUnreadCount(0);
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
     try {
       const token = sessionStorage.getItem('upskillr_token') || localStorage.getItem('token');
       if (!token) return;
-      await fetch(`${API_BASE}/api/courses/instructor/notifications/read-all`, {
+      const res = await fetch(`${API_BASE}/api/courses/instructor/notifications/read-all`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}` },
         credentials: 'include'
       });
+      if (!res.ok) {
+        setUnreadCount(prevCount);
+        setNotifications(prevNotifications);
+      }
     } catch {
-      // ignore
+      setUnreadCount(prevCount);
+      setNotifications(prevNotifications);
     }
   };
 

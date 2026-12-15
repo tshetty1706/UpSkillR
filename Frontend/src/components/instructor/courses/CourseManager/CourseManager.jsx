@@ -1991,9 +1991,12 @@ export const CourseManager = ({
                         className={`btn-publish-toggle ${course.status === 'published' ? 'btn-unpublish' : 'btn-publish-live'}`}
                         disabled={needsMoreModules}
                         title={needsMoreModules ? 'More than 5 published modules are required to publish this course' : undefined}
-                        onClick={() => {
+                        onClick={async () => {
                           if (needsMoreModules) return;
-                          onPublishToggle(course._id, course.status);
+                          const updatedCourse = await onPublishToggle(course._id, course.status);
+                          if (updatedCourse) {
+                            setCourse((prev) => (prev ? { ...prev, ...updatedCourse } : updatedCourse));
+                          }
                         }}
                       >
                         {course.status === 'published' ? (
@@ -2020,13 +2023,16 @@ export const CourseManager = ({
                         className="btn-publish-toggle btn-publish-live"
                         disabled={needsMoreModules}
                         title={needsMoreModules ? 'More than 5 published modules are required to complete this course' : 'Mark course as Completed'}
-                        onClick={() => {
+                        onClick={async () => {
                           if (needsMoreModules) return;
                           const confirmed = window.confirm(
                             'Mark this course as Completed?\n\nOnce completed, the course will become read-only for content creation and publishing actions. You will still be able to view the course workspace, syllabus, overview, and analytics.'
                           );
                           if (confirmed) {
-                            onPublishToggle(course._id, course.status, 'completed');
+                            const updatedCourse = await onPublishToggle(course._id, course.status, 'completed');
+                            if (updatedCourse) {
+                              setCourse((prev) => (prev ? { ...prev, ...updatedCourse } : updatedCourse));
+                            }
                           }
                         }}
                       >
