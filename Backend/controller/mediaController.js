@@ -30,29 +30,14 @@ exports.getCloudinaryConfig = getCloudinaryConfig;
  */
 exports.uploadBufferToCloudinary = async (fileBuffer, mimetype, originalname = 'file', folder = 'upskillr_uploads') => {
   const config = getCloudinaryConfig();
-  const isVideo = typeof mimetype === 'string' && mimetype.toLowerCase().startsWith('video/');
+  const mimeLower = typeof mimetype === 'string' ? mimetype.toLowerCase() : '';
+  const isVideo = mimeLower.startsWith('video/');
   const uploadResourceType = isVideo ? 'video' : 'auto';
   const uploadTimeout = isVideo ? 180000 : 60000;
   const safeName = originalname || (isVideo ? 'video.mp4' : 'file');
 
   if (!config.cloudName || !config.apiKey || !config.apiSecret) {
-    console.warn('Cloudinary credentials incomplete.');
-    if (isVideo) {
-      return {
-        public_id: '',
-        secure_url: '',
-        resource_type: 'video',
-        bytes: fileBuffer.length,
-        error: 'Cloudinary credentials incomplete'
-      };
-    }
-    const base64Data = `data:${mimetype};base64,${fileBuffer.toString('base64')}`;
-    return {
-      public_id: '',
-      secure_url: base64Data,
-      format: mimetype.split('/')[1] || 'png',
-      bytes: fileBuffer.length
-    };
+    throw new Error('Cloudinary credentials are not configured.');
   }
 
   const postMultipartToCloudinary = async (formData) => {
@@ -128,15 +113,7 @@ exports.uploadBufferToCloudinary = async (fileBuffer, mimetype, originalname = '
       };
     }
 
-    // Fallback to Data URL so photo upload always succeeds cleanly for the user
-    const base64Data = `data:${mimetype};base64,${fileBuffer.toString('base64')}`;
-    return {
-      public_id: '',
-      secure_url: base64Data,
-      format: mimetype.split('/')[1] || 'png',
-      resource_type: 'image',
-      bytes: fileBuffer.length
-    };
+    throw new Error(`Cloudinary upload failed: ${errMsg}`);
   }
 };
 

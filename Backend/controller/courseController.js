@@ -915,19 +915,19 @@ exports.publishCourse = async (req, res) => {
       });
     }
 
-    const hasPublishedModule = (course.modules || []).some((m) => m.state === 'published');
+    const publishedModulesCount = (course.modules || []).filter((m) => m.state === 'published').length;
 
-    if (targetStatus === 'published' && !hasPublishedModule) {
+    if (targetStatus === 'published' && publishedModulesCount <= 5) {
       return res.status(400).json({
         success: false,
-        message: 'Cannot publish course: A course requires at least one published module before it can be published.'
+        message: 'Cannot publish course: A course requires more than 5 published modules before it can be published.'
       });
     }
 
-    if (targetStatus === 'completed' && (course.modules || []).length < 2) {
+    if (targetStatus === 'completed' && publishedModulesCount <= 5) {
       return res.status(400).json({
         success: false,
-        message: 'At least two modules are required before marking a course as Completed.'
+        message: 'More than 5 published modules are required before marking a course as Completed.'
       });
     }
 
@@ -1249,31 +1249,19 @@ exports.uploadLessonResource = async (req, res) => {
     const fileExt = (req.file.originalname || '').split('.').pop().toUpperCase() || 'FILE';
     const fileSizeMb = (req.file.size / (1024 * 1024)).toFixed(1) + ' MB';
 
-    let fileUrl = '';
-    const isDoc = req.file.mimetype.includes('pdf') || (req.file.originalname && req.file.originalname.toLowerCase().endsWith('.pdf'));
-
-    if (isDoc) {
-      const uploadsDir = path.join(__dirname, '../uploads/resources');
-      if (!fs.existsSync(uploadsDir)) {
-        fs.mkdirSync(uploadsDir, { recursive: true });
-      }
-      const safeBase = req.file.originalname.replace(/[^a-zA-Z0-9.-]/g, '_');
-      const filename = `res_${Date.now()}_${safeBase}`;
-      const filePath = path.join(uploadsDir, filename);
-      await fs.promises.writeFile(filePath, req.file.buffer);
-
-      const host = req.headers['x-forwarded-host'] || req.get('host') || 'localhost:5000';
-      const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-      fileUrl = `${protocol}://${host}/uploads/resources/${filename}`;
-    } else {
-      const uploadResult = await uploadBufferToCloudinary(
-        req.file.buffer,
-        req.file.mimetype,
-        req.file.originalname,
-        'upskillr_course_resources'
-      );
-      fileUrl = uploadResult.secure_url;
+    const uploadResult = await uploadBufferToCloudinary(
+      req.file.buffer,
+      req.file.mimetype,
+      req.file.originalname,
+      'upskillr_course_resources'
+    );
+    if (!uploadResult || !uploadResult.secure_url || uploadResult.secure_url.startsWith('data:')) {
+      return res.status(502).json({
+        success: false,
+        message: 'Failed to upload resource to Cloudinary. Please try again.'
+      });
     }
+    const fileUrl = uploadResult.secure_url;
 
     const newResource = {
       title: title ? title.trim() : req.file.originalname,
@@ -4040,31 +4028,26 @@ exports.updateCourseThumbnail = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Course not found.' });
     }
 
+    const previousThumbnail = course.thumbnail;
+    const previousThumbnailPublicId = course.thumbnail_public_id;
     let thumbnailUrl = course.thumbnail;
     let thumbnailPublicId = course.thumbnail_public_id || '';
 
     if (req.file && req.file.buffer) {
-      try {
-        const uploadRes = await uploadBufferToCloudinary(
-          req.file.buffer,
-          req.file.mimetype,
-          req.file.originalname,
-          'course_thumbnails'
-        );
-        thumbnailUrl = uploadRes.secure_url;
-        thumbnailPublicId = uploadRes.public_id;
-      } catch (cloudErr) {
-        console.warn('Cloudinary upload fallback to local static file:', cloudErr.message);
-        const outDir = path.join(__dirname, '../uploads/thumbnails');
-        if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
-        let ext = (req.file.mimetype || '').split('/')[1] || 'png';
-        if (ext === 'jpeg') ext = 'jpg';
-        const host = req.headers['x-forwarded-host'] || req.get('host') || 'localhost:5000';
-        const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-        const filename = `thumb_${id}_${Date.now()}.${ext}`;
-        fs.writeFileSync(path.join(outDir, filename), req.file.buffer);
-        thumbnailUrl = `${protocol}://${host}/uploads/thumbnails/${filename}`;
+      const uploadRes = await uploadBufferToCloudinary(
+        req.file.buffer,
+        req.file.mimetype,
+        req.file.originalname,
+        'course_thumbnails'
+      );
+      if (!uploadRes || !uploadRes.secure_url || uploadRes.secure_url.startsWith('data:')) {
+        return res.status(502).json({
+          success: false,
+          message: 'Failed to upload thumbnail to Cloudinary. Please try again.'
+        });
       }
+      thumbnailUrl = uploadRes.secure_url;
+      thumbnailPublicId = uploadRes.public_id || '';
     } else if (req.body.thumbnailUrl && req.body.thumbnailUrl.trim()) {
       thumbnailUrl = req.body.thumbnailUrl.trim();
       thumbnailPublicId = req.body.thumbnailPublicId || '';
@@ -4073,23 +4056,23 @@ exports.updateCourseThumbnail = async (req, res) => {
       thumbnailPublicId = req.body.thumbnailPublicId || '';
     }
 
-    // Clean up previous thumbnail asset if replaced
-    if (course.thumbnail && course.thumbnail !== thumbnailUrl) {
-      if (course.thumbnail_public_id || course.thumbnail.includes('cloudinary.com')) {
-        deleteCloudinaryAsset(course.thumbnail_public_id || course.thumbnail, 'image').catch(() => { });
-      } else if (course.thumbnail.includes('/uploads/thumbnails/')) {
+    course.thumbnail = thumbnailUrl;
+    course.thumbnail_public_id = thumbnailPublicId;
+    await course.save();
+    courseCache.invalidateCourse(id);
+
+    // Clean up previous thumbnail asset only after DB save succeeds
+    if (previousThumbnail && previousThumbnail !== thumbnailUrl) {
+      if (previousThumbnailPublicId || previousThumbnail.includes('cloudinary.com')) {
+        deleteCloudinaryAsset(previousThumbnailPublicId || previousThumbnail, 'image').catch(() => { });
+      } else if (previousThumbnail.includes('/uploads/thumbnails/')) {
         try {
-          const oldFile = path.basename(course.thumbnail);
+          const oldFile = path.basename(previousThumbnail);
           const oldPath = path.join(__dirname, '../uploads/thumbnails', oldFile);
           if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
         } catch (fErr) { }
       }
     }
-
-    course.thumbnail = thumbnailUrl;
-    course.thumbnail_public_id = thumbnailPublicId;
-    await course.save();
-    courseCache.invalidateCourse(id);
     return res.status(200).json({
       success: true,
       message: 'Thumbnail updated successfully!',

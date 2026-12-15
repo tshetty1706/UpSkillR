@@ -306,36 +306,20 @@ exports.uploadPhoto = async (req, res) => {
         photoPublicId = uploadResult.public_id || '';
       }
     } catch (cErr) {
-      console.warn('Cloudinary upload warning:', cErr.message);
+      console.warn('Cloudinary upload error:', cErr.message);
     }
 
-    // Fallback: save to local uploads/photos directory
     if (!photoUrl) {
-      const ext = path.extname(req.file.originalname) || (req.file.mimetype.includes('png') ? '.png' : req.file.mimetype.includes('webp') ? '.webp' : '.jpg');
-      const filename = `instructor-${instructorId}-${Date.now()}${ext}`;
-      const photosDir = path.join(__dirname, '../uploads/photos');
-      if (!fs.existsSync(photosDir)) {
-        fs.mkdirSync(photosDir, { recursive: true });
-      }
-      fs.writeFileSync(path.join(photosDir, filename), req.file.buffer);
-      photoUrl = `/uploads/photos/${filename}`;
+      return res.status(502).json({
+        success: false,
+        message: 'Failed to upload profile photo to Cloudinary. Please try again.'
+      });
     }
 
     const instructor = await Instructor.findById(instructorId);
+    const prevAvatar = instructor?.avatar || '';
+    const prevAvatarPublicId = instructor?.avatarPublicId || '';
     if (instructor) {
-      if (instructor.avatarPublicId || instructor.avatar) {
-        const prevTarget = instructor.avatarPublicId || instructor.avatar;
-        if (prevTarget && (!photoPublicId || prevTarget !== photoPublicId)) {
-          deleteCloudinaryAsset(prevTarget, 'image').catch(() => { });
-        }
-        if (instructor.avatar && instructor.avatar.startsWith('/uploads/')) {
-          const oldPath = path.resolve(__dirname, '..', instructor.avatar.replace(/^\//, ''));
-          const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
-          if (oldPath.startsWith(uploadsRoot + path.sep) && fs.existsSync(oldPath)) {
-            try { fs.unlinkSync(oldPath); } catch (_) { }
-          }
-        }
-      }
       instructor.avatar = photoUrl;
       instructor.avatarPublicId = photoPublicId;
       await instructor.save();
@@ -354,6 +338,20 @@ exports.uploadPhoto = async (req, res) => {
       application.applicationStatus = 'draft';
     }
     await application.save();
+
+    if (prevAvatarPublicId || prevAvatar) {
+      const prevTarget = prevAvatarPublicId || prevAvatar;
+      if (prevTarget && (!photoPublicId || prevTarget !== photoPublicId)) {
+        deleteCloudinaryAsset(prevTarget, 'image').catch(() => { });
+      }
+      if (prevAvatar && prevAvatar.startsWith('/uploads/')) {
+        const oldPath = path.resolve(__dirname, '..', prevAvatar.replace(/^\//, ''));
+        const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
+        if (oldPath.startsWith(uploadsRoot + path.sep) && fs.existsSync(oldPath)) {
+          try { fs.unlinkSync(oldPath); } catch (_) { }
+        }
+      }
+    }
 
     const hydratedApplication = hydrateApplicationWithInstructor(application, instructor);
 

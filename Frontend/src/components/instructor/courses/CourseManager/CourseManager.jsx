@@ -1982,54 +1982,71 @@ export const CourseManager = ({
                 </div>
 
                 <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                  {course.status !== 'completed' && (
-                    <button
-                      type="button"
-                      className={`btn-publish-toggle ${course.status === 'published' ? 'btn-unpublish' : 'btn-publish-live'}`}
-                      onClick={() => onPublishToggle(course._id, course.status)}
-                    >
-                      {course.status === 'published' ? (
-                        <>
-                          <Lock size={16} />
-                          <span>Move Back to Draft</span>
-                        </>
-                      ) : (
-                        <>
-                          <Globe size={16} />
-                          <span>Publish Course</span>
-                        </>
-                      )}
-                    </button>
-                  )}
+                  {course.status !== 'completed' && (() => {
+                    const publishedModulesCount = (course.modules || []).filter((m) => m.state === 'published').length;
+                    const needsMoreModules = course.status !== 'published' && publishedModulesCount <= 5;
+                    return (
+                      <button
+                        type="button"
+                        className={`btn-publish-toggle ${course.status === 'published' ? 'btn-unpublish' : 'btn-publish-live'}`}
+                        disabled={needsMoreModules}
+                        title={needsMoreModules ? 'More than 5 published modules are required to publish this course' : undefined}
+                        onClick={() => {
+                          if (needsMoreModules) return;
+                          onPublishToggle(course._id, course.status);
+                        }}
+                      >
+                        {course.status === 'published' ? (
+                          <>
+                            <Lock size={16} />
+                            <span>Move Back to Draft</span>
+                          </>
+                        ) : (
+                          <>
+                            <Globe size={16} />
+                            <span>Publish Course</span>
+                          </>
+                        )}
+                      </button>
+                    );
+                  })()}
 
-                  {course.status === 'published' && (
-                    <button
-                      type="button"
-                      className="btn-publish-toggle btn-publish-live"
-                      disabled={(course.modules || []).length < 2}
-                      title={(course.modules || []).length < 2 ? 'At least 2 modules are required to complete this course' : 'Mark course as Completed'}
-                      onClick={() => {
-                        if ((course.modules || []).length < 2) return;
-                        const confirmed = window.confirm(
-                          'Mark this course as Completed?\n\nOnce completed, the course will become read-only for content creation and publishing actions. You will still be able to view the course workspace, syllabus, overview, and analytics.'
-                        );
-                        if (confirmed) {
-                          onPublishToggle(course._id, course.status, 'completed');
-                        }
-                      }}
-                    >
-                      <CheckCircle2 size={16} />
-                      <span>Complete Course</span>
-                    </button>
-                  )}
+                  {course.status === 'published' && (() => {
+                    const publishedModulesCount = (course.modules || []).filter((m) => m.state === 'published').length;
+                    const needsMoreModules = publishedModulesCount <= 5;
+                    return (
+                      <button
+                        type="button"
+                        className="btn-publish-toggle btn-publish-live"
+                        disabled={needsMoreModules}
+                        title={needsMoreModules ? 'More than 5 published modules are required to complete this course' : 'Mark course as Completed'}
+                        onClick={() => {
+                          if (needsMoreModules) return;
+                          const confirmed = window.confirm(
+                            'Mark this course as Completed?\n\nOnce completed, the course will become read-only for content creation and publishing actions. You will still be able to view the course workspace, syllabus, overview, and analytics.'
+                          );
+                          if (confirmed) {
+                            onPublishToggle(course._id, course.status, 'completed');
+                          }
+                        }}
+                      >
+                        <CheckCircle2 size={16} />
+                        <span>Complete Course</span>
+                      </button>
+                    );
+                  })()}
                 </div>
               </div>
 
-              {course.status === 'published' && (course.modules || []).length < 2 && (
-                <p style={{ color: '#f59e0b', fontSize: '0.85rem', marginTop: '10px' }}>
-                  At least 2 modules are required before you can mark this course as Completed (currently {(course.modules || []).length}).
-                </p>
-              )}
+              {course.status !== 'completed' && (() => {
+                const publishedModulesCount = (course.modules || []).filter((m) => m.state === 'published').length;
+                if (publishedModulesCount > 5) return null;
+                return (
+                  <p style={{ color: '#f59e0b', fontSize: '0.85rem', marginTop: '10px' }}>
+                    More than 5 published modules are required before you can {course.status === 'published' ? 'mark this course as Completed' : 'publish this course'} (currently {publishedModulesCount}).
+                  </p>
+                );
+              })()}
 
               <div className="publish-explanation-box">
                 {course.status === 'completed' ? (

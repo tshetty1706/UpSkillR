@@ -2288,25 +2288,13 @@ exports.uploadProfilePhoto = async (req, res) => {
       req.file.originalname,
       'upskillr_profiles'
     );
+    if (!uploadResult || !uploadResult.secure_url || uploadResult.secure_url.startsWith('data:')) {
+      return res.status(502).json({ success: false, message: 'Failed to upload profile photo to Cloudinary.' });
+    }
     const photoUrl = uploadResult.secure_url;
     const photoPublicId = uploadResult.public_id || '';
-
-    // Delete previous user-owned profile photo asset on Cloudinary/disk so no orphaned avatar remains
-    if (existingUser.avatarPublicId || existingUser.avatar) {
-      const oldTarget = existingUser.avatarPublicId || existingUser.avatar;
-      if (!photoPublicId || oldTarget !== photoPublicId) {
-        await deleteCloudinaryAsset(oldTarget, 'image').catch(() => { });
-      }
-      if (existingUser.avatar && existingUser.avatar.startsWith('/uploads/')) {
-        const fs = require('fs');
-        const path = require('path');
-        const oldPath = path.resolve(__dirname, '..', existingUser.avatar.replace(/^\//, ''));
-        const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
-        if (oldPath.startsWith(uploadsRoot + path.sep) && fs.existsSync(oldPath)) {
-          try { fs.unlinkSync(oldPath); } catch (_) { }
-        }
-      }
-    }
+    const previousAvatar = existingUser.avatar;
+    const previousAvatarPublicId = existingUser.avatarPublicId;
 
     let updatedUser;
     if (role === 'learner') {
@@ -2331,6 +2319,23 @@ exports.uploadProfilePhoto = async (req, res) => {
 
     if (!updatedUser) {
       return res.status(404).json({ success: false, message: 'User not found.' });
+    }
+
+    // Delete previous user-owned profile photo asset only after DB update succeeds
+    if (previousAvatarPublicId || previousAvatar) {
+      const oldTarget = previousAvatarPublicId || previousAvatar;
+      if (!photoPublicId || oldTarget !== photoPublicId) {
+        await deleteCloudinaryAsset(oldTarget, 'image').catch(() => { });
+      }
+      if (previousAvatar && previousAvatar.startsWith('/uploads/')) {
+        const fs = require('fs');
+        const path = require('path');
+        const oldPath = path.resolve(__dirname, '..', previousAvatar.replace(/^\//, ''));
+        const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
+        if (oldPath.startsWith(uploadsRoot + path.sep) && fs.existsSync(oldPath)) {
+          try { fs.unlinkSync(oldPath); } catch (_) { }
+        }
+      }
     }
 
     const userObj = updatedUser.toObject();
