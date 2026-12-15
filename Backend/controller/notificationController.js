@@ -161,22 +161,25 @@ exports.notifyStudentsOnNewContent = async ({
   try {
     if (!courseId) return;
 
-    // Resolve course title if missing
-    let resolvedTitle = courseTitle;
-    if (!resolvedTitle) {
-      const course = await Course.findById(courseId).select('title');
-      resolvedTitle = course?.title || 'Course';
+    // 1. Verify course is published
+    const course = await Course.findById(courseId).select('title status modules').lean();
+    if (!course || course.status !== 'published') return;
+
+    // 2. Verify module/lesson publication when applicable
+    if (moduleTitle) {
+      const mod = (course.modules || []).find((m) => m.title === moduleTitle);
+      if (mod && (mod.state || mod.status) !== 'published') return;
+      if (lessonTitle && mod) {
+        const lesson = (mod.lessons || []).find((l) => l.title === lessonTitle);
+        if (lesson && (lesson.state || lesson.status) !== 'published') return;
+      }
     }
 
-    // Find all enrolled learners
-    const enrolments = await Enrolment.find({ courseId }).select('learnerId');
-    let recipientIds = enrolments.map(e => e.learnerId).filter(Boolean);
+    const resolvedTitle = courseTitle || course.title || 'Course';
 
-    // If no students enrolled yet, notify all active learners so any student stays informed
-    if (recipientIds.length === 0) {
-      const allLearners = await Learner.find({}).select('_id').limit(150);
-      recipientIds = allLearners.map(l => l._id);
-    }
+    // 3. Notify ONLY learners enrolled in this course (never broadcast to all learners)
+    const enrolments = await Enrolment.find({ courseId }).select('learnerId').lean();
+    const recipientIds = enrolments.map(e => e.learnerId).filter(Boolean);
 
     if (recipientIds.length === 0) return;
 

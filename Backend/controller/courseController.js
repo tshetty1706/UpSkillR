@@ -201,10 +201,10 @@ const sanitizeCourseForLearner = (course) => {
     n => isCoursePublished || (n.state === 'published' || n.status === 'published')
   );
 
-  // 2. Filter modules (for published courses, include all active modules)
+  // 2. Filter modules (only include published modules for learners)
   const rawModules = Array.isArray(courseObj.modules) ? courseObj.modules : [];
   const publishedModules = rawModules
-    .filter(m => isCoursePublished || (m.state === 'published' || m.status === 'published'))
+    .filter(m => m.state === 'published' || m.status === 'published')
     .map(mod => {
       const modObj = { ...mod };
 

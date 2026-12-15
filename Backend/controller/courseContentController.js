@@ -216,8 +216,10 @@ exports.getCurriculumTree = async (req, res) => {
     const { courseId } = req.params;
     const course = await verifyCourse(courseId, req.user, true);
 
-    // Sort modules by sortKey
+    const isLearner = req.user?.role === 'learner';
+    // Sort modules by sortKey (hide draft/unpublished modules from learners)
     const sortedModules = (course.modules || [])
+      .filter(m => !isLearner || (m.state || m.status) === 'published')
       .slice()
       .sort((a, b) => (a.sortKey || 'a0').localeCompare(b.sortKey || 'a0'))
       .map(mod => {

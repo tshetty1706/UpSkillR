@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Clock } from 'lucide-react';
 import { renderMarkdownToHTML } from '../../../components/instructor/courses/CourseManager/CourseModules/Common/MarkdownEditor.jsx';
 import { EmptyContentState } from './EmptyContentState.jsx';
+import { MarkdownRenderer } from '../../../components/common/MarkdownRenderer/MarkdownRenderer.jsx';
 
 export const ArticleLesson = ({ lesson, contentItem }) => {
   // Extract text from contentItem first, then fallback to lesson notes
@@ -48,17 +49,16 @@ export const ArticleLesson = ({ lesson, contentItem }) => {
           <span>{readingTime} min read</span>
         </span>
         {(contentItem?.description || lesson?.description) && (
-          <p className="lesson-lead-summary">
-            {contentItem?.description || lesson?.description}
-          </p>
+          <div className="lesson-lead-summary">
+            <MarkdownRenderer content={contentItem?.description || lesson?.description} />
+          </div>
         )}
       </div>
 
       {hasContent ? (
-        <div
-          className="article-markdown-body"
-          dangerouslySetInnerHTML={{ __html: renderedHTML }}
-        />
+        <div className="article-markdown-body">
+          <MarkdownRenderer content={rawMarkdown} />
+        </div>
       ) : (
         <EmptyContentState
           type="article"
