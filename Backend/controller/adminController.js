@@ -303,6 +303,7 @@ exports.getCourses = async (req, res) => {
       return {
         ...c,
         instructorId: hydratedInstructor,
+        instructorName: hydratedInstructor?.fullName || c.instructorName || '',
         enrollmentCount: enrMap.get(String(c._id)) || 0,
         avgRating: rev.avgRating ? Number(rev.avgRating.toFixed(1)) : 0,
         reviewCount: rev.reviewCount
@@ -374,6 +375,7 @@ exports.getCourseDetails = async (req, res) => {
     const hydratedCourse = course.instructorId
       ? {
           ...course,
+          instructorName: resolvedApp?.fullName || course.instructorName || '',
           instructorId: {
             _id: course.instructorId._id,
             applicationId: populatedApp?._id || course.instructorId.applicationId || null,

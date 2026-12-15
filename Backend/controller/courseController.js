@@ -462,6 +462,103 @@ const sanitizeCourseForPublicOverview = (course) => {
 exports.sanitizeCourseForPublicOverview = sanitizeCourseForPublicOverview;
 
 // 2. Get All Courses owned by Instructor + Stats
+/**
+ * Resolves live instructor metadata from Instructor and InstructorApplication collections
+ * using each course's instructorId, attaching `instructor`, `instructorName`, and `instructorAvatar`.
+ */
+const attachResolvedInstructorToCourses = async (courses) => {
+  if (!Array.isArray(courses) || courses.length === 0) return courses;
+
+  const rawIds = new Set();
+  for (const c of courses) {
+    if (!c) continue;
+    const rawId = typeof c.instructorId === 'object' && c.instructorId !== null
+      ? (c.instructorId._id || c.instructorId.id)
+      : c.instructorId;
+    if (rawId && mongoose.Types.ObjectId.isValid(rawId)) {
+      rawIds.add(String(rawId));
+    }
+  }
+
+  if (rawIds.size === 0) return courses;
+
+  const objectIds = Array.from(rawIds).map((id) => new mongoose.Types.ObjectId(id));
+  const Instructor = require('../model/Instructor');
+  const InstructorApplication = require('../model/InstructorApplication');
+
+  const instructors = await Instructor.find({ _id: { $in: objectIds } })
+    .select('fullName email avatar designation bio isVerified applicationId')
+    .lean();
+
+  const appIdsFromInstructors = instructors
+    .map((inst) => inst.applicationId)
+    .filter((id) => id && mongoose.Types.ObjectId.isValid(id));
+
+  const applications = await InstructorApplication.find({
+    $or: [
+      { instructorId: { $in: objectIds } },
+      { _id: { $in: [...objectIds, ...appIdsFromInstructors] } }
+    ]
+  })
+    .select('instructorId fullName email avatar designation bio isVerified')
+    .lean();
+
+  const appByInstructorId = new Map();
+  const appById = new Map();
+  for (const app of applications) {
+    if (app.instructorId) appByInstructorId.set(String(app.instructorId), app);
+    appById.set(String(app._id), app);
+  }
+
+  const resolvedMap = new Map();
+  for (const inst of instructors) {
+    const idStr = String(inst._id);
+    const app = appByInstructorId.get(idStr) || (inst.applicationId ? appById.get(String(inst.applicationId)) : null);
+    resolvedMap.set(idStr, {
+      _id: inst._id,
+      fullName: app?.fullName || inst.fullName || '',
+      email: app?.email || inst.email || '',
+      avatar: app?.avatar || inst.avatar || '',
+      designation: app?.designation || inst.designation || '',
+      bio: app?.bio || inst.bio || '',
+      isVerified: inst.isVerified ?? app?.isVerified ?? false
+    });
+  }
+
+  for (const app of applications) {
+    const appIdStr = String(app._id);
+    const instIdStr = app.instructorId ? String(app.instructorId) : null;
+    if (!resolvedMap.has(appIdStr)) {
+      const existingInst = instIdStr ? resolvedMap.get(instIdStr) : null;
+      resolvedMap.set(appIdStr, existingInst || {
+        _id: app.instructorId || app._id,
+        fullName: app.fullName || '',
+        email: app.email || '',
+        avatar: app.avatar || '',
+        designation: app.designation || '',
+        bio: app.bio || '',
+        isVerified: app.isVerified ?? false
+      });
+    }
+  }
+
+  for (const c of courses) {
+    if (!c) continue;
+    const rawId = typeof c.instructorId === 'object' && c.instructorId !== null
+      ? (c.instructorId._id || c.instructorId.id)
+      : c.instructorId;
+    if (!rawId) continue;
+    const resolved = resolvedMap.get(String(rawId));
+    if (resolved) {
+      c.instructor = resolved;
+      if (resolved.fullName) c.instructorName = resolved.fullName;
+      if (resolved.avatar) c.instructorAvatar = resolved.avatar;
+    }
+  }
+
+  return courses;
+};
+
 exports.getInstructorCourses = async (req, res) => {
   try {
     const instructorId = req.user.id;
@@ -535,6 +632,7 @@ exports.getCourseById = async (req, res) => {
     courseObj.learnersCount = enrolCount;
     courseObj.moduleCount = (courseObj.modules || []).length;
     courseObj.modulesCount = (courseObj.modules || []).length;
+    await attachResolvedInstructorToCourses([courseObj]);
 
     return res.status(200).json({ success: true, course: courseObj });
   } catch (error) {
@@ -561,6 +659,7 @@ exports.getPublicCourseById = async (req, res) => {
     const enrolCount = await Enrolment.countDocuments({ courseId: course._id });
     const courseObj = await resolveInstructorAvatarForCourse(sanitizeCourseForPublicOverview(course));
     courseObj.learnersCount = enrolCount;
+    await attachResolvedInstructorToCourses([courseObj]);
 
     return res.status(200).json({ success: true, course: courseObj });
   } catch (error) {
@@ -1854,10 +1953,19 @@ exports.getPublishedCourses = async (req, res) => {
     }
     if (search && search.trim()) {
       const searchRegex = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      const InstructorApplication = require('../model/InstructorApplication');
+      const matchingApps = await InstructorApplication.find({ fullName: searchRegex })
+        .select('instructorId _id')
+        .lean();
+      const matchingInstructorIds = matchingApps
+        .flatMap((a) => [a.instructorId, a._id])
+        .filter((id) => id && mongoose.Types.ObjectId.isValid(id));
+
       const searchConditions = [
         { title: searchRegex },
         { description: searchRegex },
         { instructorName: searchRegex },
+        ...(matchingInstructorIds.length > 0 ? [{ instructorId: { $in: matchingInstructorIds } }] : []),
         { tags: searchRegex },
         { skills: searchRegex }
       ];
@@ -1881,7 +1989,24 @@ exports.getPublishedCourses = async (req, res) => {
         .lean(),
       Course.aggregate([
         { $match: filter },
-        { $project: { moduleCount: { $size: { $ifNull: ['$modules', []] } } } }
+        {
+          $project: {
+            moduleCount: {
+              $size: {
+                $filter: {
+                  input: { $ifNull: ['$modules', []] },
+                  as: 'm',
+                  cond: {
+                    $or: [
+                      { $eq: ['$$m.state', 'published'] },
+                      { $eq: ['$$m.status', 'published'] }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
       ]),
       Enrolment.aggregate([
         { $group: { _id: '$courseId', count: { $sum: 1 } } }
@@ -2039,6 +2164,8 @@ exports.getPublishedCourses = async (req, res) => {
       courseCache.publishedExpiry = Date.now() + 15000;
     }
 
+    await attachResolvedInstructorToCourses(courseList);
+
     return res.status(200).json({ success: true, courses: courseList });
   } catch (error) {
     console.error('Get Published Courses Error:', error);
@@ -2054,7 +2181,13 @@ exports.enrolInCourse = async (req, res) => {
     }
 
     const course = await Course.findById(courseId);
-    if (!course || (course.status !== 'published' && course.state !== 'published') || (course.status !== 'completed' && course.state !== 'completed')) {
+    const isEnrollable = course && (
+      course.status === 'published' ||
+      course.state === 'published' ||
+      course.status === 'completed' ||
+      course.state === 'completed'
+    );
+    if (!isEnrollable) {
       return res.status(404).json({ success: false, message: 'Course not available for enrolment.' });
     }
 
@@ -3860,7 +3993,10 @@ exports.getCourseOverview = async (req, res) => {
       overview = { ...overviewDoc, certificate: certEnabled };
     }
 
-    return res.status(200).json({ success: true, course, overview, reviews });
+    const courseObj = course.toObject();
+    await attachResolvedInstructorToCourses([courseObj]);
+
+    return res.status(200).json({ success: true, course: courseObj, overview, reviews });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Server error fetching overview.' });
   }

@@ -17,6 +17,8 @@ export const CourseContentLanding = ({
   const totalLessons = modules.reduce((acc, m) => acc + (m.lessons?.length || 0), 0);
   const publishedModules = modules.filter(m => m.state === 'published' || m.status === 'published').length;
   const draftModules = modules.length - publishedModules;
+  const publishedAssessments = courseAssessments.filter(a => a.state === 'published' || a.status === 'published').length;
+  const draftAssessments = courseAssessments.length - publishedAssessments;
 
   return (
     <div className="course-content-landing">
@@ -124,10 +126,15 @@ export const CourseContentLanding = ({
             </div>
 
             <div className="card-meta-status">
-              <span className="status-label">Unlock Rule:</span>
-              <span className="status-badge-gated">
-                {modules.length > 0 ? 'Requires Module Completion' : 'Needs ≥ 1 Module'}
-              </span>
+              <span className="status-label">Status:</span>
+              {courseAssessments.length > 0 ? (
+                <span className="status-badge-active">
+                  <CheckCircle2 size={12} />
+                  <span>{publishedAssessments} Published{draftAssessments > 0 ? `, ${draftAssessments} Draft` : ''}</span>
+                </span>
+              ) : (
+                <span className="status-badge-empty">No Assessments</span>
+              )}
             </div>
 
             <div className="card-footer-action">

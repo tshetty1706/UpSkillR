@@ -276,14 +276,14 @@ exports.markNotificationAsRead = async (req, res) => {
     const notification = await Notification.findOneAndUpdate(
       { _id: id, recipientId: { $in: candidateIds } },
       { $set: { isRead: true, readAt: new Date() } },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!notification) {
       return res.status(404).json({ success: false, message: 'Notification not found.' });
     }
 
-    const unreadCount = await Notification.countDocuments({ recipientId: learnerId, isRead: false });
+    const unreadCount = await Notification.countDocuments({ recipientId: { $in: candidateIds }, isRead: false });
 
     return res.status(200).json({
       success: true,
