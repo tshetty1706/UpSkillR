@@ -44,15 +44,11 @@ const resourceUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 50 * 1024 * 1024 }, // 50MB limit
   fileFilter: (req, file, cb) => {
-    const allowedExts = [
-      '.pdf', '.ppt', '.pptx', '.doc', '.docx', '.xls', '.xlsx', '.zip',
-      '.jpg', '.jpeg', '.png', '.webp', '.gif'
-    ];
     const ext = path.extname(file.originalname).toLowerCase();
-    if (allowedExts.includes(ext)) {
+    if (ext === '.pdf' && file.mimetype === 'application/pdf') {
       cb(null, true);
     } else {
-      cb(new Error('File format not supported. Allowed: PDF, PPT, DOC, XLS, ZIP, Images.'));
+      cb(new Error('Only PDF documents (.pdf) are allowed.'));
     }
   }
 });

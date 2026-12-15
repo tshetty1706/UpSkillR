@@ -1882,62 +1882,25 @@ exports.uploadResourceFromDevice = async (req, res) => {
     }
 
     const ext = path.extname(req.file.originalname) || (req.file.mimetype.includes('pdf') ? '.pdf' : '');
-    const isDoc = req.file.mimetype.includes('pdf') || ['.pdf', '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx', '.txt'].includes(ext.toLowerCase());
-
-    let finalUrl = '';
-    let publicId = '';
     let format = ext.replace('.', '') || req.file.mimetype.split('/')[1] || '';
 
-    // For document files (PDFs, PPT, DOC, XLS), store directly in dedicated static uploads.
-    // This avoids Cloudinary timeout delays (which cause progress to hang at 45%) and
-    // prevents Cloudinary 401 Unauthorized delivery restrictions on PDFs.
-    if (isDoc) {
-      const uploadsDir = path.join(__dirname, '..', 'uploads', 'resources');
-      if (!fs.existsSync(uploadsDir)) {
-        fs.mkdirSync(uploadsDir, { recursive: true });
-      }
-      const safeBase = req.file.originalname.replace(/[^a-zA-Z0-9.-]/g, '_');
-      const filename = `res_${Date.now()}_${safeBase.endsWith(ext) ? safeBase : safeBase + ext}`;
-      const filePath = path.join(uploadsDir, filename);
-      await fs.promises.writeFile(filePath, req.file.buffer);
+    // Strict requirement: every document/resource must be stored in Cloudinary (never in local uploads/)
+    const uploadRes = await uploadBufferToCloudinary(
+      req.file.buffer,
+      req.file.mimetype,
+      req.file.originalname,
+      'upskillr_course_materials'
+    );
 
-      const host = req.headers['x-forwarded-host'] || req.get('host') || 'localhost:5000';
-      const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-      finalUrl = `${protocol}://${host}/uploads/resources/${filename}`;
-      publicId = `local_res_${Date.now()}`;
-    } else {
-      // For images, attempt Cloudinary first with fallback to local storage
-      let uploadRes = null;
-      try {
-        uploadRes = await uploadBufferToCloudinary(
-          req.file.buffer,
-          req.file.mimetype,
-          req.file.originalname,
-          'upskillr_course_materials'
-        );
-      } catch (cloudErr) {
-        console.warn('Cloudinary resource upload warning:', cloudErr.message);
-      }
+    const finalUrl = uploadRes?.secure_url;
+    const publicId = uploadRes?.public_id;
+    if (uploadRes?.format) format = uploadRes.format;
 
-      finalUrl = uploadRes?.secure_url;
-      publicId = uploadRes?.public_id;
-      if (uploadRes?.format) format = uploadRes.format;
-
-      if (!finalUrl || finalUrl.startsWith('data:') || !publicId) {
-        const uploadsDir = path.join(__dirname, '..', 'uploads', 'resources');
-        if (!fs.existsSync(uploadsDir)) {
-          fs.mkdirSync(uploadsDir, { recursive: true });
-        }
-        const safeBase = req.file.originalname.replace(/[^a-zA-Z0-9.-]/g, '_');
-        const filename = `res_${Date.now()}_${safeBase.endsWith(ext) ? safeBase : safeBase + ext}`;
-        const filePath = path.join(uploadsDir, filename);
-        await fs.promises.writeFile(filePath, req.file.buffer);
-
-        const host = req.headers['x-forwarded-host'] || req.get('host') || 'localhost:5000';
-        const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-        finalUrl = `${protocol}://${host}/uploads/resources/${filename}`;
-        publicId = `local_res_${Date.now()}`;
-      }
+    if (!finalUrl || finalUrl.startsWith('data:') || !publicId) {
+      return res.status(502).json({
+        success: false,
+        message: 'Failed to upload document to Cloudinary. Please try again.'
+      });
     }
 
     const fileSizeMb = (req.file.size / (1024 * 1024)).toFixed(1) + ' MB';

@@ -40,12 +40,11 @@ const resumeUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
   fileFilter: (req, file, cb) => {
-    const allowedExts = ['.pdf', '.doc', '.docx'];
     const ext = path.extname(file.originalname).toLowerCase();
-    if (allowedExts.includes(ext)) {
+    if (ext === '.pdf' && file.mimetype === 'application/pdf') {
       cb(null, true);
     } else {
-      cb(new Error('Invalid document file format. Only PDF, DOC, and DOCX files are allowed.'));
+      cb(new Error('Invalid document file format. Only PDF files are allowed.'));
     }
   }
 });
@@ -54,12 +53,11 @@ const certificateUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
   fileFilter: (req, file, cb) => {
-    const allowedExts = ['.pdf', '.png', '.jpg', '.jpeg', '.webp'];
     const ext = path.extname(file.originalname).toLowerCase();
-    if (allowedExts.includes(ext)) {
+    if (ext === '.pdf' && file.mimetype === 'application/pdf') {
       cb(null, true);
     } else {
-      cb(new Error('Invalid certificate file format. Only PDF, PNG, JPG, and WEBP files are allowed.'));
+      cb(new Error('Invalid certificate file format. Only PDF files are allowed.'));
     }
   }
 });
