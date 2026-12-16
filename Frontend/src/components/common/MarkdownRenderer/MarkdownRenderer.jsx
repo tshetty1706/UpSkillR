@@ -63,10 +63,14 @@ export const renderArticleMarkdownToHTML = (markdown = '') => {
   // Links
   html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="dae-link">$1</a>');
 
-  // Tables (GFM)
-  const tableRegex = /((?:\|.+?\|\r?\n?)+)/g;
+  // Tables (GFM) - match full consecutive lines starting and ending with |
+  const tableRegex = /^(\|[^\n]+\|[ \t]*(?:\n\|[^\n]+\|[ \t]*)+)/gm;
   html = html.replace(tableRegex, (match) => {
-    const rows = match.trim().split('\n').filter((r) => r.trim());
+    const rows = match
+      .trim()
+      .split('\n')
+      .map((r) => r.trim())
+      .filter(Boolean);
     if (rows.length < 2) return match;
 
     // Parse alignment from separator row if present
