@@ -2215,7 +2215,7 @@ export const ModuleLessonEditor = ({
                           return (
                             <div
                               key={item._id}
-                              className={`content-draggable-card type-${item.type} ${isItemDraft ? 'item-draft' : ''} ${isDraggingThisItem ? 'is-dragging' : ''} ${isDragOverThisItem ? `drop-${dragOverItemPosition}` : ''}`}
+                              className={`content-draggable-card type-${item.type} ${isItemDraft ? 'item-draft' : ''} ${isDraggingThisItem ? 'is-dragging' : ''} ${isDragOverThisItem ? `drop-${dragOverItemPosition}` : ''} ${openItemMenuId === item._id ? 'menu-open' : ''}`}
                               onClick={() => handleOpenItemEditor(item)}
                               role="button"
                               tabIndex={0}
@@ -2302,9 +2302,7 @@ export const ModuleLessonEditor = ({
                                   {isDoc && (
                                     <>
                                       <span className="badge-meta badge-type">PDF</span>
-                                      <span className="badge-meta">
-                                        {item.fileSize ? `${(item.fileSize / (1024 * 1024)).toFixed(1)} MB` : '1.4 MB'}
-                                      </span>
+
                                     </>
                                   )}
                                   {isNote && (
