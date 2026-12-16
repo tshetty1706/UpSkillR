@@ -1,203 +1,198 @@
-import React from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
+import '../../instructor/courses/CourseManager/CourseModules/DedicatedEditor/DedicatedArticleEditor.css';
 
-function isSafeUrl(url) {
-  try {
-    const parsed = new URL(url, window.location.origin);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
+/**
+ * Enhanced Markdown to HTML renderer shared between Instructor Preview and Learner Content Viewer.
+ * Strictly adheres to rule: NO images allowed in article Markdown.
+ * Any ![alt](url) syntax is sanitized and not rendered as an <img> tag.
+ */
+export const renderArticleMarkdownToHTML = (markdown = '') => {
+  if (!markdown || typeof markdown !== 'string') return '';
 
-function renderInline(text) {
-  if (!text) return null;
-  const tokens = [];
-  const regex = /(\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
-  let lastIndex = 0;
-  let match;
-  let key = 0;
+  let html = markdown
+    .replace(/\r\n/g, '\n')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
 
-  while ((match = regex.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      tokens.push(text.slice(lastIndex, match.index));
+  // Code blocks (```lang\n...```)
+  html = html.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (match, lang, code) => {
+    const cleanLang = lang.trim() || 'code';
+    const cleanCode = code.trim();
+    const encodedCode = encodeURIComponent(cleanCode);
+    return `
+      <div class="dae-codeblock-container">
+        <div class="dae-codeblock-header">
+          <span class="dae-codeblock-lang">${cleanLang}</span>
+          <button type="button" class="dae-codeblock-copy-btn" data-code="${encodedCode}">
+            Copy
+          </button>
+        </div>
+        <pre class="dae-codeblock-body"><code>${cleanCode}</code></pre>
+      </div>
+    `;
+  });
+
+  // Inline code (`code`)
+  html = html.replace(/`([^`]+)`/g, '<code class="dae-inline-code">$1</code>');
+
+  // Headings (H1 - H6)
+  html = html.replace(/^###### (.*$)/gim, '<h6 class="dae-h3">$1</h6>');
+  html = html.replace(/^##### (.*$)/gim, '<h5 class="dae-h3">$1</h5>');
+  html = html.replace(/^#### (.*$)/gim, '<h4 class="dae-h3">$1</h4>');
+  html = html.replace(/^### (.*$)/gim, '<h3 class="dae-h3">$1</h3>');
+  html = html.replace(/^## (.*$)/gim, '<h2 class="dae-h2">$1</h2>');
+  html = html.replace(/^# (.*$)/gim, '<h1 class="dae-h1">$1</h1>');
+
+  // Blockquotes
+  html = html.replace(/^&gt;\s?(.*$)/gim, '<blockquote class="dae-blockquote">$1</blockquote>');
+
+  // Bold, Italic, Underline, Strikethrough
+  html = html.replace(/\*\*\*(.*?)\*\*\*/g, '<strong><em>$1</em></strong>');
+  html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
+  html = html.replace(/~~(.*?)~~/g, '<del>$1</del>');
+  html = html.replace(/&lt;u&gt;(.*?)&lt;\/u&gt;/g, '<u>$1</u>');
+
+  // Horizontal Rule
+  html = html.replace(/^---$/gim, '<hr class="dae-hr" />');
+
+  // Strictly disallow/sanitize images: convert ![alt](url) to text so no <img> tag renders
+  html = html.replace(/!\[([^\]]*)\]\(([^)]*)\)/g, '<span class="dae-image-blocked" title="Images are omitted in article notes">[Image: $1]</span>');
+
+  // Links
+  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="dae-link">$1</a>');
+
+  // Tables (GFM)
+  const tableRegex = /((?:\|.+?\|\r?\n?)+)/g;
+  html = html.replace(tableRegex, (match) => {
+    const rows = match.trim().split('\n').filter((r) => r.trim());
+    if (rows.length < 2) return match;
+
+    // Parse alignment from separator row if present
+    let alignments = [];
+    const sepRow = rows[1];
+    if (sepRow && sepRow.replace(/[\s|:-]/g, '').length === 0) {
+      alignments = sepRow
+        .split('|')
+        .slice(1, -1)
+        .map((cell) => {
+          const c = cell.trim();
+          if (c.startsWith(':') && c.endsWith(':')) return 'center';
+          if (c.endsWith(':')) return 'right';
+          return 'left';
+        });
     }
-    const token = match[0];
-    if ((token.startsWith('**') && token.endsWith('**')) || (token.startsWith('__') && token.endsWith('__'))) {
-      tokens.push(<strong key={key++}>{token.slice(2, -2)}</strong>);
-    } else if ((token.startsWith('*') && token.endsWith('*')) || (token.startsWith('_') && token.endsWith('_'))) {
-      tokens.push(<em key={key++}>{token.slice(1, -1)}</em>);
-    } else if (token.startsWith('`') && token.endsWith('`')) {
-      tokens.push(
-        <code
-          key={key++}
-          style={{
-            padding: '2px 6px',
-            borderRadius: '5px',
-            background: 'rgba(148, 163, 184, 0.18)',
-            fontFamily: 'monospace',
-            fontSize: '0.9em'
-          }}
-        >
-          {token.slice(1, -1)}
-        </code>
-      );
-    } else if (token.startsWith('[')) {
-      const linkMatch = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
-      if (linkMatch && isSafeUrl(linkMatch[2])) {
-        tokens.push(
-          <a
-            key={key++}
-            href={linkMatch[2]}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{ color: '#4ade80', textDecoration: 'underline' }}
-          >
-            {linkMatch[1]}
-          </a>
-        );
-      } else {
-        tokens.push(token);
+
+    let tableHtml = '<div class="dae-table-wrap"><table class="dae-table">';
+    let isHeader = true;
+
+    rows.forEach((row, i) => {
+      if (row.replace(/[\s|:-]/g, '').length === 0) {
+        isHeader = false;
+        return;
       }
+      const cells = row.split('|').slice(1, -1);
+      if (isHeader && i === 0) {
+        tableHtml += '<thead><tr>';
+        cells.forEach((cell, idx) => {
+          const align = alignments[idx] ? ` style="text-align:${alignments[idx]}"` : '';
+          tableHtml += `<th${align}>${cell.trim()}</th>`;
+        });
+        tableHtml += '</tr></thead><tbody>';
+      } else {
+        tableHtml += '<tr>';
+        cells.forEach((cell, idx) => {
+          const align = alignments[idx] ? ` style="text-align:${alignments[idx]}"` : '';
+          tableHtml += `<td${align}>${cell.trim()}</td>`;
+        });
+        tableHtml += '</tr>';
+      }
+    });
+    tableHtml += '</tbody></table></div>';
+    return tableHtml;
+  });
+
+  // Bullet and Numbered Lists
+  html = html.replace(/^\s*-\s+(.*$)/gim, '<li class="dae-li-bullet">$1</li>');
+  html = html.replace(/(<li class="dae-li-bullet">[\s\S]*?<\/li>)/gm, '<ul class="dae-ul">$1</ul>');
+  html = html.replace(/<\/ul>\s*<ul class="dae-ul">/g, '');
+
+  html = html.replace(/^\s*\d+\.\s+(.*$)/gim, '<li class="dae-li-num">$1</li>');
+  html = html.replace(/(<li class="dae-li-num">[\s\S]*?<\/li>)/gm, '<ol class="dae-ol">$1</ol>');
+  html = html.replace(/<\/ol>\s*<ol class="dae-ol">/g, '');
+
+  // Paragraphs
+  const lines = html.split('\n');
+  const formattedLines = lines.map((line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return '';
+    if (
+      trimmed.startsWith('<h1') ||
+      trimmed.startsWith('<h2') ||
+      trimmed.startsWith('<h3') ||
+      trimmed.startsWith('<h4') ||
+      trimmed.startsWith('<h5') ||
+      trimmed.startsWith('<h6') ||
+      trimmed.startsWith('<blockquote') ||
+      trimmed.startsWith('<div') ||
+      trimmed.startsWith('<pre') ||
+      trimmed.startsWith('<ul') ||
+      trimmed.startsWith('<ol') ||
+      trimmed.startsWith('<li') ||
+      trimmed.startsWith('<table') ||
+      trimmed.startsWith('<hr')
+    ) {
+      return line;
     }
-    lastIndex = regex.lastIndex;
-  }
-  if (lastIndex < text.length) {
-    tokens.push(text.slice(lastIndex));
-  }
-  return tokens;
-}
+    return `<p class="dae-p">${trimmed}</p>`;
+  });
+
+  return formattedLines.join('\n');
+};
 
 export function MarkdownRenderer({ content, className = '' }) {
+  const containerRef = useRef(null);
+
+  const renderedHTML = useMemo(() => {
+    return renderArticleMarkdownToHTML(content);
+  }, [content]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const handleCopyClick = (e) => {
+      const btn = e.target.closest('.dae-codeblock-copy-btn');
+      if (!btn) return;
+      const codeEncoded = btn.getAttribute('data-code');
+      if (!codeEncoded) return;
+      const codeText = decodeURIComponent(codeEncoded);
+
+      navigator.clipboard.writeText(codeText).then(() => {
+        const originalText = btn.textContent;
+        btn.textContent = 'Copied!';
+        btn.classList.add('is-copied');
+        setTimeout(() => {
+          btn.textContent = originalText;
+          btn.classList.remove('is-copied');
+        }, 1800);
+      }).catch(() => {});
+    };
+
+    container.addEventListener('click', handleCopyClick);
+    return () => container.removeEventListener('click', handleCopyClick);
+  }, [renderedHTML]);
+
   if (!content || typeof content !== 'string') return null;
 
-  const lines = content.replace(/\r\n/g, '\n').split('\n');
-  const elements = [];
-  let i = 0;
-  let key = 0;
-
-  while (i < lines.length) {
-    const line = lines[i];
-
-    // Code block
-    if (line.trim().startsWith('```')) {
-      const codeLines = [];
-      i += 1;
-      while (i < lines.length && !lines[i].trim().startsWith('```')) {
-        codeLines.push(lines[i]);
-        i += 1;
-      }
-      i += 1;
-      elements.push(
-        <pre
-          key={key++}
-          style={{
-            padding: '14px 16px',
-            borderRadius: '10px',
-            background: '#0f1714',
-            color: '#e2e8e4',
-            border: '1px solid rgba(255,255,255,0.1)',
-            overflowX: 'auto',
-            fontSize: '13.5px',
-            lineHeight: 1.55,
-            margin: '12px 0'
-          }}
-        >
-          <code style={{ background: 'transparent', color: '#e2e8e4' }}>{codeLines.join('\n')}</code>
-        </pre>
-      );
-      continue;
-    }
-
-    // Horizontal rule
-    if (/^(-{3,}|\*{3,})$/.test(line.trim())) {
-      elements.push(<hr key={key++} style={{ border: 'none', borderTop: '1px solid rgba(255,255,255,0.12)', margin: '16px 0' }} />);
-      i += 1;
-      continue;
-    }
-
-    // Headings
-    const headingMatch = line.match(/^(#{1,4})\s+(.+)$/);
-    if (headingMatch) {
-      const level = headingMatch[1].length;
-      const Tag = `h${level}`;
-      const sizes = { 1: '24px', 2: '20px', 3: '17px', 4: '15px' };
-      elements.push(
-        <Tag key={key++} style={{ fontSize: sizes[level], fontWeight: 700, margin: '16px 0 8px', lineHeight: 1.35 }}>
-          {renderInline(headingMatch[2])}
-        </Tag>
-      );
-      i += 1;
-      continue;
-    }
-
-    // Blockquote
-    if (line.trim().startsWith('> ')) {
-      elements.push(
-        <blockquote
-          key={key++}
-          style={{
-            borderLeft: '3px solid #22c55e',
-            paddingLeft: '14px',
-            margin: '12px 0',
-            opacity: 0.88,
-            fontStyle: 'italic'
-          }}
-        >
-          {renderInline(line.trim().slice(2))}
-        </blockquote>
-      );
-      i += 1;
-      continue;
-    }
-
-    // Unordered list
-    if (/^[-*+]\s+/.test(line.trim())) {
-      const listItems = [];
-      while (i < lines.length && /^[-*+]\s+/.test(lines[i].trim())) {
-        listItems.push(lines[i].trim().replace(/^[-*+]\s+/, ''));
-        i += 1;
-      }
-      elements.push(
-        <ul key={key++} style={{ paddingLeft: '22px', margin: '10px 0', lineHeight: 1.65 }}>
-          {listItems.map((item, idx) => (
-            <li key={idx} style={{ marginBottom: '4px' }}>{renderInline(item)}</li>
-          ))}
-        </ul>
-      );
-      continue;
-    }
-
-    // Ordered list
-    if (/^\d+\.\s+/.test(line.trim())) {
-      const listItems = [];
-      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
-        listItems.push(lines[i].trim().replace(/^\d+\.\s+/, ''));
-        i += 1;
-      }
-      elements.push(
-        <ol key={key++} style={{ paddingLeft: '22px', margin: '10px 0', lineHeight: 1.65 }}>
-          {listItems.map((item, idx) => (
-            <li key={idx} style={{ marginBottom: '4px' }}>{renderInline(item)}</li>
-          ))}
-        </ol>
-      );
-      continue;
-    }
-
-    // Blank line
-    if (!line.trim()) {
-      i += 1;
-      continue;
-    }
-
-    // Paragraph
-    elements.push(
-      <p key={key++} style={{ margin: '8px 0', lineHeight: 1.65 }}>
-        {renderInline(line)}
-      </p>
-    );
-    i += 1;
-  }
-
-  return <div className={`upskillr-markdown ${className}`}>{elements}</div>;
+  return (
+    <div
+      ref={containerRef}
+      className={`dae-rendered-content ${className}`.trim()}
+      dangerouslySetInnerHTML={{ __html: renderedHTML }}
+    />
+  );
 }
+
+export default MarkdownRenderer;
