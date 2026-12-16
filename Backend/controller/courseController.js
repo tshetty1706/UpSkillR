@@ -325,28 +325,42 @@ const resolveInstructorAvatarForCourse = async (courseObj) => {
     (courseObj.instructor && courseObj.instructor._id) ||
     (typeof courseObj.instructorId === 'object' ? courseObj.instructorId?._id : courseObj.instructorId);
 
-  let rawAvatar =
-    courseObj.instructorAvatar ||
-    courseObj.instructor?.avatar ||
-    courseObj.instructor?.profilePhoto ||
-    '';
+  let instDoc = null;
+  let appDoc = null;
 
-  if (!rawAvatar && rawInstId) {
-    const [instDoc, appDoc] = await Promise.all([
-      Instructor.findById(rawInstId).select('avatar').lean(),
+  if (rawInstId) {
+    [instDoc, appDoc] = await Promise.all([
+      Instructor.findById(rawInstId).select('_id fullName avatar designation').lean(),
       InstructorApplication.findOne({ instructorId: rawInstId }).select('avatar').lean()
     ]);
-    rawAvatar = instDoc?.avatar || appDoc?.avatar || '';
   }
 
-  if (rawAvatar) {
-    const safeAvatar = await resolveSafeAvatarUrl(rawAvatar);
-    courseObj.instructorAvatar = safeAvatar;
-    if (courseObj.instructor && typeof courseObj.instructor === 'object') {
-      courseObj.instructor.avatar = safeAvatar;
-      courseObj.instructor.profilePhoto = safeAvatar;
-    }
+  const freshName = instDoc?.fullName || (rawInstId ? 'Former instructor' : (courseObj.instructorName || 'Former instructor'));
+  const freshDesignation = instDoc?.designation || courseObj.instructorDesignation || 'Course Instructor';
+  const rawAvatar = instDoc?.avatar || appDoc?.avatar || '';
+  const safeAvatar = rawAvatar ? await resolveSafeAvatarUrl(rawAvatar) : '';
+
+  courseObj.instructorName = freshName;
+  courseObj.instructorDesignation = freshDesignation;
+  courseObj.instructorAvatar = safeAvatar;
+  courseObj.instructor = {
+    _id: instDoc?._id || rawInstId || null,
+    fullName: freshName,
+    name: freshName,
+    avatar: safeAvatar,
+    profilePhoto: safeAvatar,
+    designation: freshDesignation
+  };
+
+  if (courseObj.instructorId && typeof courseObj.instructorId === 'object') {
+    courseObj.instructorId = {
+      _id: courseObj.instructorId._id || rawInstId || null,
+      fullName: freshName,
+      avatar: safeAvatar,
+      designation: freshDesignation
+    };
   }
+
   return courseObj;
 };
 
