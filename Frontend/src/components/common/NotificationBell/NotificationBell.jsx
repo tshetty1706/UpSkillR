@@ -178,6 +178,9 @@ export const NotificationBell = ({ onNavigateToCourse, userRole }) => {
     if (!notif.isRead) {
       handleMarkAsRead(notif._id);
     }
+    if (notif.type === 'ADMIN_ANNOUNCEMENT') {
+      return;
+    }
     setIsOpen(false);
     if (notif.type === 'BADGE_UNLOCKED') {
       window.history.pushState({}, '', '/learner/achievements');
@@ -273,7 +276,8 @@ export const NotificationBell = ({ onNavigateToCourse, userRole }) => {
                   const isCourseQuestion = notif.type === 'COURSE_QUESTION' || notif.type === 'NEW_QUESTION';
                   const isReview = notif.type === 'NEW_REVIEW' || notif.type === 'COURSE_REVIEW';
                   const isAssessment = notif.type === 'NEW_ASSESSMENT' || notif.type === 'ASSESSMENT_ADDED' || notif.type === 'ASSESSMENT_GRADED';
-                  const isNotice = notif.type === 'NEW_ANNOUNCEMENT' || notif.type === 'COURSE_NOTICE' || notif.type === 'COURSE_ANNOUNCEMENT';
+                  const isAdminAnnouncement = notif.type === 'ADMIN_ANNOUNCEMENT';
+                  const isNotice = isAdminAnnouncement || notif.type === 'NEW_ANNOUNCEMENT' || notif.type === 'COURSE_NOTICE' || notif.type === 'COURSE_ANNOUNCEMENT';
 
                   const iconBoxClass = isBadge || isAssessment
                     ? 'badge-box'
@@ -307,9 +311,11 @@ export const NotificationBell = ({ onNavigateToCourse, userRole }) => {
                             ? 'Course Review'
                             : isAssessment
                               ? 'New Assessment'
-                              : isNotice
-                                ? 'Notice Board'
-                                : 'New Lesson';
+                              : isAdminAnnouncement
+                                ? 'Announcement'
+                                : isNotice
+                                  ? 'Notice Board'
+                                  : 'New Lesson';
 
                   return (
                     <li
@@ -383,10 +389,12 @@ export const NotificationBell = ({ onNavigateToCourse, userRole }) => {
                               <span>Mark read</span>
                             </button>
                           )}
-                          <span className="notif-view-course-link">
-                            <span>{isBadge ? 'View Badges' : isQuestionReply ? 'View Answer' : isCourseQuestion ? 'Answer Doubt' : 'Open'}</span>
-                            <ExternalLink size={11} />
-                          </span>
+                          {!isAdminAnnouncement && (
+                            <span className="notif-view-course-link">
+                              <span>{isBadge ? 'View Badges' : isQuestionReply ? 'View Answer' : isCourseQuestion ? 'Answer Doubt' : 'Open'}</span>
+                              <ExternalLink size={11} />
+                            </span>
+                          )}
                         </div>
                       </div>
                     </li>
