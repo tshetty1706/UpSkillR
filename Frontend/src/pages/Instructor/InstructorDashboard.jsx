@@ -223,15 +223,26 @@ export const InstructorDashboard = ({ user, onLogout }) => {
   };
 
   const handleMarkAllMessagesRead = async () => {
+    const prevCount = unreadMessagesCount;
+    const prevMessages = adminMessages;
     setUnreadMessagesCount(0);
     setAdminMessages((prev) => prev.map((m) => ({ ...m, isReadByInstructor: true })));
     try {
       const token = sessionStorage.getItem('upskillr_token');
-      await fetch(`${API_BASE}/instructor/application/messages/read-all`, {
+      const res = await fetch(`${API_BASE}/instructor/application/messages/read-all`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}` }
       });
-    } catch (_) { }
+      if (!res.ok) {
+        setUnreadMessagesCount(prevCount);
+        setAdminMessages(prevMessages);
+        toast.error('Failed to mark messages as read.');
+      }
+    } catch (_) {
+      setUnreadMessagesCount(prevCount);
+      setAdminMessages(prevMessages);
+      toast.error('Failed to mark messages as read.');
+    }
   };
 
   const handleDeleteMessage = async (messageId) => {
@@ -250,8 +261,12 @@ export const InstructorDashboard = ({ user, onLogout }) => {
           }
           return prev.filter((m) => m._id !== messageId);
         });
+      } else {
+        toast.error(data.message || 'Failed to delete message.');
       }
-    } catch (_) { }
+    } catch (_) {
+      toast.error('Failed to delete message.');
+    }
   };
 
 
@@ -367,12 +382,15 @@ export const InstructorDashboard = ({ user, onLogout }) => {
       if (data.success) {
         toast.success(data.message);
         handleUpdateCourse(data.course);
+        return data.course;
       } else {
         // Show backend error (e.g. zero-lesson publish attempt)
         toast.error(data.message || 'Could not update course status.');
+        return null;
       }
     } catch (err) {
       toast.error('Error updating course status. Please try again.');
+      return null;
     }
   };
 

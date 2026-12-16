@@ -3861,28 +3861,34 @@ exports.getPublicCourseOverview = async (req, res) => {
       };
     }
 
+    let appDoc = null;
+    if (course.instructorId && (!instructorUser || !(instructorUser.avatar || instructorUser.profilePhoto))) {
+      appDoc = await InstructorApplication.findOne({
+        $or: [
+          { _id: course.instructorId },
+          { instructorId: course.instructorId },
+          ...(instructorUser?.email ? [{ email: instructorUser.email }] : [])
+        ]
+      })
+        .select('fullName name profilePhoto avatar headline designation bio email')
+        .lean();
+    }
+
     let instructorProfile = null;
-    if (instructorUser) {
-      let resolvedPhoto = instructorUser.avatar || instructorUser.profilePhoto || '';
-      if (!resolvedPhoto && course.instructorId) {
-        const appDoc = await InstructorApplication.findOne({
-          $or: [
-            { _id: course.instructorId },
-            { instructorId: course.instructorId },
-            ...(instructorUser.email ? [{ email: instructorUser.email }] : [])
-          ]
-        }).select('profilePhoto avatar').lean();
-        if (appDoc) {
-          resolvedPhoto = appDoc.profilePhoto || appDoc.avatar || '';
-        }
-      }
+    if (instructorUser || appDoc) {
+      const resolvedPhoto =
+        instructorUser?.avatar ||
+        instructorUser?.profilePhoto ||
+        appDoc?.profilePhoto ||
+        appDoc?.avatar ||
+        '';
       instructorProfile = {
-        name: instructorUser.fullName,
+        name: instructorUser?.fullName || appDoc?.fullName || appDoc?.name || course.instructorName || 'UpSkillr Instructor',
         profilePhoto: resolvedPhoto,
         avatar: resolvedPhoto,
-        bio: instructorUser.bio || '',
-        headline: instructorUser.headline || 'UpSkillr Instructor',
-        email: instructorUser.email
+        bio: instructorUser?.bio || appDoc?.bio || '',
+        headline: instructorUser?.headline || appDoc?.headline || appDoc?.designation || 'UpSkillr Instructor',
+        email: instructorUser?.email || appDoc?.email || ''
       };
     }
 
@@ -4607,4 +4613,3 @@ exports.replyCourseQuestion = async (req, res) => {
     return res.status(500).json({ success: false, message: 'Server error replying to question.' });
   }
 };
-

@@ -27,6 +27,17 @@ exports.getOverview = async (req, res) => {
     startDate.setDate(startDate.getDate() - days);
     startDate.setHours(0, 0, 0, 0);
 
+    const toLocalDateKey = (dt) => {
+      const d = new Date(dt);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    };
+
+    const activeCourseIds = await Course.find({ status: { $in: ['published', 'completed'] } }).distinct('_id');
+    const activeEnrollmentFilter = { courseId: { $in: activeCourseIds } };
+
     const [
       totalLearners,
       totalInstructors,
@@ -48,12 +59,24 @@ exports.getOverview = async (req, res) => {
       Course.countDocuments({}),
       Course.countDocuments({ status: 'published' }),
       Course.countDocuments({ status: 'completed' }),
-      Enrollment.countDocuments({}),
+      Enrollment.countDocuments(activeEnrollmentFilter),
       InstructorApplication.countDocuments({ applicationStatus: { $in: ['submitted', 'pending'] } }),
       Learner.countDocuments({ createdAt: { $lt: startDate } }),
-      Enrollment.countDocuments({ enrolledAt: { $lt: startDate } }),
+      Enrollment.countDocuments({
+        ...activeEnrollmentFilter,
+        $or: [
+          { enrolledAt: { $lt: startDate } },
+          { enrolledAt: { $exists: false }, createdAt: { $lt: startDate } }
+        ]
+      }),
       Learner.find({ createdAt: { $gte: startDate } }).select('createdAt').lean(),
-      Enrollment.find({ enrolledAt: { $gte: startDate } }).select('enrolledAt createdAt').lean(),
+      Enrollment.find({
+        ...activeEnrollmentFilter,
+        $or: [
+          { enrolledAt: { $gte: startDate } },
+          { enrolledAt: { $exists: false }, createdAt: { $gte: startDate } }
+        ]
+      }).select('enrolledAt createdAt').lean(),
       InstructorApplication.find({ applicationStatus: { $in: ['submitted', 'pending'] } })
         .populate('instructorId', 'fullName email')
         .sort({ updatedAt: -1 })
@@ -66,7 +89,7 @@ exports.getOverview = async (req, res) => {
     for (let i = 0; i <= days; i++) {
       const d = new Date(startDate);
       d.setDate(startDate.getDate() + i);
-      const key = d.toISOString().slice(0, 10);
+      const key = toLocalDateKey(d);
       dayMap.set(key, {
         date: key,
         label: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
@@ -78,13 +101,13 @@ exports.getOverview = async (req, res) => {
     for (const item of recentEnrollments) {
       const ts = item.enrolledAt || item.createdAt;
       if (!ts) continue;
-      const key = new Date(ts).toISOString().slice(0, 10);
+      const key = toLocalDateKey(ts);
       if (dayMap.has(key)) dayMap.get(key).enrollments += 1;
     }
 
     for (const item of recentLearners) {
       if (!item.createdAt) continue;
-      const key = new Date(item.createdAt).toISOString().slice(0, 10);
+      const key = toLocalDateKey(item.createdAt);
       if (dayMap.has(key)) dayMap.get(key).signups += 1;
     }
 
