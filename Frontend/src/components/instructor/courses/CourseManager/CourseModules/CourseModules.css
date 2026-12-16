@@ -8808,6 +8808,11 @@
 }
 
 /* ── Item Overflow Menu ── */
+.content-draggable-card.menu-open {
+  position: relative;
+  z-index: 50;
+}
+
 .item-overflow-menu-wrap {
   position: relative;
 }
