@@ -11,7 +11,7 @@ const {
 } = require('../utils/rankingUtils');
 
 const OFFICIAL_METHODOLOGY_TEXT =
-  'Course rankings are based on combined official percentage across all attempted quizzes and assessments: (Quiz Marks + Assessment Marks) / (Attempted Quiz Max Marks + Attempted Assessment Max Marks) × 100. Unattempted components are excluded from the denominator, practice retakes never alter official scores, and ties break by lower total time taken then earliest submission.';
+  'Course rankings are based on combined official marks obtained across all attempted quizzes and assessments (Quiz Marks + Assessment Marks). Practice retakes never alter official scores, unattempted components are excluded, and equal total marks break by lower total time taken, then earliest submission.';
 
 const roundPercentage = (value) => {
   if (typeof value !== 'number' || Number.isNaN(value)) return 0;
@@ -84,15 +84,13 @@ function findCourseQuizzesOnly(course) {
 /**
  * Single centralized service calculating the course leaderboard:
  * - Eligible learners: ONLY learners who have submitted at least one official quiz or assessment attempt.
- * - Normalized Performance % = (Earned marks across attempted components / Possible marks across attempted components) * 100.
- * - Unattempted components are excluded from both numerator and denominator.
+ * - Primary ranking criterion: Higher Combined Official Marks Obtained (Quiz Marks + Assessment Marks).
+ * - Unattempted components contribute 0 marks and are excluded from overallPossibleMarks denominator.
  * - Tie-breakers:
- *   1. Higher Overall Performance %
- *   2. Higher Quizzes Attempted count (participation/completion)
- *   3. Higher Assessment Performance % (when attempted)
- *   4. Higher Total Earned Marks across attempted components
- *   5. Earliest Official Completion Timestamp
- *   6. Deterministic Display Name / Learner ID
+ *   1. Higher Combined Obtained Marks (overallEarnedMarks DESC)
+ *   2. Lower Total Time Taken in seconds (totalTimeTakenSeconds ASC)
+ *   3. Earliest Authoritative Submission Timestamp (_submittedMs ASC)
+ *   4. Deterministic Learner ID Fallback (learnerId ASC)
  */
 async function calculateCourseLeaderboard({
   courseId,
@@ -354,7 +352,6 @@ async function calculateCourseLeaderboard({
       overallPossibleMarks,
       overallPerformance,
       totalTimeTakenSeconds,
-      _overallExact: overallPerformanceExact,
       _submittedMs: lastSubmittedAt ? new Date(lastSubmittedAt).getTime() : earliestSubmittedMs,
       lastSubmittedAt,
       isCurrentUser
@@ -362,16 +359,15 @@ async function calculateCourseLeaderboard({
   }
 
   // 4. Unified Deterministic Global Ranking:
-  //    Marks / Performance (DESC) -> Time Taken (ASC) -> Submission Timestamp (ASC) -> Learner ID Fallback (ASC)
+  //    Combined Obtained Marks (DESC) -> Time Taken (ASC) -> Submission Timestamp (ASC) -> Learner ID Fallback (ASC)
   const rankedList = rankEntriesSequentially(leaderboardList, (entry) => ({
-    marks: entry._overallExact,
+    marks: entry.overallEarnedMarks,
     timeTakenSeconds: entry.totalTimeTakenSeconds,
     submittedAtMs: entry._submittedMs,
     fallbackId: entry.learnerId,
     learnerId: entry.learnerId
   })).map((entry) => {
     const cleaned = { ...entry };
-    delete cleaned._overallExact;
     delete cleaned._submittedMs;
     return cleaned;
   });

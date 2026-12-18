@@ -435,7 +435,7 @@ export const CourseLeaderboardView = ({ courseId, courseTitle }) => {
       <footer className="course-leaderboard-footer">
         <p className="footer-rules-note">
           {methodology ||
-            'Course rankings are determined by combined percentage performance across official first attempts of attempted quizzes and assessments: (Quiz Marks + Assessment Marks) / (Attempted Quiz Max Marks + Attempted Assessment Max Marks) × 100. Practice retakes never overwrite official scores or add duplicate attempts.'}
+            'Course rankings are determined by combined official marks obtained across first attempts of quizzes and assessments (Quiz Marks + Assessment Marks). Practice retakes never overwrite official scores, and ties break by lower total time taken then earliest submission.'}
         </p>
       </footer>
     </div>

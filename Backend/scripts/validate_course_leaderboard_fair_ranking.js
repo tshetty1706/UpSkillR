@@ -238,16 +238,18 @@ async function run() {
       '5. Assessment-only learner appears with 0/5 quizzes, Not attempted quiz score, and 40/50 (80%) assessment score'
     );
 
-    // Scenario 11 (Tie-breaker 1): L0 and L1 both at 80% overall, L0 has 1 quiz vs L1 0 quizzes -> L0 beats L1!
+    // Scenario 11 (Primary Criterion = Combined Obtained Marks): L1 (40 marks) beats L0 (8 marks) even though both are 80%
     assert(
-      res3.leaderboard[0].learnerId === String(learnerIds[0]) &&
-      res3.leaderboard[1].learnerId === String(learnerIds[1]),
-      '11a. Tie at 80% broken by higher quiz participation (1/5 beats 0/5)'
+      res3.leaderboard[0].learnerId === String(learnerIds[1]) &&
+      res3.leaderboard[0].overallEarnedMarks === 40 &&
+      res3.leaderboard[1].learnerId === String(learnerIds[0]) &&
+      res3.leaderboard[1].overallEarnedMarks === 8,
+      '11a. Combined obtained marks puts 40 marks above 8 marks when percentages are equal (80%)'
     );
 
-    // Scenario 6 & 9 & 10: L2 (Person 3) attempts 3/5 quizzes (Q1=10/10, Q2=16/20, Q3=16/20 -> 42/50 = 84%), no assessment -> 84%!
-    // Meanwhile L3 (Person 4) attempts all 5/5 quizzes (85/100 = 85%) + assessment (40/50 = 80%) -> overall 125/150 = 83.3%!
-    // Normalized ranking MUST put L2 (84%) ABOVE L3 (83.3%) even though L3 has more raw marks (125 vs 42)!
+    // Scenario 6 & 9 & 10: L2 (Person 3) attempts 3/5 quizzes (42/50 = 84%, 42 marks), no assessment.
+    // Meanwhile L3 (Person 4) attempts all 5/5 quizzes (85/100) + assessment (40/50) -> combined 125/150 (125 marks, 83.33%).
+    // Combined Obtained Marks ranking MUST put L3 (125 marks) ABOVE L2 (42 marks)!
     await submitOfficialQuiz(2, 0, 10, new Date(t0.getTime() + 2000));
     await submitOfficialQuiz(2, 1, 16, new Date(t0.getTime() + 3000));
     await submitOfficialQuiz(2, 2, 16, new Date(t0.getTime() + 4000));
@@ -262,19 +264,21 @@ async function run() {
     const res4 = await calculateCourseLeaderboard({ courseId, currentLearnerId: learnerIds[2] });
     assert(
       res4.leaderboard.length === 4 &&
-      res4.leaderboard[0].learnerId === String(learnerIds[2]) &&
-      res4.leaderboard[0].quizzesAttempted === 3 &&
-      res4.leaderboard[0].quizMarks === 42 &&
-      res4.leaderboard[0].quizTotalPossibleMarks === 50 &&
-      res4.leaderboard[0].quizPercentage === 84 &&
-      res4.leaderboard[0].overallPerformance === 84 &&
-      res4.leaderboard[1].learnerId === String(learnerIds[3]) &&
-      res4.leaderboard[1].quizzesAttempted === 5 &&
-      res4.leaderboard[1].quizMarks === 85 &&
-      res4.leaderboard[1].quizTotalPossibleMarks === 100 &&
-      res4.leaderboard[1].assessmentMarks === 40 &&
-      res4.leaderboard[1].overallPerformance === 83.33,
-      '6, 7, 9, 10. Normalized % compares 3/5 quizzes (42/50 = 84%) ahead of 5/5 + Ass (125/150 = 83.33%), unattempted never penalized as 0'
+      res4.leaderboard[0].learnerId === String(learnerIds[3]) &&
+      res4.leaderboard[0].quizzesAttempted === 5 &&
+      res4.leaderboard[0].quizMarks === 85 &&
+      res4.leaderboard[0].quizTotalPossibleMarks === 100 &&
+      res4.leaderboard[0].assessmentMarks === 40 &&
+      res4.leaderboard[0].overallEarnedMarks === 125 &&
+      res4.leaderboard[0].overallPerformance === 83.33 &&
+      res4.leaderboard[1].learnerId === String(learnerIds[2]) &&
+      res4.leaderboard[1].quizzesAttempted === 3 &&
+      res4.leaderboard[1].quizMarks === 42 &&
+      res4.leaderboard[1].quizTotalPossibleMarks === 50 &&
+      res4.leaderboard[1].quizPercentage === 84 &&
+      res4.leaderboard[1].overallEarnedMarks === 42 &&
+      res4.leaderboard[1].overallPerformance === 84,
+      '6, 7, 9, 10. Combined Obtained Marks puts 125/150 (125 marks) ahead of 42/50 (42 marks), unattempted never penalized as 0'
     );
 
     // Scenario 8 & 12: L4 submits Q1 with ZERO marks (0/10 = 0%) -> still eligible! Total participants updates from 4 to 5!
@@ -317,15 +321,17 @@ async function run() {
       '14. Retake with higher score (10/10) does NOT overwrite official score (8/10) or add extra quiz attempt'
     );
 
-    // Scenario 13: L0 submits remaining quizzes Q2 (20/20) & Q3 (20/20) -> 48/50 = 96% -> L0 jumps to #1, L2 drops to #2!
+    // Scenario 13: L0 submits remaining quizzes Q2 (20/20) & Q3 (20/20) -> 48/50 (48 marks) -> L0 jumps above L2 (42 marks) to Rank #2 behind L3 (125 marks)!
     await submitOfficialQuiz(0, 1, 20, new Date(t0.getTime() + 13000));
     await submitOfficialQuiz(0, 2, 20, new Date(t0.getTime() + 14000));
     const res7 = await calculateCourseLeaderboard({ courseId, currentLearnerId: learnerIds[2] });
     assert(
-      res7.leaderboard[0].learnerId === String(learnerIds[0]) &&
-      res7.leaderboard[0].overallPerformance === 96 &&
-      res7.currentUserRank.rank === 2,
-      '13. Improving performance via new official quiz dynamically moves L0 to #1 and pushes L2 down to #2'
+      res7.leaderboard[0].learnerId === String(learnerIds[3]) &&
+      res7.leaderboard[0].overallEarnedMarks === 125 &&
+      res7.leaderboard[1].learnerId === String(learnerIds[0]) &&
+      res7.leaderboard[1].overallEarnedMarks === 48 &&
+      res7.currentUserRank.rank === 3,
+      '13. Improving combined marks (8 -> 48) moves L0 above L2 (42) and L1 (40), behind L3 (125)'
     );
 
     // Scenario 16: Direct Combined Quiz + Assessment weighting verification
@@ -371,8 +377,8 @@ async function run() {
       adminRes.statusCode === 200 &&
       adminRes.body.leaderboard.length === res8.leaderboard.length &&
       adminRes.body.leaderboard[0].rank === 1 &&
-      adminRes.body.leaderboard[2].overallEarnedMarks === 125 &&
-      adminRes.body.leaderboard[2].overallPerformance === 83.33,
+      adminRes.body.leaderboard[0].overallEarnedMarks === 125 &&
+      adminRes.body.leaderboard[0].overallPerformance === 83.33,
       '17. Admin endpoint returns identical combined Quiz + Assessment ranks'
     );
 
