@@ -21,6 +21,7 @@ import { MarkdownEditor, renderMarkdownToHTML } from './Common/MarkdownEditor';
 import { DeviceFileUploader } from './Common/DeviceFileUploader';
 import { PdfViewer } from './Common/PdfViewer';
 import { ImageViewer } from './Common/ImageViewer';
+import { API_BASE } from '../../../../../config/api';
 import './CourseModules.css';
 
 export const NotesResourcesEditor = ({
@@ -29,7 +30,7 @@ export const NotesResourcesEditor = ({
   notes = [],
   onBack,
   onCurriculumUpdated,
-  apiBase = 'http://localhost:5000/api',
+  apiBase = API_BASE,
   getAuthHeader,
   toast
 }) => {

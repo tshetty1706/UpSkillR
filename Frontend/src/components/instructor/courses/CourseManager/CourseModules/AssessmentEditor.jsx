@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { AssessmentDashboard } from './AssessmentDashboard/AssessmentDashboard';
 import { AssessmentCreationWizard } from './AssessmentDashboard/AssessmentCreationWizard';
+import { API_BASE } from '../../../../../config/api';
 
 const getAssessmentIdFromLocation = () => {
   const pathMatch = window.location.pathname.match(
@@ -17,7 +18,7 @@ export const AssessmentEditor = ({
   onBack,
   onNavigateToModules,
   onCurriculumUpdated,
-  apiBase = 'http://localhost:5000/api',
+  apiBase = API_BASE,
   getAuthHeader = () => ({}),
   toast
 }) => {

@@ -20,8 +20,7 @@ import {
 } from 'lucide-react';
 import './CourseAnnouncements.css';
 import { useToast } from '../../../../../context/ToastContext';
-
-const API_BASE = 'http://localhost:5000/api';
+import { API_BASE } from '../../../../../config/api';
 
 export const CourseAnnouncements = ({ courseId, course = null, user = null }) => {
   const { toast } = useToast();

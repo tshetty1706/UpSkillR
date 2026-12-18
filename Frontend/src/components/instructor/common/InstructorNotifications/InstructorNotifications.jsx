@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Bell, MessageSquare, Mail, BookOpen, ExternalLink } from 'lucide-react';
+import { API_BASE } from '../../../../config/api';
 import './InstructorNotifications.css';
-
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 const NOTIFICATION_ROUTE_MAP = {
   COURSE_QUESTION: 'inquiries',
@@ -53,7 +52,7 @@ export const InstructorNotifications = ({ onNavigate }) => {
       setError(null);
       const token = sessionStorage.getItem('upskillr_token') || localStorage.getItem('token');
       if (!token) return;
-      const res = await fetch(`${API_BASE}/api/courses/instructor/notifications`, {
+      const res = await fetch(`${API_BASE}/courses/instructor/notifications`, {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
@@ -126,7 +125,7 @@ export const InstructorNotifications = ({ onNavigate }) => {
     try {
       const token = sessionStorage.getItem('upskillr_token') || localStorage.getItem('token');
       if (!token) return;
-      const res = await fetch(`${API_BASE}/api/courses/instructor/notifications/read-all`, {
+      const res = await fetch(`${API_BASE}/courses/instructor/notifications/read-all`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}` },
         credentials: 'include'

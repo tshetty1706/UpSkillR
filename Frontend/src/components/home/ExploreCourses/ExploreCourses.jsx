@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { API_BASE } from '../../../config/api';
+import { API_BASE, BACKEND_URL } from '../../../config/api';
 
 const EXPLORE_CACHE_TTL_MS = 60 * 1000;
 let exploreCoursesCache = { courses: null, timestamp: 0 };
@@ -57,7 +57,7 @@ export const ExploreCourses = () => {
   const fetchPublishedCourses = async () => {
     setLoading(true);
     try {
-      const response = await fetch('http://localhost:5000/api/courses/published');
+      const response = await fetch(`${API_BASE}/courses/published`, { credentials: 'include' });
       const data = await response.json();
       if (data.success) {
         setCourses(data.courses || []);
@@ -75,8 +75,9 @@ export const ExploreCourses = () => {
       if (!token) return;
       const storedUser = JSON.parse(sessionStorage.getItem('upskillr_user') || '{}');
       if ((storedUser?.role || '').toLowerCase() !== 'learner') return;
-      const response = await fetch('http://localhost:5000/api/courses/learner/my-enrolments', {
-        headers: { Authorization: `Bearer ${token}` }
+      const response = await fetch(`${API_BASE}/courses/learner/my-enrolments`, {
+        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include'
       });
       const data = await response.json();
       if (data.success && data.enrolments) {
@@ -104,7 +105,7 @@ export const ExploreCourses = () => {
     }
 
     try {
-      const response = await fetch('http://localhost:5000/api/courses/enrol', {
+      const response = await fetch(`${API_BASE}/courses/enrol`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -141,7 +142,7 @@ export const ExploreCourses = () => {
   const getAvatarUrl = (avatar) => {
     if (!avatar) return null;
     if (avatar.startsWith('http')) return avatar;
-    return `http://localhost:5000${avatar}`;
+    return `${BACKEND_URL}${avatar}`;
   };
 
   const filteredCourses = courses

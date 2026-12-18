@@ -68,7 +68,7 @@ export const VideoLesson = ({
 
   // Resolve relative /uploads/ paths with BACKEND_URL
   if (cleanRawUrl.startsWith('/uploads/')) {
-    const base = (BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '');
+    const base = (BACKEND_URL || '').replace(/\/+$/, '');
     cleanRawUrl = `${base}${cleanRawUrl}`;
   }
 

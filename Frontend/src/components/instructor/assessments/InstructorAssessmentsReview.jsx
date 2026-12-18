@@ -17,9 +17,8 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { useToast } from '../../../context/ToastContext';
+import { API_BASE } from '../../../config/api';
 import './InstructorAssessmentsReview.css';
-
-const API_BASE = 'http://localhost:5000/api';
 
 export const InstructorAssessmentsReview = ({ user }) => {
   const { toast } = useToast();

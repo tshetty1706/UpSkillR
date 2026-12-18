@@ -1,18 +1,9 @@
 const jwt = require('jsonwebtoken');
 const { Instructor, Learner } = require('../model/User');
 const InstructorApplication = require('../model/InstructorApplication');
+const { clearAuthCookies } = require('../utils/authCookie');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'upskillr_jwt_secret_key_2026_super_secure';
-
-const clearAuthCookies = (res) => {
-  const cookieOpts = {
-    httpOnly: true,
-    sameSite: 'lax',
-    path: '/'
-  };
-  res.clearCookie('token', cookieOpts);
-  res.clearCookie('upskillr_token', cookieOpts);
-};
 
 const applyNoStoreHeaders = (res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');

@@ -4,6 +4,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
 const path = require('path');
+const { getAllowedCorsOrigins } = require('./utils/authCookie');
 const authRoutes = require('./routes/authRoutes');
 const courseRoutes = require('./routes/courseRoutes');
 const instructorApplicationRoutes = require('./routes/instructorApplicationRoutes');
@@ -16,21 +17,43 @@ const adminContestRoutes = require('./routes/adminContestRoutes');
 const cronRoutes = require('./routes/cronRoutes');
 
 const app = express();
+app.set('trust proxy', 1);
 app.set('etag', false);
 const PORT = process.env.PORT || 5000;
 
-// Middleware
-app.use(cors({
+// CORS configuration supporting explicit allowlist (Vercel frontend, local dev) with credentials
+const corsOptions = {
   origin: (origin, callback) => {
-    // Allow any localhost origin (5173, 5174, etc.) or same-origin / server-to-server
-    if (!origin || origin.startsWith('http://localhost:')) {
+    if (!origin) {
       return callback(null, true);
     }
-    return callback(null, true);
+
+    const cleanOrigin = String(origin).trim().replace(/\/+$/, '');
+    const allowedOrigins = getAllowedCorsOrigins();
+
+    if (allowedOrigins.includes(cleanOrigin)) {
+      return callback(null, true);
+    }
+
+    if (
+      process.env.NODE_ENV !== 'production' &&
+      (cleanOrigin.startsWith('http://localhost:') || cleanOrigin.startsWith('http://127.0.0.1:'))
+    ) {
+      return callback(null, true);
+    }
+
+    return callback(new Error(`Origin ${cleanOrigin} not allowed by CORS`), false);
   },
   credentials: true,
-  exposedHeaders: ['Content-Disposition']
-}));
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Timezone', 'Cache-Control', 'Pragma'],
+  exposedHeaders: ['Content-Disposition'],
+  optionsSuccessStatus: 204
+};
+
+// Middleware
+app.use(cors(corsOptions));
+app.options(/.*/, cors(corsOptions));
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 

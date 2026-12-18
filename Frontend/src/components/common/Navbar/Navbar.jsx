@@ -7,6 +7,7 @@ import { NotificationBell } from '../NotificationBell/NotificationBell';
 import { LogoutModal } from '../LogoutModal/LogoutModal';
 import { LearnerTopNav } from '../../learner/dashboard/LearnerTopNav';
 import { recordCourseReturnUrl, isCourseInternalUrl } from '../../../utils/navigationHelper';
+import { API_BASE } from '../../../config/api';
 
 export const Navbar = ({ user: propUser }) => {
   const { theme, toggleTheme, isDarkMode } = useTheme();
@@ -98,7 +99,7 @@ export const Navbar = ({ user: propUser }) => {
 
   const handleLogout = async () => {
     try {
-      await fetch('http://localhost:5000/api/auth/logout', {
+      await fetch(`${API_BASE}/auth/logout`, {
         method: 'POST',
         credentials: 'include'
       });

@@ -267,8 +267,8 @@ async function issueCourseCertificate({ course, enrolment, learnerId, learnerUse
   const certificateId = await generateUniqueCertificateId();
 
   // 7. Resolve Frontend Domain & Verification URL
-  const domain = process.env.CLIENT_URL || process.env.FRONTEND_URL || 'http://localhost:5173';
-  const verificationUrl = `${domain.replace(/\/$/, '')}/verify-certificate/${certificateId}`;
+  const { buildClientUrl } = require('../utils/authCookie');
+  const verificationUrl = buildClientUrl(`/verify-certificate/${certificateId}`);
 
   // 8. Render Certificate PNG Buffer
   const completionDate = enr.completedAt || new Date();

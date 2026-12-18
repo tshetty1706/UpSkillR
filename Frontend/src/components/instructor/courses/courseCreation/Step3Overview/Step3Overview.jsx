@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { DynamicTagInput } from '../Common/DynamicTagInput';
 import { CertificatePreviewModal } from '../../../../common/CertificatePreviewModal';
+import { API_BASE } from '../../../../../config/api';
 import './Step3Overview.css';
 
 export const Step3Overview = ({
@@ -43,8 +44,9 @@ export const Step3Overview = ({
     if (!storedUser.designation) {
       const token = sessionStorage.getItem('upskillr_token');
       if (token) {
-        fetch('http://localhost:5000/api/auth/instructor/profile', {
-          headers: { Authorization: `Bearer ${token}` }
+        fetch(`${API_BASE}/auth/instructor/profile`, {
+          headers: { Authorization: `Bearer ${token}` },
+          credentials: 'include'
         })
           .then(res => res.json())
           .then(data => {

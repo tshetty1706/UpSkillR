@@ -13,7 +13,7 @@ import {
   Download,
   Trash2
 } from 'lucide-react';
-import { API_BASE } from '../../../../../../config/api';
+import { API_BASE, BACKEND_URL } from '../../../../../../config/api';
 import './DedicatedDocumentEditor.css';
 
 export const DedicatedDocumentEditor = ({
@@ -165,7 +165,7 @@ export const DedicatedDocumentEditor = ({
       if (data.success && (data.url || data.fileUrl || data.secure_url)) {
         let finalUrl = data.url || data.fileUrl || data.secure_url;
         if (finalUrl && finalUrl.startsWith('/uploads/')) {
-          const backendOrigin = (apiBase || '').replace(/\/api\/?$/, '') || 'http://localhost:5000';
+          const backendOrigin = (apiBase || '').replace(/\/api\/?$/, '') || BACKEND_URL;
           finalUrl = `${backendOrigin}${finalUrl}`;
         }
 

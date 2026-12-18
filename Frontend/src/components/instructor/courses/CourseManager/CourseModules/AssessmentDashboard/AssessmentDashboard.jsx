@@ -27,6 +27,8 @@ import {
 } from 'lucide-react';
 import './AssessmentDashboard.css';
 
+import { API_BASE } from '../../../../../../config/api';
+
 export const AssessmentDashboard = ({
   courseId,
   modules = [],
@@ -38,7 +40,7 @@ export const AssessmentDashboard = ({
   onCurriculumUpdated,
   onCreateNewAssessment,
   onEditAssessment,
-  apiBase = 'http://localhost:5000/api',
+  apiBase = API_BASE,
   getAuthHeader = () => ({}),
   toast
 }) => {

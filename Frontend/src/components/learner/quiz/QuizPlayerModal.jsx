@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import './QuizPlayerModal.css';
 import { useToast } from '../../../context/ToastContext';
+import { API_BASE } from '../../../config/api';
 
 export const QuizPlayerModal = ({
   quizItem,
@@ -179,7 +180,7 @@ export const QuizPlayerModal = ({
           if (token) headers['Authorization'] = `Bearer ${token}`;
 
           const targetModuleIndex = (moduleIndex !== undefined && moduleIndex !== null) ? moduleIndex : 0;
-          const res = await fetch(`http://localhost:5000/api/courses/${courseId}/modules/${targetModuleIndex}/complete`, {
+          const res = await fetch(`${API_BASE}/courses/${courseId}/modules/${targetModuleIndex}/complete`, {
             method: 'POST',
             headers,
             credentials: 'include',
@@ -368,6 +369,12 @@ export const QuizPlayerModal = ({
                           key={oIndex}
                           className={optionClass}
                           onClick={() => handleSelectOption(qIndex, oIndex)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              handleSelectOption(qIndex, oIndex);
+                            }
+                          }}
                           role="button"
                           tabIndex={0}
                         >

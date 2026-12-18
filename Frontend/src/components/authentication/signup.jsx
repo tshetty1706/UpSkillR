@@ -18,8 +18,10 @@ import {
   KeyRound,
   BookOpen
 } from 'lucide-react';
+import { API_BASE } from '../../config/api';
+import { getRoleDashboardPath } from '../../utils/authSession';
 
-const API_BASE_URL = 'http://localhost:5000/api/auth';
+const API_BASE_URL = `${API_BASE}/auth`;
 
 export default function SignUp() {
   const { theme, toggleTheme } = useTheme();
@@ -219,6 +221,7 @@ export default function SignUp() {
     try {
       const response = await fetch(`${API_BASE_URL}/signup`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           fullName: formData.fullName,
@@ -327,14 +330,8 @@ export default function SignUp() {
         if (redirectPath) {
           sessionStorage.removeItem('upskillr_redirect_after_login');
           navigate(redirectPath);
-        } else if (data.user?.role === 'instructor') {
-          if (data.user?.applicationStatus === 'approved' && data.user?.accountStatus !== 'paused') {
-            navigate('/instructor/dashboard');
-          } else {
-            navigate('/instructor/application');
-          }
         } else {
-          navigate('/learner/dashboard');
+          navigate(getRoleDashboardPath(data.user));
         }
       }, 600);
     } catch (err) {
@@ -354,6 +351,7 @@ export default function SignUp() {
     try {
       const response = await fetch(`${API_BASE_URL}/send-otp`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           fullName: formData.fullName.trim(),

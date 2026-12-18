@@ -9,6 +9,13 @@ dotenv.config({ path: path.join(__dirname, '.env') });
 const Learner = require('./model/Learner');
 const Instructor = require('./model/Instructor');
 const InstructorApplication = require('./model/InstructorApplication');
+const {
+  getClientUrl,
+  buildClientUrl,
+  getAuthCookieOptions,
+  clearAuthCookies,
+  getPostLoginRedirectPath
+} = require('./utils/authCookie');
 
 const BASE_URL = 'http://localhost:5000/api/auth';
 const JWT_SECRET = process.env.JWT_SECRET || 'upskillr_jwt_secret_key_2026_super_secure';
@@ -253,6 +260,87 @@ async function runRegressionSuite() {
       'Learner and Instructor collection counts strictly unchanged across all tests'
     );
 
+    // -----------------------------------------------------------
+    // Case 13: Shared Auth Cookie Options (Production vs Development)
+    // -----------------------------------------------------------
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevClientUrl = process.env.CLIENT_URL;
+    const prevFrontendUrl = process.env.FRONTEND_URL;
+
+    process.env.NODE_ENV = 'production';
+    const prodOpts = getAuthCookieOptions();
+    assert(
+      prodOpts.httpOnly === true && prodOpts.secure === true && prodOpts.sameSite === 'none' && prodOpts.path === '/',
+      'getAuthCookieOptions returns httpOnly, secure, sameSite=none, path=/ in production'
+    );
+
+    process.env.NODE_ENV = 'development';
+    const devOpts = getAuthCookieOptions();
+    assert(
+      devOpts.httpOnly === true && devOpts.secure === false && devOpts.sameSite === 'lax' && devOpts.path === '/',
+      'getAuthCookieOptions returns httpOnly, secure=false, sameSite=lax, path=/ in development'
+    );
+
+    // -----------------------------------------------------------
+    // Case 14: getClientUrl / buildClientUrl Trailing Slash & Whitespace Cleanup
+    // -----------------------------------------------------------
+    process.env.NODE_ENV = 'production';
+    process.env.CLIENT_URL = '  https://upskillr-learn-build-level-up.vercel.app///  ';
+    delete process.env.FRONTEND_URL;
+    assert(
+      getClientUrl() === 'https://upskillr-learn-build-level-up.vercel.app',
+      'getClientUrl strips trailing slashes and surrounding whitespace'
+    );
+    const learnerCallbackUrl = buildClientUrl(getPostLoginRedirectPath({ role: 'learner' }));
+    assert(
+      learnerCallbackUrl === 'https://upskillr-learn-build-level-up.vercel.app/learner/dashboard' &&
+      !learnerCallbackUrl.replace(/^https?:\/\//, '').includes('//'),
+      'Callback redirect URL has single slash and role-based route (/learner/dashboard)'
+    );
+
+    // -----------------------------------------------------------
+    // Case 15: Role-Based Post-Login Redirect Mapping
+    // -----------------------------------------------------------
+    assert(getPostLoginRedirectPath({ role: 'admin' }) === '/admin', 'Admin redirects to /admin');
+    assert(
+      getPostLoginRedirectPath({ role: 'instructor', applicationStatus: 'approved', accountStatus: 'active' }) === '/instructor/dashboard',
+      'Approved instructor redirects to /instructor/dashboard'
+    );
+    assert(
+      getPostLoginRedirectPath({ role: 'instructor', applicationStatus: 'draft', accountStatus: 'active' }) === '/instructor/application',
+      'Unapproved instructor redirects to /instructor/application'
+    );
+    assert(
+      getPostLoginRedirectPath({ role: 'instructor', applicationStatus: 'approved', accountStatus: 'paused' }) === '/instructor/paused',
+      'Paused instructor redirects to /instructor/paused'
+    );
+
+    // -----------------------------------------------------------
+    // Case 16: Logout Clears Cookie with Matching Production Attributes
+    // -----------------------------------------------------------
+    const clearedCalls = [];
+    const mockLogoutRes = {
+      setHeader() {},
+      clearCookie(name, opts) {
+        clearedCalls.push({ name, opts });
+      }
+    };
+    process.env.NODE_ENV = 'production';
+    clearAuthCookies(mockLogoutRes);
+    const clearedToken = clearedCalls.find((c) => c.name === 'token');
+    assert(
+      Boolean(clearedToken) &&
+      clearedToken.opts.httpOnly === true &&
+      clearedToken.opts.secure === true &&
+      clearedToken.opts.sameSite === 'none' &&
+      clearedToken.opts.path === '/',
+      'Logout clearAuthCookies clears token using matching secure + sameSite=none + path=/ options'
+    );
+
+    process.env.NODE_ENV = prevNodeEnv;
+    if (prevClientUrl !== undefined) process.env.CLIENT_URL = prevClientUrl; else delete process.env.CLIENT_URL;
+    if (prevFrontendUrl !== undefined) process.env.FRONTEND_URL = prevFrontendUrl; else delete process.env.FRONTEND_URL;
+
     console.log(`\n====================================================`);
     console.log(` RESULTS: ${passed} / ${total} TESTS PASSED`);
     console.log(`====================================================\n`);
@@ -260,7 +348,7 @@ async function runRegressionSuite() {
     console.error('Test suite encountered an error:', error);
   } finally {
     await mongoose.disconnect();
-    process.exit(0);
+    process.exit(passed === total ? 0 : 1);
   }
 }
 

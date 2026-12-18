@@ -19,6 +19,7 @@ import {
   MailCheck
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
+import { getRoleDashboardPath } from '../../utils/authSession';
 
 const API_BASE_URL = `${API_BASE}/auth`;
 
@@ -365,24 +366,12 @@ export default function Login() {
       }
       showDailyLoginToastOnce(data.user, toast);
 
-      const isAdmin = data.user?.role === 'admin';
-      const isInstructor = data.user?.role === 'instructor';
       const redirectPath = sessionStorage.getItem('upskillr_redirect_after_login');
       if (redirectPath) {
         sessionStorage.removeItem('upskillr_redirect_after_login');
         navigate(redirectPath);
-      } else if (isAdmin) {
-        navigate('/admin');
-      } else if (isInstructor) {
-        if (data.user?.accountStatus === 'paused') {
-          navigate('/instructor/paused');
-        } else if (data.user?.applicationStatus === 'approved') {
-          navigate('/instructor/dashboard');
-        } else {
-          navigate('/instructor/application');
-        }
       } else {
-        navigate('/learner/dashboard');
+        navigate(getRoleDashboardPath(data.user));
       }
     } catch (err) {
       const errorMsg = err.message || 'Could not complete login. Check backend connection.';
@@ -434,24 +423,12 @@ export default function Login() {
       }
       showDailyLoginToastOnce(data.user, toast);
 
-      const isAdmin = data.user?.role === 'admin';
-      const isInstructor = data.user?.role === 'instructor';
       const redirectPath = sessionStorage.getItem('upskillr_redirect_after_login');
       if (redirectPath) {
         sessionStorage.removeItem('upskillr_redirect_after_login');
         navigate(redirectPath);
-      } else if (isAdmin) {
-        navigate('/admin');
-      } else if (isInstructor) {
-        if (data.user?.accountStatus === 'paused') {
-          navigate('/instructor/paused');
-        } else if (data.user?.applicationStatus === 'approved') {
-          navigate('/instructor/dashboard');
-        } else {
-          navigate('/instructor/application');
-        }
       } else {
-        navigate('/learner/dashboard');
+        navigate(getRoleDashboardPath(data.user));
       }
     } catch (err) {
       const otpErrorMsg = err.message || 'Invalid or expired verification code.';
@@ -471,6 +448,7 @@ export default function Login() {
     try {
       const response = await fetch(`${API_BASE_URL}/send-otp`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: otpEmail, purpose: 'login' })
       });

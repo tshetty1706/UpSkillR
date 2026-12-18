@@ -1,5 +1,6 @@
 import lightThumbnail from '../assets/thumbnail/light_thumbnail.png';
 import darkThumbnail from '../assets/thumbnail/dark_thumbnail.png';
+import { BACKEND_URL } from '../config/api';
 
 // Session-level set of known broken/unreachable thumbnail URLs to eliminate repeated 404s and visual flashes
 export const brokenImageCache = new Set();
@@ -49,7 +50,7 @@ export const getEffectiveThumbnail = (thumbnail, isDarkMode = false) => {
     if (candidate && isCustomThumbnail(candidate) && !brokenImageCache.has(typeof candidate === 'string' ? candidate.trim() : candidate)) {
       const trimmed = typeof candidate === 'string' ? candidate.trim() : candidate;
       if (typeof trimmed === 'string' && trimmed.startsWith('/uploads/')) {
-        return `http://localhost:5000${trimmed}`;
+        return `${BACKEND_URL}${trimmed}`;
       }
       return trimmed;
     }
@@ -60,7 +61,7 @@ export const getEffectiveThumbnail = (thumbnail, isDarkMode = false) => {
     let trimmed = thumbnail.trim();
     if (isCustomThumbnail(trimmed) && !brokenImageCache.has(trimmed)) {
       if (trimmed.startsWith('/uploads/')) {
-        return `http://localhost:5000${trimmed}`;
+        return `${BACKEND_URL}${trimmed}`;
       }
       return trimmed;
     }

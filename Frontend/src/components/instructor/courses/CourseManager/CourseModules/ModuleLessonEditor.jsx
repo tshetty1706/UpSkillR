@@ -54,6 +54,7 @@ import { DedicatedQuizEditor } from './DedicatedEditor/DedicatedQuizEditor';
 import { DedicatedArticleEditor } from './DedicatedEditor/DedicatedArticleEditor';
 import { DedicatedDocumentEditor } from './DedicatedEditor/DedicatedDocumentEditor';
 import { DedicatedNoteEditor } from './DedicatedEditor/DedicatedNoteEditor';
+import { API_BASE } from '../../../../../config/api';
 
 export const formatDurationDisplay = (seconds) => {
   const totalSecs = Math.round(Number(seconds) || 0);
@@ -78,7 +79,7 @@ export const ModuleLessonEditor = ({
   onBack,
   onCurriculumUpdated,
   onEnterPreview,
-  apiBase = 'http://localhost:5000/api',
+  apiBase = API_BASE,
   getAuthHeader,
   toast
 }) => {

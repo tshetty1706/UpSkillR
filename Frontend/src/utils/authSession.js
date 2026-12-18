@@ -2,6 +2,17 @@
  * Centralized authentication session & protected-route helpers.
  */
 
+export const getRoleDashboardPath = (user) => {
+  if (!user) return '/login';
+  if (user.role === 'admin') return '/admin';
+  if (user.role === 'instructor') {
+    if (user.accountStatus === 'paused') return '/instructor/paused';
+    if (user.applicationStatus === 'approved') return '/instructor/dashboard';
+    return '/instructor/application';
+  }
+  return '/learner/dashboard';
+};
+
 export const isProtectedPath = (rawPathname = '') => {
   const path = String(rawPathname || '')
     .toLowerCase()

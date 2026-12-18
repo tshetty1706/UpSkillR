@@ -4,6 +4,12 @@ const mongoose = require('mongoose');
 const { uploadBufferToCloudinary, deleteCloudinaryAsset } = require('./mediaController');
 const { processDailyLoginStreak } = require('./learnerController');
 const { createLearnerWithUniqueUsername } = require('../utils/usernameGenerator');
+const {
+  buildClientUrl,
+  getAuthCookieOptions,
+  clearAuthCookies,
+  getPostLoginRedirectPath
+} = require('../utils/authCookie');
 
 // Helper to find a user by email across both collections
 const findUserByEmail = async (email) => {
@@ -49,10 +55,9 @@ const {
 
 const JWT_SECRET = process.env.JWT_SECRET || 'upskillr_jwt_secret_key_2026_super_secure';
 const RESET_TOKEN_SECRET = process.env.RESET_TOKEN_SECRET || process.env.JWT_SECRET || 'upskillr_secure_reset_hmac_secret_2026';
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 const GOOGLE_REDIRECT_URI = (process.env.GOOGLE_REDIRECT_URI || process.env.GOOGLE_CALLBACK_URL || 'http://localhost:5000/api/auth/google/callback').trim();
 const GOOGLE_CALLBACK_URL = GOOGLE_REDIRECT_URI;
-const GITHUB_CALLBACK_URL = process.env.GITHUB_CALLBACK_URL || 'http://localhost:5000/api/auth/github/callback';
+const GITHUB_CALLBACK_URL = (process.env.GITHUB_CALLBACK_URL || 'http://localhost:5000/api/auth/github/callback').trim();
 
 // Keyed HMAC calculation for 6-digit OTPs (prevents rainbow table / offline brute force if DB leaks)
 const hashOtp = (otp) => {
@@ -746,12 +751,7 @@ exports.verifyOtp = async (req, res) => {
       : undefined;
 
     const token = generateToken(newUser, applicationStatus);
-    res.cookie('token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/'
-    });
+    res.cookie('token', token, getAuthCookieOptions());
 
     return res.status(201).json({
       success: true,
@@ -822,12 +822,7 @@ exports.manualLogin = async (req, res) => {
         username: process.env.ADMIN_USERNAME || 'UpskillrAdmin'
       };
       const token = generateToken(adminUser);
-      res.cookie('token', token, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        path: '/'
-      });
+      res.cookie('token', token, getAuthCookieOptions());
       return res.status(200).json({
         success: true,
         message: 'Logged in successfully!',
@@ -850,8 +845,7 @@ exports.manualLogin = async (req, res) => {
     }
 
     if (user.deletionStatus === 'pending_deletion') {
-      res.clearCookie('token', { path: '/' });
-      res.clearCookie('upskillr_token', { path: '/' });
+      clearAuthCookies(res);
       return res.status(403).json({
         success: false,
         message: 'This account is deactivated and pending permanent deletion.'
@@ -898,12 +892,7 @@ exports.manualLogin = async (req, res) => {
       ? await getInstructorApplicationStatus(user._id)
       : undefined;
     const token = generateToken(user, applicationStatus);
-    res.cookie('token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/'
-    });
+    res.cookie('token', token, getAuthCookieOptions());
 
     return res.status(200).json({
       success: true,
@@ -957,8 +946,7 @@ exports.verifyLoginOtp = async (req, res) => {
     }
 
     if (user.deletionStatus === 'pending_deletion') {
-      res.clearCookie('token', { path: '/' });
-      res.clearCookie('upskillr_token', { path: '/' });
+      clearAuthCookies(res);
       return res.status(403).json({
         success: false,
         message: 'This account is deactivated and pending permanent deletion.'
@@ -1066,12 +1054,7 @@ exports.verifyLoginOtp = async (req, res) => {
       ? await getInstructorApplicationStatus(user._id)
       : undefined;
     const token = generateToken(user, applicationStatus);
-    res.cookie('token', token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/'
-    });
+    res.cookie('token', token, getAuthCookieOptions());
 
     return res.status(200).json({
       success: true,
@@ -1353,8 +1336,7 @@ exports.resetPassword = async (req, res) => {
     await user.save();
 
     // 6. Invalidate Existing Sessions & Clear Cookies
-    res.clearCookie('token', { path: '/' });
-    res.clearCookie('upskillr_token', { path: '/' });
+    clearAuthCookies(res);
 
     return res.status(200).json({
       success: true,
@@ -1453,15 +1435,13 @@ exports.googleOAuthCallback = async (req, res) => {
 
   if (oauthError) {
     console.warn('Google OAuth returned error in callback query:', oauthError);
-    res.clearCookie('token', { path: '/' });
-    res.clearCookie('upskillr_token', { path: '/' });
-    return res.redirect(`${FRONTEND_URL}/login?error=google_oauth_failed`);
+    clearAuthCookies(res);
+    return res.redirect(buildClientUrl('/login?error=google_oauth_failed'));
   }
 
   if (!code) {
-    res.clearCookie('token', { path: '/' });
-    res.clearCookie('upskillr_token', { path: '/' });
-    return res.redirect(`${FRONTEND_URL}/login?error=google_oauth_failed`);
+    clearAuthCookies(res);
+    return res.redirect(buildClientUrl('/login?error=google_oauth_failed'));
   }
 
   const cleanCode = String(code).trim();
@@ -1470,7 +1450,7 @@ exports.googleOAuthCallback = async (req, res) => {
   if (processedOAuthCodes.has(cleanCode)) {
     const cachedRedirect = processedOAuthCodes.get(cleanCode);
     console.log('[Google OAuth] Authorization code has already been exchanged. Redirecting cleanly to cached destination:', cachedRedirect);
-    return res.redirect(cachedRedirect || `${FRONTEND_URL}/login`);
+    return res.redirect(cachedRedirect || buildClientUrl('/login'));
   }
 
   // If this code is currently being exchanged in an in-flight request, await that existing exchange
@@ -1480,7 +1460,7 @@ exports.googleOAuthCallback = async (req, res) => {
       const redirectUrl = await inflightOAuthExchanges.get(cleanCode);
       return res.redirect(redirectUrl);
     } catch (err) {
-      return res.redirect(`${FRONTEND_URL}/login?error=google_oauth_failed`);
+      return res.redirect(buildClientUrl('/login?error=google_oauth_failed'));
     }
   }
 
@@ -1496,9 +1476,8 @@ exports.googleOAuthCallback = async (req, res) => {
     const parsedState = verifyOAuthState(state);
     if (!parsedState) {
       console.warn('[Google OAuth] Missing, invalid, or tampered OAuth state parameter.');
-      res.clearCookie('token', { path: '/' });
-      res.clearCookie('upskillr_token', { path: '/' });
-      const redirectUrl = `${FRONTEND_URL}/login?error=invalid_oauth_state&provider=google`;
+      clearAuthCookies(res);
+      const redirectUrl = buildClientUrl('/login?error=invalid_oauth_state&provider=google');
       processedOAuthCodes.set(cleanCode, redirectUrl);
       inflightOAuthExchanges.delete(cleanCode);
       setTimeout(() => processedOAuthCodes.delete(cleanCode), 120000).unref();
@@ -1572,14 +1551,13 @@ exports.googleOAuthCallback = async (req, res) => {
         // STRICT LOGIN ENFORCEMENT:
         // A Google identity that does not correspond to an eligible existing UpSkillR account
         // must never receive a successful login or cause an UpSkillR account to be created.
-        res.clearCookie('token', { path: '/' });
-        res.clearCookie('upskillr_token', { path: '/' });
+        clearAuthCookies(res);
 
         // Check if an account exists under local credentials
         const existingLocal = await findUserByEmail(normalizedEmail);
         const redirectUrl = existingLocal
-          ? `${FRONTEND_URL}/login?error=provider_not_linked&provider=google`
-          : `${FRONTEND_URL}/login?error=no_account&provider=google`;
+          ? buildClientUrl('/login?error=provider_not_linked&provider=google')
+          : buildClientUrl('/login?error=no_account&provider=google');
 
         processedOAuthCodes.set(cleanCode, redirectUrl);
         inflightOAuthExchanges.delete(cleanCode);
@@ -1590,9 +1568,8 @@ exports.googleOAuthCallback = async (req, res) => {
       }
 
       if (user.deletionStatus === 'pending_deletion') {
-        res.clearCookie('token', { path: '/' });
-        res.clearCookie('upskillr_token', { path: '/' });
-        const redirectUrl = `${FRONTEND_URL}/login?error=account_deleted&provider=google`;
+        clearAuthCookies(res);
+        const redirectUrl = buildClientUrl('/login?error=account_deleted&provider=google');
         processedOAuthCodes.set(cleanCode, redirectUrl);
         inflightOAuthExchanges.delete(cleanCode);
         setTimeout(() => processedOAuthCodes.delete(cleanCode), 120000).unref();
@@ -1610,10 +1587,9 @@ exports.googleOAuthCallback = async (req, res) => {
       // action === 'signup'
       const existingUser = await findUserByEmail(normalizedEmail);
       if (existingUser) {
-        res.clearCookie('token', { path: '/' });
-        res.clearCookie('upskillr_token', { path: '/' });
+        clearAuthCookies(res);
         const errCode = existingUser.deletionStatus === 'pending_deletion' ? 'account_deleted' : 'account_exists';
-        const redirectUrl = `${FRONTEND_URL}/login?error=${errCode}&provider=google`;
+        const redirectUrl = buildClientUrl(`/login?error=${errCode}&provider=google`);
         processedOAuthCodes.set(cleanCode, redirectUrl);
         inflightOAuthExchanges.delete(cleanCode);
         setTimeout(() => processedOAuthCodes.delete(cleanCode), 120000).unref();
@@ -1667,17 +1643,23 @@ exports.googleOAuthCallback = async (req, res) => {
     const applicationStatus = user.role === 'instructor'
       ? await getInstructorApplicationStatus(user._id)
       : undefined;
+    let instructorAccountStatus;
+    if (user.role === 'instructor') {
+      const instId = user.instructorId || user._id;
+      const instDoc = instId ? await Instructor.findById(instId).select('accountStatus').lean() : null;
+      instructorAccountStatus = instDoc?.accountStatus;
+    }
     const token = generateToken(user, applicationStatus);
 
     // Send compact HttpOnly authentication session cookie containing the JWT
-    res.cookie('token', token, {
-      httpOnly: true,
-      secure: false, // localhost development
-      sameSite: 'lax',
-      path: '/'
-    });
+    res.cookie('token', token, getAuthCookieOptions());
 
-    const redirectUrl = `${FRONTEND_URL}/dashboard`;
+    const redirectPath = getPostLoginRedirectPath({
+      role: user.role,
+      applicationStatus,
+      accountStatus: instructorAccountStatus
+    });
+    const redirectUrl = buildClientUrl(redirectPath);
 
     processedOAuthCodes.set(cleanCode, redirectUrl);
     inflightOAuthExchanges.delete(cleanCode);
@@ -1689,9 +1671,8 @@ exports.googleOAuthCallback = async (req, res) => {
     inflightOAuthExchanges.delete(cleanCode);
     rejectExchange(error);
     console.error('Google OAuth Callback Error:', error?.response?.data || error.message);
-    res.clearCookie('token', { path: '/' });
-    res.clearCookie('upskillr_token', { path: '/' });
-    return res.redirect(`${FRONTEND_URL}/login?error=google_oauth_failed`);
+    clearAuthCookies(res);
+    return res.redirect(buildClientUrl('/login?error=google_oauth_failed'));
   }
 };
 
@@ -1717,17 +1698,15 @@ exports.githubOAuthCallback = async (req, res) => {
   try {
     const { code, state } = req.query;
     if (!code) {
-      res.clearCookie('token', { path: '/' });
-      res.clearCookie('upskillr_token', { path: '/' });
-      return res.redirect(`${FRONTEND_URL}/login?error=github_oauth_failed`);
+      clearAuthCookies(res);
+      return res.redirect(buildClientUrl('/login?error=github_oauth_failed'));
     }
 
     const parsedState = verifyOAuthState(state);
     if (!parsedState) {
       console.warn('[GitHub OAuth] Missing, invalid, or tampered OAuth state parameter.');
-      res.clearCookie('token', { path: '/' });
-      res.clearCookie('upskillr_token', { path: '/' });
-      return res.redirect(`${FRONTEND_URL}/login?error=invalid_oauth_state&provider=github`);
+      clearAuthCookies(res);
+      return res.redirect(buildClientUrl('/login?error=invalid_oauth_state&provider=github'));
     }
 
     const role = parsedState.role === 'instructor' ? 'instructor' : 'learner';
@@ -1753,9 +1732,8 @@ exports.githubOAuthCallback = async (req, res) => {
 
     const { access_token } = tokenResponse.data;
     if (!access_token) {
-      res.clearCookie('token', { path: '/' });
-      res.clearCookie('upskillr_token', { path: '/' });
-      return res.redirect(`${FRONTEND_URL}/login?error=github_token_failed`);
+      clearAuthCookies(res);
+      return res.redirect(buildClientUrl('/login?error=github_token_failed'));
     }
 
     const profileResponse = await axios.get('https://api.github.com/user', {
@@ -1803,19 +1781,17 @@ exports.githubOAuthCallback = async (req, res) => {
     // Branch: Login Flow vs Explicit Signup Flow
     if (action === 'login') {
       if (!user) {
-        res.clearCookie('token', { path: '/' });
-        res.clearCookie('upskillr_token', { path: '/' });
+        clearAuthCookies(res);
         const existingLocal = await findUserByEmail(normalizedEmail);
         const redirectUrl = existingLocal
-          ? `${FRONTEND_URL}/login?error=provider_not_linked&provider=github`
-          : `${FRONTEND_URL}/login?error=no_account&provider=github`;
+          ? buildClientUrl('/login?error=provider_not_linked&provider=github')
+          : buildClientUrl('/login?error=no_account&provider=github');
         return res.redirect(redirectUrl);
       }
 
       if (user.deletionStatus === 'pending_deletion') {
-        res.clearCookie('token', { path: '/' });
-        res.clearCookie('upskillr_token', { path: '/' });
-        return res.redirect(`${FRONTEND_URL}/login?error=account_deleted&provider=github`);
+        clearAuthCookies(res);
+        return res.redirect(buildClientUrl('/login?error=account_deleted&provider=github'));
       }
 
       if (githubId && !user.githubId) user.githubId = String(githubId);
@@ -1826,10 +1802,9 @@ exports.githubOAuthCallback = async (req, res) => {
       // action === 'signup'
       const existingUser = await findUserByEmail(normalizedEmail);
       if (existingUser) {
-        res.clearCookie('token', { path: '/' });
-        res.clearCookie('upskillr_token', { path: '/' });
+        clearAuthCookies(res);
         const errCode = existingUser.deletionStatus === 'pending_deletion' ? 'account_deleted' : 'account_exists';
-        return res.redirect(`${FRONTEND_URL}/login?error=${errCode}&provider=github`);
+        return res.redirect(buildClientUrl(`/login?error=${errCode}&provider=github`));
       }
 
       const Model = getModelByRole(userRole);
@@ -1877,19 +1852,26 @@ exports.githubOAuthCallback = async (req, res) => {
     const applicationStatus = user.role === 'instructor'
       ? await getInstructorApplicationStatus(user._id)
       : undefined;
+    let instructorAccountStatus;
+    if (user.role === 'instructor') {
+      const instId = user.instructorId || user._id;
+      const instDoc = instId ? await Instructor.findById(instId).select('accountStatus').lean() : null;
+      instructorAccountStatus = instDoc?.accountStatus;
+    }
     const token = generateToken(user, applicationStatus);
 
-    res.cookie('token', token, {
-      httpOnly: true,
-      secure: false,
-      sameSite: 'lax',
-      path: '/'
-    });
+    res.cookie('token', token, getAuthCookieOptions());
 
-    return res.redirect(`${FRONTEND_URL}/dashboard`);
+    const redirectPath = getPostLoginRedirectPath({
+      role: user.role,
+      applicationStatus,
+      accountStatus: instructorAccountStatus
+    });
+    return res.redirect(buildClientUrl(redirectPath));
   } catch (error) {
     console.error('GitHub OAuth Callback Error:', error?.response?.data || error.message);
-    return res.redirect(`${FRONTEND_URL}/login?error=github_oauth_failed`);
+    clearAuthCookies(res);
+    return res.redirect(buildClientUrl('/login?error=github_oauth_failed'));
   }
 };
 
@@ -2434,8 +2416,7 @@ exports.logout = (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('Expires', '0');
-  res.clearCookie('token', { httpOnly: true, sameSite: 'lax', path: '/' });
-  res.clearCookie('upskillr_token', { httpOnly: true, sameSite: 'lax', path: '/' });
+  clearAuthCookies(res);
   return res.status(200).json({ success: true, message: 'Logged out successfully.' });
 };
 

@@ -49,6 +49,25 @@ Create a `.env` file in `Frontend/` using `Frontend/.env.example` as a template.
 - **Frontend (Development)**: `cd Frontend && npm run dev` (runs `vite`)
 - **Frontend (Production Build)**: `cd Frontend && npm run build` (runs `vite build`)
 
+## Production Deployment (Vercel + Render)
+When deploying the Frontend on Vercel and the Backend on Render (cross-site HTTPS), configure the following environment variables (no trailing slashes on URLs):
+
+### Render (Backend) Environment Variables
+- `NODE_ENV=production` (enables `HttpOnly; Secure; SameSite=None` auth cookies)
+- `CLIENT_URL=https://upskillr-learn-build-level-up.vercel.app` (and/or `FRONTEND_URL`)
+- `CORS_ORIGINS=https://upskillr-learn-build-level-up.vercel.app,http://localhost:5173`
+- `GOOGLE_CALLBACK_URL=https://upskillr-uhey.onrender.com/api/auth/google/callback`
+- `GITHUB_CALLBACK_URL=https://upskillr-uhey.onrender.com/api/auth/github/callback`
+- Plus `MONGO_URL`, `JWT_SECRET`, `RESET_TOKEN_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and mail/media credentials.
+
+### Vercel (Frontend) Environment Variables
+- `VITE_API_URL=https://upskillr-uhey.onrender.com`
+- Ensure `Frontend/vercel.json` contains the SPA catch-all rewrite so deep links and page refreshes resolve to `/index.html`.
+
+### OAuth Provider Console Redirect URIs
+- **Google Cloud Console**: `https://upskillr-uhey.onrender.com/api/auth/google/callback`
+- **GitHub OAuth App**: `https://upskillr-uhey.onrender.com/api/auth/github/callback`
+
 ## Documentation
 - [Frontend README](Frontend/README.md)
 - [Backend README](Backend/README.md)

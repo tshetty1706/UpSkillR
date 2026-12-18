@@ -110,9 +110,10 @@ const dispatchEmail = async ({ to, subject, text, html }) => {
 };
 
 exports.sendInstructorApprovalEmail = async ({ to, fullName }) => {
+  const { buildClientUrl } = require('../utils/authCookie');
   const safeName = escapeHtml(fullName || 'Instructor');
   const subject = 'Your UpSkillR Instructor Application Has Been Approved!';
-  const dashboardUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/instructor/dashboard`;
+  const dashboardUrl = buildClientUrl('/instructor/dashboard');
 
   const text = `Hello ${fullName || 'Instructor'},\n\nCongratulations! Your UpSkillR Instructor Application has been approved.\n\nYou can now access your Instructor Dashboard to create and publish courses, manage learners, and track analytics:\n${dashboardUrl}\n\nWelcome aboard!\nThe UpSkillR Team`;
 
@@ -176,11 +177,12 @@ exports.sendInstructorRejectionEmail = async ({ to, fullName, reason = '' }) => 
 };
 
 exports.sendInstructorChangesRequestedEmail = async ({ to, fullName, instructions }) => {
+  const { buildClientUrl } = require('../utils/authCookie');
   const safeName = escapeHtml(fullName || 'Applicant');
   const trimmedInstructions = String(instructions || '').trim();
   const safeInstructions = escapeHtml(trimmedInstructions);
   const subject = 'Action Required – Update Your UpSkillR Instructor Application';
-  const appUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/instructor/application`;
+  const appUrl = buildClientUrl('/instructor/application');
 
   const text = `Hello ${fullName || 'Applicant'},\n\nOur administration team reviewed your UpSkillR Instructor Application and requested updates before it can be approved.\n\nRequested Changes:\n${trimmedInstructions}\n\nPlease sign in to your UpSkillR Instructor Application page, make the requested updates, and resubmit your application:\n${appUrl}\n\nBest regards,\nThe UpSkillR Team`;
 
@@ -254,6 +256,7 @@ exports.sendInstructorAdminMessageEmail = async ({ to, fullName, subject = '', m
 };
 
 exports.sendInactivityWarningEmail = async ({ to, fullName, warningNumber, inactiveDays, thresholdDays, scheduledPauseAt = null }) => {
+  const { buildClientUrl } = require('../utils/authCookie');
   const safeName = escapeHtml(fullName || 'Instructor');
   const isSecond = warningNumber >= 2;
   const pauseDateStr = scheduledPauseAt
@@ -262,7 +265,7 @@ exports.sendInactivityWarningEmail = async ({ to, fullName, warningNumber, inact
   const subject = isSecond
     ? 'Final Inactivity Warning (2/2): Action Required Within 5 Days'
     : 'Inactivity Warning (1/2): Action Required on Your UpSkillR Instructor Account';
-  const dashboardUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/instructor/dashboard`;
+  const dashboardUrl = buildClientUrl('/instructor/dashboard');
 
   const text = isSecond
     ? `Hello ${fullName || 'Instructor'},\n\nThis is your second and final inactivity warning (Warning 2/2) for your ongoing UpSkillR courses (${inactiveDays} days inactive).\n\nYour instructor account will be automatically paused after 5 days (scheduled pause date: ${pauseDateStr}) if you continue to remain inactive.\n\nPlease upload new content to your eligible ongoing courses to restore activity and avoid account pausing:\n${dashboardUrl}\n\nBest regards,\nUpSkillR Administration`

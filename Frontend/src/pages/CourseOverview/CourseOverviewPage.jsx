@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ArrowLeft, BookOpen, AlertCircle, RefreshCw, ChevronRight } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { CourseOverviewTemplate } from '../../components/instructor/courses/courseCreation/OverviewTemplate/CourseOverviewTemplate';
+import { API_BASE } from '../../config/api';
 import './CourseOverviewPage.css';
 
 export const CourseOverviewPage = ({ courseId, user = null }) => {
@@ -24,7 +25,7 @@ export const CourseOverviewPage = ({ courseId, user = null }) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`http://localhost:5000/api/courses/public/${courseId}/overview`);
+      const res = await fetch(`${API_BASE}/courses/public/${courseId}/overview`, { credentials: 'include' });
       const json = await res.json();
       if (json.success) {
         setData(json);
@@ -46,8 +47,9 @@ export const CourseOverviewPage = ({ courseId, user = null }) => {
     try {
       const storedUser = JSON.parse(sessionStorage.getItem('upskillr_user') || '{}');
       if ((storedUser?.role || '').toLowerCase() !== 'learner') return;
-      const res = await fetch('http://localhost:5000/api/courses/learner/my-enrolments', {
-        headers: { Authorization: `Bearer ${token}` }
+      const res = await fetch(`${API_BASE}/courses/learner/my-enrolments`, {
+        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include'
       });
       const json = await res.json();
       if (json.success && Array.isArray(json.enrolments)) {
@@ -93,8 +95,9 @@ export const CourseOverviewPage = ({ courseId, user = null }) => {
 
     setEnrolling(true);
     try {
-      const res = await fetch('http://localhost:5000/api/courses/enrol', {
+      const res = await fetch(`${API_BASE}/courses/enrol`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
@@ -123,8 +126,9 @@ export const CourseOverviewPage = ({ courseId, user = null }) => {
     }
 
     try {
-      const res = await fetch(`http://localhost:5000/api/courses/${courseId}/questions`, {
+      const res = await fetch(`${API_BASE}/courses/${courseId}/questions`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`

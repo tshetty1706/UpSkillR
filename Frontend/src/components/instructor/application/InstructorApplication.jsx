@@ -34,8 +34,9 @@ import {
 import { SearchableSelect } from '../../common/SearchableSelect/SearchableSelect';
 import { LogoutModal } from '../../common/LogoutModal/LogoutModal';
 import { ALL_COUNTRIES, DEFAULT_COUNTRY, findCountryByNameOrCode } from '../../../utils/countryData';
+import { API_BASE, BACKEND_URL } from '../../../config/api';
 
-const API_BASE_URL = 'http://localhost:5000/api/instructor/application';
+const API_BASE_URL = `${API_BASE}/instructor/application`;
 
 // Helper to format file size in KB or MB
 const formatFileSize = (bytes) => {
@@ -1096,7 +1097,7 @@ export const InstructorApplication = ({ user, onLogout }) => {
       const dataIdx = url.indexOf('data:');
       url = url.substring(dataIdx);
     } else if (!url.startsWith('http') && !url.startsWith('data:') && !url.startsWith('blob:')) {
-      url = `http://localhost:5000${url.startsWith('/') ? '' : '/'}${url}`;
+      url = `${BACKEND_URL}${url.startsWith('/') ? '' : '/'}${url}`;
     }
 
     const isImage = /\.(jpg|jpeg|png|webp|svg)($|\?)/i.test(originalName || '') ||
@@ -1635,7 +1636,7 @@ export const InstructorApplication = ({ user, onLogout }) => {
       return url;
     }
     const cleanPath = url.startsWith('/') ? url : `/${url}`;
-    return `http://localhost:5000${cleanPath}`;
+    return `${BACKEND_URL}${cleanPath}`;
   };
 
   const photoFullUrl = getFullAssetUrl(formData.personalInfo.photoUrl);

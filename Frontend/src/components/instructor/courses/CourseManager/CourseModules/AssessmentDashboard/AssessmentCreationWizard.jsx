@@ -31,6 +31,7 @@ const QUESTION_TYPES = [
   { value: 'multiple_response', label: 'Multiple Response', shortBadge: 'MR' },
   { value: 'true_false', label: 'True or False', shortBadge: 'T/F' }
 ];
+import { API_BASE } from '../../../../../../config/api';
 
 export const AssessmentCreationWizard = ({
   courseId,
@@ -39,7 +40,7 @@ export const AssessmentCreationWizard = ({
   initialStep = null,
   onCancel,
   onSaveSuccess,
-  apiBase = 'http://localhost:5000/api',
+  apiBase = API_BASE,
   getAuthHeader = () => ({}),
   toast
 }) => {

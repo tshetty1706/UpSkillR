@@ -16,8 +16,9 @@ import {
   Sun,
   Moon
 } from 'lucide-react';
+import { API_BASE } from '../../config/api';
 
-const API_BASE_URL = 'http://localhost:5000/api/auth';
+const API_BASE_URL = `${API_BASE}/auth`;
 
 export default function ForgotPassword() {
   const { theme, toggleTheme, isDarkMode } = useTheme();
@@ -74,6 +75,7 @@ export default function ForgotPassword() {
     try {
       const response = await fetch(`${API_BASE_URL}/forgot-password`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: normalizedEmail })
       });
@@ -191,6 +193,7 @@ export default function ForgotPassword() {
     try {
       const response = await fetch(`${API_BASE_URL}/forgot-password`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email.trim().toLowerCase() })
       });
@@ -243,6 +246,7 @@ export default function ForgotPassword() {
     try {
       const response = await fetch(`${API_BASE_URL}/reset-password`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: email.trim().toLowerCase(),

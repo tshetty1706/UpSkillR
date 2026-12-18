@@ -3,6 +3,7 @@ import { Search, Sparkles, BookOpen, Users, Award, ArrowRight, User, CheckCircle
 import './ExploreInstructors.css';
 import { Avatar } from '../../common/Avatar/Avatar';
 import exploreInstructorSvg from '../../../assets/illustrations/explore_instructor.svg?raw';
+import { API_BASE } from '../../../config/api';
 
 export const ExploreInstructors = () => {
   const [instructors, setInstructors] = useState([]);
@@ -25,7 +26,7 @@ export const ExploreInstructors = () => {
   const fetchInstructors = async () => {
     setLoading(true);
     try {
-      const response = await fetch('http://localhost:5000/api/auth/instructors');
+      const response = await fetch(`${API_BASE}/auth/instructors`, { credentials: 'include' });
       const data = await response.json();
       if (data.success) {
         setInstructors(data.instructors || []);

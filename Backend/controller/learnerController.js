@@ -1272,11 +1272,11 @@ exports.confirmDeleteAccount = async (req, res) => {
     }
 
     // Invalidate authentication cookies & disable caching immediately once deletion is claimed
+    const { clearAuthCookies } = require('../utils/authCookie');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
-    res.clearCookie('upskillr_token', { httpOnly: true, sameSite: 'lax', path: '/' });
-    res.clearCookie('token', { httpOnly: true, sameSite: 'lax', path: '/' });
+    clearAuthCookies(res);
 
     // Execute durable permanent deletion workflow
     const result = await executePermanentDeletion(learnerId, claimedLearner.email, claimedLearner.authProvider);

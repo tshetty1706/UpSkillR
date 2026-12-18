@@ -32,10 +32,10 @@ import { InstructorApplication } from './components/instructor/application/Instr
 import { InstructorExploreCourses } from './components/home/InstructorExploreCourses/InstructorExploreCourses';
 import { CertificateVerificationPage } from './pages/CertificateVerification/CertificateVerificationPage';
 import { isCourseInternalUrl, recordCourseReturnUrl } from './utils/navigationHelper';
-import { clearAuthSession, isProtectedPath } from './utils/authSession';
+import { clearAuthSession, isProtectedPath, getRoleDashboardPath } from './utils/authSession';
 import { AnnouncementDetailsView } from './components/learner/trending/AnnouncementDetailsView';
 import { getAnnouncementBySlug, MOCK_TRENDING_ANNOUNCEMENTS } from './data/trendingAnnouncements';
-import { API_BASE } from './config/api';
+import { API_BASE, BACKEND_URL } from './config/api';
 
 function AppContent() {
   const [currentPath, setCurrentPath] = useState(() => window.location.pathname + window.location.search);
@@ -145,9 +145,7 @@ function AppContent() {
           showDailyLoginToastOnce(user, toastRef.current);
           const redirectPath = sessionStorage.getItem('upskillr_redirect_after_login');
           sessionStorage.removeItem('upskillr_redirect_after_login');
-          const defaultTarget = user.role === 'instructor'
-            ? (user.applicationStatus === 'approved' && user.accountStatus !== 'paused' ? '/instructor/dashboard' : '/instructor/application')
-            : (user.role === 'admin' ? '/admin' : '/learner/dashboard');
+          const defaultTarget = getRoleDashboardPath(user);
           const targetPath = redirectPath || defaultTarget;
           window.history.replaceState({}, document.title, targetPath);
           setCurrentPath(targetPath);
@@ -184,9 +182,7 @@ function AppContent() {
             window.history.replaceState({}, document.title, redirectPath);
             setCurrentPath(redirectPath);
           } else if (window.location.pathname === '/dashboard' || window.location.pathname === '/login') {
-            const targetPath = data.user.role === 'instructor'
-              ? (data.user.applicationStatus === 'approved' && data.user.accountStatus !== 'paused' ? '/instructor/dashboard' : '/instructor/application')
-              : (data.user.role === 'admin' ? '/admin' : '/learner/dashboard');
+            const targetPath = getRoleDashboardPath(data.user);
             window.history.replaceState({}, document.title, targetPath);
             setCurrentPath(targetPath);
           }
@@ -213,13 +209,20 @@ function AppContent() {
 
     checkAuthStatus();
 
-    // Global 401 / deleted-account guard across authenticated API requests
+    // Global credentials: 'include' injection + 401 / deleted-account guard for backend API requests
     const originalFetch = window.fetch.bind(window);
     window.fetch = async (input, init = {}) => {
-      const response = await originalFetch(input, init);
+      const urlStr = typeof input === 'string' ? input : (input?.url || '');
+      const isBackendRequest =
+        (API_BASE && urlStr.startsWith(API_BASE)) ||
+        (BACKEND_URL && urlStr.startsWith(BACKEND_URL)) ||
+        urlStr.startsWith('/api/');
+      const finalInit = isBackendRequest && init.credentials === undefined
+        ? { ...init, credentials: 'include' }
+        : init;
+      const response = await originalFetch(input, finalInit);
       try {
-        const urlStr = typeof input === 'string' ? input : (input?.url || '');
-        const isApiCall = urlStr.startsWith(API_BASE);
+        const isApiCall = API_BASE ? urlStr.startsWith(API_BASE) : isBackendRequest;
         const isCredentialEndpoint = /\/auth\/(login|signup|send-otp|verify-otp|verify-login-otp|forgot-password|reset-password|me)(\?|$)/.test(urlStr);
         if (isApiCall && !isCredentialEndpoint && response.status === 401) {
           const hadSession = Boolean(currentUserRef.current || sessionStorage.getItem('upskillr_token'));
@@ -362,11 +365,16 @@ function AppContent() {
       }
     };
 
+    const handleRefreshAuth = () => {
+      revalidateSession({ blockUi: false });
+    };
+
     window.addEventListener('popstate', handlePopState);
     window.addEventListener('pageshow', handlePageShow);
     window.addEventListener('upskillr_auth_invalidated', handleAuthInvalidated);
     window.addEventListener('upskillr_navigate', handleNavigate);
     window.addEventListener('upskillr_user_updated', handleUserUpdate);
+    window.addEventListener('upskillr_refresh_auth', handleRefreshAuth);
 
     return () => {
       window.fetch = originalFetch;
@@ -375,6 +383,7 @@ function AppContent() {
       window.removeEventListener('upskillr_auth_invalidated', handleAuthInvalidated);
       window.removeEventListener('upskillr_navigate', handleNavigate);
       window.removeEventListener('upskillr_user_updated', handleUserUpdate);
+      window.removeEventListener('upskillr_refresh_auth', handleRefreshAuth);
     };
   }, []);
 
@@ -414,9 +423,7 @@ function AppContent() {
     // 0. General Dashboard Route
     if (path === '/dashboard') {
       if (currentUser) {
-        const targetPath = currentUser.role === 'instructor'
-          ? (currentUser.applicationStatus === 'approved' && currentUser.accountStatus !== 'paused' ? '/instructor/dashboard' : '/instructor/application')
-          : (currentUser.role === 'admin' ? '/admin' : '/learner/dashboard');
+        const targetPath = getRoleDashboardPath(currentUser);
         if (currentPath !== targetPath) {
           window.history.replaceState({}, '', targetPath);
         }
@@ -456,9 +463,7 @@ function AppContent() {
             <LearnerDashboard user={currentUser} />
           );
         }
-        const targetPath = currentUser.role === 'instructor'
-          ? (currentUser.applicationStatus === 'approved' && currentUser.accountStatus !== 'paused' ? '/instructor/dashboard' : '/instructor/application')
-          : (currentUser.role === 'admin' ? '/admin' : '/learner/dashboard');
+        const targetPath = getRoleDashboardPath(currentUser);
         if (currentPath !== targetPath) {
           window.history.replaceState({}, '', targetPath);
         }
@@ -479,9 +484,7 @@ function AppContent() {
     }
     if (path === '/signup' || path === '/register') {
       if (currentUser) {
-        const targetPath = currentUser.role === 'instructor'
-          ? (currentUser.applicationStatus === 'approved' && currentUser.accountStatus !== 'paused' ? '/instructor/dashboard' : '/instructor/application')
-          : (currentUser.role === 'admin' ? '/admin' : '/learner/dashboard');
+        const targetPath = getRoleDashboardPath(currentUser);
         if (currentPath !== targetPath) {
           window.history.replaceState({}, '', targetPath);
         }
@@ -502,9 +505,7 @@ function AppContent() {
     }
     if (path === '/forgot-password' || path === '/reset-password') {
       if (currentUser) {
-        const targetPath = currentUser.role === 'instructor'
-          ? (currentUser.applicationStatus === 'approved' && currentUser.accountStatus !== 'paused' ? '/instructor/dashboard' : '/instructor/application')
-          : (currentUser.role === 'admin' ? '/admin' : '/learner/dashboard');
+        const targetPath = getRoleDashboardPath(currentUser);
         if (currentPath !== targetPath) {
           window.history.replaceState({}, '', targetPath);
         }
