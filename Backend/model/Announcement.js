@@ -50,5 +50,6 @@ const announcementSchema = new mongoose.Schema(
 
 // Compound index to quickly fetch course announcements sorted by creation
 announcementSchema.index({ courseId: 1, createdAt: -1 });
+announcementSchema.index({ courseId: 1, status: 1, targetAudience: 1, publishedAt: -1, createdAt: -1 });
 
 module.exports = mongoose.model('Announcement', announcementSchema, 'announcements');

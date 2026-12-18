@@ -1,21 +1,52 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { InstructorLayout } from '../../components/instructor/common/InstructorLayout/InstructorLayout';
 import { InstructorSidebar } from '../../components/instructor/common/InstructorSidebar/InstructorSidebar';
 import { InstructorDashboardOverview } from '../../components/instructor/dashboard/InstructorDashboardOverview/InstructorDashboardOverview';
-import { MyCourses } from '../../components/instructor/courses/MyCourses/MyCourses';
-import { CourseManager } from '../../components/instructor/courses/CourseManager/CourseManager';
-import { CourseCreationFlow } from '../../components/instructor/courses/courseCreation/CourseCreationFlow';
-import { DedicatedContentEditorPage } from '../../components/instructor/courses/CourseManager/CourseModules/DedicatedEditor/DedicatedContentEditorPage';
-import { InstructorQuestionsManager } from '../../components/instructor/questions/InstructorQuestionsManager';
-import { InstructorProfile } from '../../components/instructor/profile/InstructorProfile/InstructorProfile';
-import { InstructorAnalytics } from '../../components/instructor/analytics/InstructorAnalytics/InstructorAnalytics';
-import { InstructorIssuesView } from '../../components/instructor/issues/InstructorIssuesView';
+import { DashboardSkeleton } from '../../components/common/Skeleton/SkeletonLoaders';
 import { Mail, CheckCheck, ShieldAlert, LogOut } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { API_BASE } from '../../config/api';
+import { trackedFetch } from '../../lib/queryClient';
+
+const MyCourses = lazy(() =>
+  import('../../components/instructor/courses/MyCourses/MyCourses').then((m) => ({ default: m.MyCourses }))
+);
+const CourseManager = lazy(() =>
+  import('../../components/instructor/courses/CourseManager/CourseManager').then((m) => ({ default: m.CourseManager }))
+);
+const CourseCreationFlow = lazy(() =>
+  import('../../components/instructor/courses/courseCreation/CourseCreationFlow').then((m) => ({
+    default: m.CourseCreationFlow
+  }))
+);
+const DedicatedContentEditorPage = lazy(() =>
+  import('../../components/instructor/courses/CourseManager/CourseModules/DedicatedEditor/DedicatedContentEditorPage').then(
+    (m) => ({ default: m.DedicatedContentEditorPage })
+  )
+);
+const InstructorQuestionsManager = lazy(() =>
+  import('../../components/instructor/questions/InstructorQuestionsManager').then((m) => ({
+    default: m.InstructorQuestionsManager
+  }))
+);
+const InstructorProfile = lazy(() =>
+  import('../../components/instructor/profile/InstructorProfile/InstructorProfile').then((m) => ({
+    default: m.InstructorProfile
+  }))
+);
+const InstructorAnalytics = lazy(() =>
+  import('../../components/instructor/analytics/InstructorAnalytics/InstructorAnalytics').then((m) => ({
+    default: m.InstructorAnalytics
+  }))
+);
+const InstructorIssuesView = lazy(() =>
+  import('../../components/instructor/issues/InstructorIssuesView').then((m) => ({ default: m.InstructorIssuesView }))
+);
 
 export const InstructorDashboard = ({ user, onLogout }) => {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const getInitialRoute = () => {
     const path = window.location.pathname;
     const queryAssessmentId = new URLSearchParams(window.location.search).get('assessmentId');
@@ -73,29 +104,113 @@ export const InstructorDashboard = ({ user, onLogout }) => {
   };
 
   const initialRoute = getInitialRoute();
+  const cachedSummary = queryClient.getQueryData(['instructor', 'dashboardSummary']);
   const [activeTab, setActiveTab] = useState(initialRoute.tab);
   const [selectedCourseId, setSelectedCourseId] = useState(initialRoute.courseId);
-  const [courses, setCourses] = useState([]);
-  const [stats, setStats] = useState({
-    totalCourses: 0,
-    publishedCourses: 0,
-    draftCourses: 0,
-    totalLearners: 0,
-    averageRating: null
+  const [courses, setCourses] = useState(() => cachedSummary?.courses || []);
+  const [stats, setStats] = useState(
+    () =>
+      cachedSummary?.stats || {
+        totalCourses: 0,
+        publishedCourses: 0,
+        draftCourses: 0,
+        totalLearners: 0,
+        averageRating: null
+      }
+  );
+  const [adminMessages, setAdminMessages] = useState(() => cachedSummary?.messages || []);
+  const [unreadMessagesCount, setUnreadMessagesCount] = useState(() => {
+    const msgs = cachedSummary?.messages || [];
+    return msgs.filter((m) => !m.isReadByInstructor && m.senderRole !== 'instructor').length;
   });
-  const [loading, setLoading] = useState(true);
-  const [adminMessages, setAdminMessages] = useState([]);
-  const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
   const [unreadInquiriesCount, setUnreadInquiriesCount] = useState(0);
+  const [isPausedAccount, setIsPausedAccount] = useState(user?.accountStatus === 'paused');
 
+  const handlePausedEnforcement = useCallback(() => {
+    setIsPausedAccount(true);
+    try {
+      const stored = sessionStorage.getItem('upskillr_user');
+      if (stored) {
+        const u = JSON.parse(stored);
+        u.accountStatus = 'paused';
+        sessionStorage.setItem('upskillr_user', JSON.stringify(u));
+        window.dispatchEvent(new Event('upskillr_user_updated'));
+      }
+    } catch (_) { }
+  }, []);
+
+  const authToken = typeof window !== 'undefined' ? sessionStorage.getItem('upskillr_token') : null;
+
+  // Single aggregated dashboard summary fetch (stats, courses, questions, notifications, admin messages, unread issues)
+  const {
+    data: summaryData,
+    isLoading: summaryLoading,
+    refetch: refetchSummary
+  } = useQuery({
+    queryKey: ['instructor', 'dashboardSummary'],
+    enabled: Boolean(authToken),
+    staleTime: 45 * 1000,
+    queryFn: async () => {
+      const token = sessionStorage.getItem('upskillr_token');
+      const res = await trackedFetch(`${API_BASE}/courses/instructor/dashboard-summary`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 403 && data?.isPaused) {
+        handlePausedEnforcement();
+        return { paused: true };
+      }
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || 'Failed to load instructor studio.');
+      }
+      return data;
+    }
+  });
+
+  const loading = Boolean(summaryLoading && !summaryData);
+
+  // Sync summary payload into local state and child caches (eliminates separate mount calls)
+  useEffect(() => {
+    if (!summaryData || summaryData.paused || !summaryData.success) return;
+
+    if (Array.isArray(summaryData.courses)) {
+      setCourses(summaryData.courses);
+    }
+    if (summaryData.stats) {
+      setStats(summaryData.stats);
+    }
+    if (Array.isArray(summaryData.messages)) {
+      setAdminMessages(summaryData.messages);
+      setUnreadMessagesCount(
+        summaryData.messages.filter((m) => !m.isReadByInstructor && m.senderRole !== 'instructor').length
+      );
+    }
+    if (Array.isArray(summaryData.questions)) {
+      const lastSeen = localStorage.getItem('upskillr_inquiries_last_seen');
+      const lastSeenTime = lastSeen ? new Date(lastSeen).getTime() : 0;
+      const newCount = summaryData.questions.filter((q) => {
+        if (q.status === 'answered') return false;
+        const createdTime = q.createdAt ? new Date(q.createdAt).getTime() : 0;
+        return createdTime > lastSeenTime;
+      }).length;
+      setUnreadInquiriesCount(newCount);
+    }
+    if (summaryData.notifications) {
+      queryClient.setQueryData(['notifications', 'instructor'], {
+        notifications: summaryData.notifications.items || [],
+        unreadCount: summaryData.notifications.unreadCount || 0
+      });
+    }
+  }, [summaryData, queryClient]);
+
+  // Background interval poll for new learner inquiries (skips immediate mount request since summary covers it)
   useEffect(() => {
     const fetchNewInquiriesCount = async () => {
       try {
         const token = sessionStorage.getItem('upskillr_token') || localStorage.getItem('token');
         if (!token) return;
-        const res = await fetch(`${API_BASE}/courses/instructor/questions`, {
-          headers: { Authorization: `Bearer ${token}` },
-          credentials: 'include'
+        const res = await trackedFetch(`${API_BASE}/courses/instructor/questions`, {
+          headers: { Authorization: `Bearer ${token}` }
         });
         const data = await res.json();
         if (res.ok && data.success && Array.isArray(data.questions)) {
@@ -112,7 +227,6 @@ export const InstructorDashboard = ({ user, onLogout }) => {
         // ignore
       }
     };
-    fetchNewInquiriesCount();
     const interval = setInterval(() => {
       if (activeTab !== 'inquiries') {
         fetchNewInquiriesCount();
@@ -121,25 +235,7 @@ export const InstructorDashboard = ({ user, onLogout }) => {
     return () => clearInterval(interval);
   }, [user?._id, activeTab]);
 
-  const [isPausedAccount, setIsPausedAccount] = useState(user?.accountStatus === 'paused');
-
-  const handlePausedEnforcement = () => {
-    setIsPausedAccount(true);
-    try {
-      const stored = sessionStorage.getItem('upskillr_user');
-      if (stored) {
-        const u = JSON.parse(stored);
-        u.accountStatus = 'paused';
-        sessionStorage.setItem('upskillr_user', JSON.stringify(u));
-        window.dispatchEvent(new Event('upskillr_user_updated'));
-      }
-    } catch (_) { }
-  };
-
   useEffect(() => {
-    fetchInstructorData();
-    fetchAdminMessages();
-
     const syncRouteFromPath = () => {
       const route = getInitialRoute();
       setActiveTab(route.tab);
@@ -154,41 +250,14 @@ export const InstructorDashboard = ({ user, onLogout }) => {
     };
   }, []);
 
-  const fetchInstructorData = async () => {
-    setLoading(true);
-    try {
-      const token = sessionStorage.getItem('upskillr_token');
-      const response = await fetch(`${API_BASE}/courses/instructor/my-courses`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      const data = await response.json();
-      if (response.status === 403 && data?.isPaused) {
-        handlePausedEnforcement();
-        return;
-      }
-      if (data.success) {
-        setCourses(data.courses || []);
-        setStats(
-          data.stats || {
-            totalCourses: 0,
-            publishedCourses: 0,
-            draftCourses: 0,
-            totalLearners: 0,
-            averageRating: null
-          }
-        );
-      }
-    } catch (err) {
-      console.error('Failed to fetch instructor courses', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const fetchInstructorData = useCallback(async () => {
+    await refetchSummary();
+  }, [refetchSummary]);
 
-  const fetchAdminMessages = async () => {
+  const fetchAdminMessages = useCallback(async () => {
     try {
       const token = sessionStorage.getItem('upskillr_token');
-      const res = await fetch(`${API_BASE}/instructor/application/messages`, {
+      const res = await trackedFetch(`${API_BASE}/instructor/application/messages`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await res.json();
@@ -203,7 +272,7 @@ export const InstructorDashboard = ({ user, onLogout }) => {
     } catch (err) {
       console.error('Failed to fetch admin messages', err);
     }
-  };
+  }, [handlePausedEnforcement]);
 
   const handleMarkMessageRead = async (messageId) => {
     try {
@@ -585,14 +654,16 @@ export const InstructorDashboard = ({ user, onLogout }) => {
 
   if (activeTab === 'create-course') {
     return (
-      <CourseCreationFlow
-        user={user}
-        onCancel={() => setActiveTab('my-courses')}
-        onCourseCreated={() => {
-          fetchInstructorData();
-        }}
-        onNavigate={handleNavigate}
-      />
+      <Suspense fallback={<DashboardSkeleton />}>
+        <CourseCreationFlow
+          user={user}
+          onCancel={() => setActiveTab('my-courses')}
+          onCourseCreated={() => {
+            fetchInstructorData();
+          }}
+          onNavigate={handleNavigate}
+        />
+      </Suspense>
     );
   }
 
@@ -602,13 +673,15 @@ export const InstructorDashboard = ({ user, onLogout }) => {
     activeTab === 'content-assessments'
   ) {
     return (
-      <DedicatedContentEditorPage
-        editorType={activeTab}
-        courseId={selectedCourseId}
-        user={user}
-        onBackToWorkspace={() => handleNavigate('manage-course', selectedCourseId)}
-        onNavigate={handleNavigate}
-      />
+      <Suspense fallback={<DashboardSkeleton />}>
+        <DedicatedContentEditorPage
+          editorType={activeTab}
+          courseId={selectedCourseId}
+          user={user}
+          onBackToWorkspace={() => handleNavigate('manage-course', selectedCourseId)}
+          onNavigate={handleNavigate}
+        />
+      </Suspense>
     );
   }
 
@@ -627,7 +700,9 @@ export const InstructorDashboard = ({ user, onLogout }) => {
       loading={loading}
       onNavigate={handleNavigate}
     >
-      {renderActiveTabContent()}
+      <Suspense fallback={<DashboardSkeleton showColdStart={false} />}>
+        {renderActiveTabContent()}
+      </Suspense>
     </InstructorLayout>
   );
 };

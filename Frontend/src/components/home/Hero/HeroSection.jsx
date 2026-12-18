@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useTheme } from '../../../context/ThemeContext';
 import { ArrowRight, PlayCircle, UserCheck, Clock, Award, TrendingUp, Search } from 'lucide-react';
-import hero1 from '../../../assets/images/hero1.png';
+import hero1 from '../../../assets/images/hero1.webp';
 import './HeroSection.css';
 
 const DotMatrixPattern = () => (
@@ -122,6 +122,10 @@ export const HeroSection = () => {
             <img
               src={hero1}
               alt="Student learning on UpSkillr online education platform"
+              width={900}
+              height={797}
+              fetchPriority="high"
+              decoding="async"
               className="hero-img"
             />
           </div>

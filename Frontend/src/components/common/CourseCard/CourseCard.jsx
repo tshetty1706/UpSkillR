@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { memo } from 'react';
+import { prefetchCourseOverview } from '../../../lib/queryClient';
 import { Bookmark, Award, Layers, FileText, Clock, Users, Star } from 'lucide-react';
 import { CourseThumbnail } from '../CourseThumbnail';
 import { Avatar } from '../Avatar/Avatar';
@@ -22,7 +23,7 @@ export const formatCount = (num) => {
  * Supports optional certificate indicator, public vs learner stats row,
  * and custom action footer via renderActions while preserving card parity.
  */
-export const CourseCard = ({
+export const CourseCard = memo(({
   course,
   instructor,
   isBookmarked = false,
@@ -30,7 +31,8 @@ export const CourseCard = ({
   onNavigate,
   showCertificateBadge = true,
   statsVariant = 'public',
-  renderActions = null
+  renderActions = null,
+  onPrefetch
 }) => {
   const publishedModCount = course.moduleCount ?? course.modulesCount ?? (course.modules ? course.modules.filter(m => m.state === 'published' || m.status === 'published').length : 0);
   const assessmentCount = course.assessmentCount ?? (course.courseAssessments ? course.courseAssessments.length : 0);
@@ -55,9 +57,19 @@ export const CourseCard = ({
     }
   };
 
+  const handlePrefetch = () => {
+    if (onPrefetch) {
+      onPrefetch(course._id);
+    } else if (course?._id) {
+      prefetchCourseOverview(course._id);
+    }
+  };
+
   return (
     <div
       className="explore-course-card"
+      onMouseEnter={handlePrefetch}
+      onFocus={handlePrefetch}
       role="button"
       tabIndex={0}
       aria-label={`View details for ${course.title}`}
@@ -236,6 +248,6 @@ export const CourseCard = ({
       </div>
     </div>
   );
-};
+});
 
 export default CourseCard;

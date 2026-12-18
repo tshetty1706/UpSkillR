@@ -136,11 +136,17 @@ async function fetchUnifiedAnalyticsAttempts(courseIds) {
     QuizAttempt.find({
       courseId: { $in: courseIds },
       status: { $in: ['submitted', 'graded', 'pending_review'] }
-    }).sort({ submittedAt: 1 }).lean(),
+    })
+      .select('courseId learnerId quizId quizTitle status gradeResult totalScore maxScore percentage timeTakenSeconds submittedAt createdAt')
+      .sort({ submittedAt: 1 })
+      .lean(),
     AssessmentAttempt.find({
       courseId: { $in: courseIds },
       submissionStatus: { $in: ['submitted', 'timed_out'] }
-    }).sort({ submittedAt: 1 }).lean()
+    })
+      .select('courseId learnerId assessmentId assessmentTitle obtainedMarks totalMarks percentage resultStatus submissionStatus timeTakenSeconds submittedAt createdAt')
+      .sort({ submittedAt: 1 })
+      .lean()
   ]);
 
   const normalizedQuizzes = quizRows.map((q) => ({
@@ -184,8 +190,11 @@ exports.getInstructorAnalytics = async (req, res) => {
   try {
     const instructorId = req.user.id;
 
-    // 1. Fetch all courses owned by logged in instructor
-    const courses = await Course.find({ instructorId }).sort({ updatedAt: -1 });
+    // 1. Fetch all courses owned by logged in instructor (exclude heavy Markdown bodies & notes)
+    const courses = await Course.find({ instructorId })
+      .select('title category status state rating reviewCount overviewViews updatedAt createdAt modules._id modules.title modules.state modules.lessons._id modules.lessons.title modules.lessons.items._id modules.lessons.items.title modules.lessons.items.type courseAssessments._id courseAssessments.title courseAssessments.state')
+      .sort({ updatedAt: -1 })
+      .lean();
     const courseIds = courses.map((c) => c._id);
 
     const selectedCourseId = req.query.courseId;
@@ -679,13 +688,11 @@ exports.getInstructorAnalytics = async (req, res) => {
           : 'Low course progress (<25%)'
       }));
 
-    const [enrollmentTrend, courseEnrolmentsList, courseAttempts] = await Promise.all([
-      buildEnrollmentTrend([course._id], range),
-      Enrolment.find({ courseId: course._id })
-        .select('learnerId status progress completedLessons')
-        .lean(),
-      fetchUnifiedAnalyticsAttempts([course._id])
+    const [enrollmentTrend] = await Promise.all([
+      buildEnrollmentTrend([course._id], range)
     ]);
+    const courseEnrolmentsList = courseEnrolments;
+    const courseAttempts = courseSubmissions;
     const totalEnrollments = courseEnrolmentsList.length;
     const courseCompletions = courseEnrolmentsList.filter((e) => e.status === 'completed').length;
     const modulesList = course.modules || [];

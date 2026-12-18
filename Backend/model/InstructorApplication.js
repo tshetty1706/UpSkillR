@@ -288,6 +288,10 @@ const instructorApplicationSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+instructorApplicationSchema.index({ applicationStatus: 1, submittedAt: -1, updatedAt: -1 });
+instructorApplicationSchema.index({ applicationStatus: 1, approvedAt: -1, updatedAt: -1 });
+instructorApplicationSchema.index({ applicationStatus: 1, updatedAt: -1 });
+
 module.exports = mongoose.model(
   'InstructorApplication',
   instructorApplicationSchema,

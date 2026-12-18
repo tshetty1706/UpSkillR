@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import './Avatar.css';
 
 import { BACKEND_URL } from '../../../config/api';
+import { optimizeCloudinaryImageUrl } from '../../../utils/thumbnailUtils';
 
 /**
  * Reusable Avatar component for UpSkillr.
@@ -31,15 +32,21 @@ export const Avatar = ({ image, name, size = 'medium', className = '', style = {
     return trimmed.charAt(0).toUpperCase();
   };
 
-  // Convert relative upload paths to absolute backend URLs
+  const sizePx = size === 'large' ? 160 : size === 'small' ? 64 : 96;
+
+  // Convert relative upload paths to absolute backend URLs & resize Cloudinary avatars
   const getFullImageUrl = (url) => {
     if (!url) return '';
-    if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      return optimizeCloudinaryImageUrl(url, sizePx);
+    }
+    if (url.startsWith('data:')) {
       return url;
     }
     return `${BACKEND_URL}${url}`;
   };
 
+  const displayPx = size === 'large' ? 80 : size === 'small' ? 32 : 42;
   const hasImage = image && !imageFailed;
   const initialLetter = getInitial(name);
   const fullImgUrl = getFullImageUrl(image);
@@ -54,6 +61,10 @@ export const Avatar = ({ image, name, size = 'medium', className = '', style = {
         <img
           src={fullImgUrl}
           alt={accessibleAlt}
+          width={displayPx}
+          height={displayPx}
+          loading="lazy"
+          decoding="async"
           className="avatar-image"
           onError={() => setImageFailed(true)}
         />

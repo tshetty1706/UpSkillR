@@ -77,28 +77,60 @@ const protect = async (req, res, next) => {
     }
 
     // Verify user exists in the matching role collection and has not been deleted
+    // Use .lean() and cache decoded DB records on req._authContext so downstream
+    // middleware/controllers (requireSubmittedInstructor, getCurrentUser) avoid repeat queries.
     let user = null;
+    const authContext = {};
     if (decoded.role === 'learner') {
-      user = await Learner.findById(decoded.id).select('passwordChangedAt deletionStatus');
+      user = await Learner.findById(decoded.id)
+        .select('passwordChangedAt deletionStatus')
+        .lean();
+      authContext.learnerDoc = user;
     } else if (decoded.role === 'instructor') {
-      user = await InstructorApplication.findById(decoded.id).select('passwordChangedAt instructorId');
-      if (!user) {
-        const inst = await Instructor.findById(decoded.id).populate('applicationId', 'passwordChangedAt').select('accountStatus applicationId');
+      const appDoc = await InstructorApplication.findById(decoded.id)
+        .select('passwordChangedAt instructorId applicationStatus changesRequestedReason rejectionReason')
+        .lean();
+      if (appDoc) {
+        user = appDoc;
+        authContext.applicationDoc = appDoc;
+        if (appDoc.instructorId) {
+          authContext.instructorDoc = await Instructor.findById(appDoc.instructorId)
+            .select('accountStatus isApproved applicationId pauseReason')
+            .lean();
+        }
+      } else {
+        const inst = await Instructor.findById(decoded.id)
+          .select('accountStatus isApproved applicationId pauseReason')
+          .lean();
         if (inst) {
+          authContext.instructorDoc = inst;
+          if (inst.applicationId) {
+            authContext.applicationDoc = await InstructorApplication.findById(inst.applicationId)
+              .select('passwordChangedAt instructorId applicationStatus changesRequestedReason rejectionReason')
+              .lean();
+          }
           user = {
             _id: inst._id,
-            passwordChangedAt: inst.applicationId?.passwordChangedAt,
+            passwordChangedAt: authContext.applicationDoc?.passwordChangedAt,
             accountStatus: inst.accountStatus
           };
         }
       }
     } else {
-      user = await Learner.findById(decoded.id).select('passwordChangedAt deletionStatus');
+      user = await Learner.findById(decoded.id)
+        .select('passwordChangedAt deletionStatus')
+        .lean();
       if (!user) {
-        user = await InstructorApplication.findById(decoded.id).select('passwordChangedAt instructorId');
+        user = await InstructorApplication.findById(decoded.id)
+          .select('passwordChangedAt instructorId applicationStatus')
+          .lean();
+        if (user) authContext.applicationDoc = user;
       }
       if (!user) {
-        user = await Instructor.findById(decoded.id).select('accountStatus');
+        user = await Instructor.findById(decoded.id)
+          .select('accountStatus isApproved applicationId')
+          .lean();
+        if (user) authContext.instructorDoc = user;
       }
     }
 
@@ -134,6 +166,7 @@ const protect = async (req, res, next) => {
 
     // Establish normalized authenticated user
     req.token = token;
+    req._authContext = authContext;
     req.user = {
       id: decoded.id.toString(),
       _id: decoded.id.toString(),
@@ -142,7 +175,9 @@ const protect = async (req, res, next) => {
       fullName: decoded.fullName,
       isVerified: decoded.isVerified,
       applicationStatus: decoded.applicationStatus,
-      accountStatus: decoded.role === 'instructor' ? (user.accountStatus || 'active') : undefined,
+      accountStatus: decoded.role === 'instructor'
+        ? (authContext.instructorDoc?.accountStatus || user.accountStatus || 'active')
+        : undefined,
       iat: decoded.iat
     };
 
@@ -202,13 +237,26 @@ const requireSubmittedInstructor = async (req, res, next) => {
   }
 
   try {
-    let instructor = await Instructor.findById(req.user.id).select('accountStatus isApproved applicationId');
-    let application = await InstructorApplication.findById(req.user.id).select('applicationStatus instructorId');
+    let instructor = req._authContext?.instructorDoc || null;
+    let application = req._authContext?.applicationDoc || null;
+
+    if (!instructor && !application) {
+      const [directInst, directApp] = await Promise.all([
+        Instructor.findById(req.user.id).select('accountStatus isApproved applicationId').lean(),
+        InstructorApplication.findById(req.user.id).select('applicationStatus instructorId').lean()
+      ]);
+      instructor = directInst;
+      application = directApp;
+    }
     if (!application && instructor?.applicationId) {
-      application = await InstructorApplication.findById(instructor.applicationId).select('applicationStatus instructorId');
+      application = await InstructorApplication.findById(instructor.applicationId)
+        .select('applicationStatus instructorId')
+        .lean();
     }
     if (!instructor && application?.instructorId) {
-      instructor = await Instructor.findById(application.instructorId).select('accountStatus isApproved applicationId');
+      instructor = await Instructor.findById(application.instructorId)
+        .select('accountStatus isApproved applicationId')
+        .lean();
     }
 
     if (!instructor && !application) {

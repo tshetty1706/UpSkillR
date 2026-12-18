@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import Hls from 'hls.js';
 import {
   Play,
   Pause,
@@ -18,7 +17,7 @@ import {
   Lock,
   Info
 } from 'lucide-react';
-import { renderMarkdownToHTML } from '../../../components/instructor/courses/CourseManager/CourseModules/Common/MarkdownEditor.jsx';
+import { MarkdownRenderer } from '../../../components/common/MarkdownRenderer/MarkdownRenderer.jsx';
 import { EmptyContentState } from './EmptyContentState.jsx';
 import { BACKEND_URL, API_BASE } from '../../../config/api';
 import './VideoPlayer.css';
@@ -437,53 +436,68 @@ export const VideoLesson = ({
       hlsInstanceRef.current = null;
     }
 
+    let cancelled = false;
     const isHlsStream = activeSource.includes('.m3u8') && !usingFallbackMp4;
 
-    if (isHlsStream && Hls.isSupported()) {
-      const hls = new Hls({
-        enableWorker: true,
-        lowLatencyMode: true,
-        backBufferLength: 90,
-        capLevelToPlayerSize: true,
-        autoStartLoad: true
-      });
-      hlsInstanceRef.current = hls;
+    if (isHlsStream) {
+      import('hls.js')
+        .then(({ default: Hls }) => {
+          if (cancelled || !activeVideoRef.current) return;
+          if (Hls.isSupported()) {
+            const hls = new Hls({
+              enableWorker: true,
+              lowLatencyMode: true,
+              backBufferLength: 90,
+              capLevelToPlayerSize: true,
+              autoStartLoad: true
+            });
+            hlsInstanceRef.current = hls;
 
-      hls.loadSource(activeSource);
-      hls.attachMedia(videoEl);
+            hls.loadSource(activeSource);
+            hls.attachMedia(videoEl);
 
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        setIsLoading(false);
-        setHasError(false);
-      });
+            hls.on(Hls.Events.MANIFEST_PARSED, () => {
+              setIsLoading(false);
+              setHasError(false);
+            });
 
-      hls.on(Hls.Events.ERROR, (event, data) => {
-        console.warn('[HLS.js event]', data.type, data.details, data.fatal);
-        if (data.fatal) {
-          switch (data.type) {
-            case Hls.ErrorTypes.NETWORK_ERROR:
-              hls.startLoad();
-              break;
-            case Hls.ErrorTypes.MEDIA_ERROR:
-              hls.recoverMediaError();
-              break;
-            default:
-              hls.destroy();
-              hlsInstanceRef.current = null;
-              if (fallbackMp4Url && !usingFallbackMp4) {
-                setUsingFallbackMp4(true);
-              } else {
-                setHasError(true);
-                setErrorMessage('Unable to play video stream. Please check your connection or retry.');
+            hls.on(Hls.Events.ERROR, (event, data) => {
+              console.warn('[HLS.js event]', data.type, data.details, data.fatal);
+              if (data.fatal) {
+                switch (data.type) {
+                  case Hls.ErrorTypes.NETWORK_ERROR:
+                    hls.startLoad();
+                    break;
+                  case Hls.ErrorTypes.MEDIA_ERROR:
+                    hls.recoverMediaError();
+                    break;
+                  default:
+                    hls.destroy();
+                    hlsInstanceRef.current = null;
+                    if (fallbackMp4Url && !usingFallbackMp4) {
+                      setUsingFallbackMp4(true);
+                    } else {
+                      setHasError(true);
+                      setErrorMessage('Unable to play video stream. Please check your connection or retry.');
+                    }
+                    break;
+                }
               }
-              break;
+            });
+          } else if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
+            videoEl.src = activeSource;
+            videoEl.load();
+          } else {
+            videoEl.src = fallbackMp4Url || activeSource;
+            videoEl.load();
           }
-        }
-      });
-    } else if (isHlsStream && videoEl.canPlayType('application/vnd.apple.mpegurl')) {
-      // Native Apple HLS (Safari iOS/macOS)
-      videoEl.src = activeSource;
-      videoEl.load();
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setHasError(true);
+            setErrorMessage('Failed to load video stream player.');
+          }
+        });
     } else {
       // Direct MP4 / Cloudinary / Local file
       videoEl.src = activeSource;
@@ -491,6 +505,7 @@ export const VideoLesson = ({
     }
 
     return () => {
+      cancelled = true;
       if (hlsInstanceRef.current) {
         hlsInstanceRef.current.destroy();
         hlsInstanceRef.current = null;
@@ -1187,12 +1202,8 @@ export const VideoLesson = ({
             {notesList.map((note, nIdx) => (
               <div key={note._id || nIdx} className="note-card-inner">
                 {note.title && <h4>{note.title}</h4>}
-                <div
-                  dangerouslySetInnerHTML={{
-                    __html: renderMarkdownToHTML(
-                      note.markdownContent || note.content || note.bodyMarkdown || ''
-                    )
-                  }}
+                <MarkdownRenderer
+                  content={note.markdownContent || note.content || note.bodyMarkdown || ''}
                 />
               </div>
             ))}

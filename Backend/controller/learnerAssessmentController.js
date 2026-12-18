@@ -138,48 +138,75 @@ exports.getCourseAssessments = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid course ID.' });
     }
 
-    const course = await Course.findById(courseId);
+    const [course, enrolment] = await Promise.all([
+      Course.findById(courseId)
+        .select('title status state instructorId courseAssessments modules._id modules.title modules.state modules.status modules.lessons._id modules.lessons.title modules.lessons.type modules.lessons.state modules.lessons.status modules.lessons.items._id modules.lessons.items.type modules.lessons.items.state modules.lessons.items.status modules.lessons.items.video modules.lessons.contentItems._id modules.lessons.contentItems.type modules.lessons.contentItems.state modules.lessons.contentItems.status modules.lessons.contentItems.video')
+        .lean(),
+      Enrolment.findOne({ courseId, learnerId: req.user.id }).lean()
+    ]);
     if (!course) {
       return res.status(404).json({ success: false, message: 'Course not found.' });
     }
 
-    const enrolment = await Enrolment.findOne({ courseId: course._id, learnerId: req.user.id });
     const publishedAssessments = getPublishedCourseAssessments(course);
     const nowMs = Date.now();
 
-    const assessments = [];
-    for (const assessment of publishedAssessments) {
-      let activeAttempt = null;
-      if (enrolment) {
-        activeAttempt = await syncExpiredActiveAttemptsForAssessment(req.user.id, course._id, assessment);
-      }
+    // Batch-fetch quiz completion, submitted attempts, and active attempts ONCE across all assessments (eliminates N+1 loop)
+    const QuizAttempt = require('../model/QuizAttempt');
+    const { calculateEnrolmentProgress } = require('./courseController');
+    let submittedQuizIds = new Set();
+    let allSubmittedAttempts = [];
+    const progressSnapshot = enrolment ? calculateEnrolmentProgress(course, enrolment) : null;
 
-      const prereq = await evaluateAssessmentPrerequisites(course, assessment, enrolment, req.user.id);
-
-      const submittedAttempts = enrolment
-        ? await AssessmentAttempt.find({
-            courseId: course._id,
-            assessmentId: assessment._id,
-            learnerId: req.user.id,
-            submissionStatus: { $in: ['submitted', 'timed_out'] }
-          })
-            .sort({ attemptNumber: -1 })
-            .select('_id attemptNumber attemptType isOfficial obtainedMarks totalMarks percentage resultStatus submissionStatus submittedAt timeTakenSeconds')
-            .lean()
-        : [];
-
-      const officialRecord = submittedAttempts.find(a => a.isOfficial || a.attemptType === 'OFFICIAL') || null;
-
-      assessments.push(formatSafeAssessmentCard({
-        course,
-        assessment,
-        prereq,
-        officialRecord,
-        submittedAttempts,
-        activeAttempt,
-        nowMs
-      }));
+    if (enrolment && publishedAssessments.length > 0) {
+      const [quizIdDocs, subAtts] = await Promise.all([
+        QuizAttempt.find({
+          courseId: course._id,
+          learnerId: req.user.id,
+          status: { $in: ['submitted', 'graded'] }
+        }).distinct('quizId'),
+        AssessmentAttempt.find({
+          courseId: course._id,
+          learnerId: req.user.id,
+          submissionStatus: { $in: ['submitted', 'timed_out'] }
+        })
+          .sort({ attemptNumber: -1 })
+          .select('_id assessmentId attemptNumber attemptType isOfficial obtainedMarks totalMarks percentage resultStatus submissionStatus submittedAt timeTakenSeconds')
+          .lean()
+      ]);
+      submittedQuizIds = new Set(quizIdDocs.map(String));
+      allSubmittedAttempts = subAtts;
     }
+
+    const activeAttemptsByAssessment = await Promise.all(
+      publishedAssessments.map((assessment) =>
+        enrolment ? syncExpiredActiveAttemptsForAssessment(req.user.id, course._id, assessment) : Promise.resolve(null)
+      )
+    );
+
+    const assessments = await Promise.all(
+      publishedAssessments.map(async (assessment, idx) => {
+        const activeAttempt = activeAttemptsByAssessment[idx];
+        const prereq = await evaluateAssessmentPrerequisites(course, assessment, enrolment, req.user.id, {
+          submittedQuizIds,
+          progressSnapshot
+        });
+        const submittedAttempts = allSubmittedAttempts.filter(
+          (a) => String(a.assessmentId) === String(assessment._id)
+        );
+        const officialRecord = submittedAttempts.find((a) => a.isOfficial || a.attemptType === 'OFFICIAL') || null;
+
+        return formatSafeAssessmentCard({
+          course,
+          assessment,
+          prereq,
+          officialRecord,
+          submittedAttempts,
+          activeAttempt,
+          nowMs
+        });
+      })
+    );
 
     return res.json({
       success: true,

@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   LayoutGrid,
   UserCheck,
@@ -33,11 +34,26 @@ import {
   Trophy
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
+import { trackedFetch } from '../../lib/queryClient';
 import { useTheme } from '../../context/ThemeContext';
 import { Avatar } from '../../components/common/Avatar/Avatar';
-import { InstructorReviewDetail, getStatusDisplay } from './InstructorReviewDetail';
-import { AdminWeeklyContests } from './AdminWeeklyContests';
+import { DashboardSkeleton } from '../../components/common/Skeleton/SkeletonLoaders';
 import './AdminDashboard.css';
+
+const InstructorReviewDetail = lazy(() =>
+  import('./InstructorReviewDetail').then((m) => ({ default: m.InstructorReviewDetail }))
+);
+const AdminWeeklyContests = lazy(() =>
+  import('./AdminWeeklyContests').then((m) => ({ default: m.AdminWeeklyContests }))
+);
+
+const getStatusDisplay = (status) => {
+  const s = status === 'submitted' ? 'pending' : (status || 'pending');
+  if (s === 'approved') return { key: 'approved', label: 'Approved' };
+  if (s === 'rejected') return { key: 'rejected', label: 'Rejected' };
+  if (s === 'changes_requested') return { key: 'changes_requested', label: 'Changes Requested' };
+  return { key: 'pending', label: 'Pending' };
+};
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: LayoutGrid },
@@ -201,26 +217,47 @@ export function AdminDashboard({ user, onLogout }) {
     return token ? { Authorization: `Bearer ${token}` } : {};
   }, []);
 
-  const fetchOverview = useCallback(async (range = timeframe) => {
-    setLoading(true);
-    try {
-      const res = await fetch(`${API_BASE}/admin/overview?range=${range}`, {
-        headers: getAuthHeaders(),
-        credentials: 'include'
+  const searchTimersRef = useRef({});
+  const authToken = typeof window !== 'undefined' ? sessionStorage.getItem('upskillr_token') : null;
+
+  const {
+    data: summaryData,
+    isLoading: summaryLoading,
+    refetch: refetchOverviewSummary
+  } = useQuery({
+    queryKey: ['admin', 'dashboardSummary', timeframe],
+    enabled: Boolean(authToken),
+    staleTime: 45 * 1000,
+    queryFn: async () => {
+      const res = await trackedFetch(`${API_BASE}/admin/dashboard-summary?range=${timeframe}`, {
+        headers: getAuthHeaders()
       });
-      const data = await res.json();
-      if (data.success) {
-        setOverview({
-          stats: data.stats,
-          analytics: data.analytics
-        });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || 'Failed to load admin overview.');
       }
-    } catch (err) {
-      console.error('Failed to fetch admin overview:', err);
-    } finally {
-      setLoading(false);
+      return data;
     }
-  }, [timeframe]);
+  });
+
+  useEffect(() => {
+    setLoading(Boolean(summaryLoading && !summaryData));
+  }, [summaryLoading, summaryData]);
+
+  useEffect(() => {
+    if (!summaryData?.success) return;
+    setOverview({
+      stats: summaryData.stats,
+      analytics: summaryData.analytics
+    });
+    if (typeof summaryData.unreadMessagesCount === 'number') {
+      setUnreadInboxCount(summaryData.unreadMessagesCount);
+    }
+  }, [summaryData]);
+
+  const fetchOverview = useCallback(async () => {
+    await refetchOverviewSummary();
+  }, [refetchOverviewSummary]);
 
   const fetchTabData = useCallback(async (tab, overrides = {}) => {
     try {
@@ -271,8 +308,8 @@ export function AdminDashboard({ user, onLogout }) {
       } else if (tab === 'courses') {
         const page = overrides.page ?? coursePage;
         const search = overrides.search ?? courseSearch;
-        const qs = new URLSearchParams({ page, limit: DEFAULT_PAGE_SIZE, search });
-        const res = await fetch(`${API_BASE}/admin/courses?${qs}`, { headers: getAuthHeaders(), credentials: 'include' });
+        const qs = new URLSearchParams({ page, limit: DEFAULT_PAGE_SIZE, search, excludeStatus: 'draft' });
+        const res = await trackedFetch(`${API_BASE}/admin/courses?${qs}`, { headers: getAuthHeaders() });
         const data = await res.json();
         if (data.success) {
           setCoursesData(data.courses || []);
@@ -350,27 +387,19 @@ export function AdminDashboard({ user, onLogout }) {
     }
   };
 
-  useEffect(() => {
-    fetchOverview(timeframe);
-  }, [fetchOverview, timeframe]);
+  const scheduleTabSearch = useCallback((tab, overrides) => {
+    if (searchTimersRef.current[tab]) {
+      clearTimeout(searchTimersRef.current[tab]);
+    }
+    searchTimersRef.current[tab] = setTimeout(() => {
+      fetchTabData(tab, overrides);
+    }, 300);
+  }, [fetchTabData]);
 
   useEffect(() => {
-    const fetchUnreadInboxCount = async () => {
-      try {
-        const res = await fetch(`${API_BASE}/admin/instructor-messages?limit=50`, {
-          headers: getAuthHeaders(),
-          credentials: 'include'
-        });
-        const data = await res.json();
-        if (data.success && Array.isArray(data.messages)) {
-          const count = data.messages.filter((m) => m.senderRole === 'instructor' && !m.readAt).length;
-          setUnreadInboxCount(count);
-        }
-      } catch {
-        // ignore
-      }
+    return () => {
+      Object.values(searchTimersRef.current).forEach((t) => clearTimeout(t));
     };
-    fetchUnreadInboxCount();
   }, []);
 
   useEffect(() => {
@@ -513,7 +542,9 @@ export function AdminDashboard({ user, onLogout }) {
         </header>
 
         <main className="admin-content">
-          {activeTab === 'overview' && (
+          {activeTab === 'overview' && loading ? (
+            <DashboardSkeleton />
+          ) : activeTab === 'overview' && (
             <>
               <div className="admin-page-header">
                 <div>
@@ -798,25 +829,27 @@ export function AdminDashboard({ user, onLogout }) {
           )}
 
           {activeTab === 'applications' && selectedApplicationId && (
-            <InstructorReviewDetail
-              mode="application"
-              targetId={selectedApplicationId}
-              getAuthHeaders={getAuthHeaders}
-              onBack={() => setSelectedApplicationId(null)}
-              onActionCompleted={({ action, stayInDetail, message }) => {
-                fetchTabData('applications');
-                fetchOverview(timeframe);
-                if (action === 'approved') {
-                  fetchTabData('instructors');
-                }
-                if (!stayInDetail) {
-                  setSelectedApplicationId(null);
-                  if (message) {
-                    setAppFeedback({ type: 'success', message });
+            <Suspense fallback={<DashboardSkeleton showColdStart={false} />}>
+              <InstructorReviewDetail
+                mode="application"
+                targetId={selectedApplicationId}
+                getAuthHeaders={getAuthHeaders}
+                onBack={() => setSelectedApplicationId(null)}
+                onActionCompleted={({ action, stayInDetail, message }) => {
+                  fetchTabData('applications');
+                  fetchOverview(timeframe);
+                  if (action === 'approved') {
+                    fetchTabData('instructors');
                   }
-                }
-              }}
-            />
+                  if (!stayInDetail) {
+                    setSelectedApplicationId(null);
+                    if (message) {
+                      setAppFeedback({ type: 'success', message });
+                    }
+                  }
+                }}
+              />
+            </Suspense>
           )}
 
           {activeTab === 'applications' && !selectedApplicationId && (() => {
@@ -904,7 +937,7 @@ export function AdminDashboard({ user, onLogout }) {
                           const val = e.target.value;
                           setAppSearch(val);
                           setAppPage(1);
-                          fetchTabData('applications', { page: 1, search: val });
+                          scheduleTabSearch('applications', { page: 1, search: val });
                         }}
                         aria-label="Search applications"
                       />
@@ -1000,15 +1033,17 @@ export function AdminDashboard({ user, onLogout }) {
           })()}
 
           {activeTab === 'instructors' && selectedInstructorId && (
-            <InstructorReviewDetail
-              mode="instructor"
-              targetId={selectedInstructorId}
-              getAuthHeaders={getAuthHeaders}
-              onBack={() => setSelectedInstructorId(null)}
-              onActionCompleted={() => {
-                fetchTabData('instructors');
-              }}
-            />
+            <Suspense fallback={<DashboardSkeleton showColdStart={false} />}>
+              <InstructorReviewDetail
+                mode="instructor"
+                targetId={selectedInstructorId}
+                getAuthHeaders={getAuthHeaders}
+                onBack={() => setSelectedInstructorId(null)}
+                onActionCompleted={() => {
+                  fetchTabData('instructors');
+                }}
+              />
+            </Suspense>
           )}
 
           {activeTab === 'instructors' && !selectedInstructorId && (() => {
@@ -1083,7 +1118,7 @@ export function AdminDashboard({ user, onLogout }) {
                           const val = e.target.value;
                           setInstructorSearch(val);
                           setInstructorPage(1);
-                          fetchTabData('instructors', { page: 1, search: val });
+                          scheduleTabSearch('instructors', { page: 1, search: val });
                         }}
                         aria-label="Search approved instructors"
                       />
@@ -1205,7 +1240,7 @@ export function AdminDashboard({ user, onLogout }) {
                         const val = e.target.value;
                         setUserSearch(val);
                         setUserPage(1);
-                        fetchTabData('users', { page: 1, search: val });
+                        scheduleTabSearch('users', { page: 1, search: val });
                       }}
                       aria-label="Search users"
                     />
@@ -1289,7 +1324,7 @@ export function AdminDashboard({ user, onLogout }) {
                         const val = e.target.value;
                         setCourseSearch(val);
                         setCoursePage(1);
-                        fetchTabData('courses', { page: 1, search: val });
+                        scheduleTabSearch('courses', { page: 1, search: val });
                       }}
                       aria-label="Search courses"
                     />
@@ -1747,7 +1782,11 @@ export function AdminDashboard({ user, onLogout }) {
             </div>
           )}
 
-          {activeTab === 'contests' && <AdminWeeklyContests />}
+          {activeTab === 'contests' && (
+            <Suspense fallback={<DashboardSkeleton showColdStart={false} />}>
+              <AdminWeeklyContests />
+            </Suspense>
+          )}
 
           {activeTab === 'inactivity' && (() => {
             const thresholdLabel = [
@@ -1814,7 +1853,7 @@ export function AdminDashboard({ user, onLogout }) {
                           const val = e.target.value;
                           setInactivitySearch(val);
                           setInactivityPage(1);
-                          fetchTabData('inactivity', { page: 1, search: val });
+                          scheduleTabSearch('inactivity', { page: 1, search: val });
                         }}
                         aria-label="Search inactivity instructors"
                       />
@@ -1919,7 +1958,7 @@ export function AdminDashboard({ user, onLogout }) {
                         const val = e.target.value;
                         setPausedMsgSearch(val);
                         setPausedMsgPage(1);
-                        fetchTabData('instructor-messages', { page: 1, search: val });
+                        scheduleTabSearch('instructor-messages', { page: 1, search: val });
                       }}
                       aria-label="Search instructor messages"
                     />

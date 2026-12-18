@@ -9,33 +9,36 @@ import {
   shouldShowTransitionLoaderForPath
 } from './context/useNavigationLoading';
 import { Navbar } from './components/common/Navbar/Navbar';
-import { HomePage } from './pages/Home/HomePage';
 import { Footer } from './components/common/Footer/Footer';
-import SignUp from './components/authentication/signup';
-import Login from './components/authentication/login';
-import ForgotPassword from './components/authentication/ForgotPassword';
-const InstructorDashboard = lazy(() => import('./pages/Instructor/InstructorDashboard').then((m) => ({ default: m.InstructorDashboard || m.default })));
-import { InstructorPausedPage } from './pages/Instructor/InstructorPausedPage';
-const AdminDashboard = lazy(() => import('./pages/Admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard || m.default })));
-import { LearnerDashboard } from './pages/Learner/LearnerDashboard';
-import { ExploreCourses } from './components/home/ExploreCourses/ExploreCourses';
-import { ExploreInstructors } from './components/home/ExploreInstructors/ExploreInstructors';
-import { CourseOverviewPage } from './pages/CourseOverview/CourseOverviewPage';
-import { CourseLearningPage } from './pages/CourseLearning/CourseLearningPage';
-import { CourseWorkspacePage } from './pages/CourseWorkspace/CourseWorkspacePage.jsx';
-import { QuizTakingPage } from './pages/QuizTaking/QuizTakingPage.jsx';
-import { AssessmentTakingPage } from './pages/AssessmentTaking/AssessmentTakingPage.jsx';
-import { WeeklyContestTakingPage } from './pages/ContestTaking/WeeklyContestTakingPage.jsx';
-import { WeeklyContestLeaderboardPage } from './pages/ContestTaking/WeeklyContestLeaderboardPage.jsx';
-import { NotFound } from './components/common/NotFound/NotFound';
-import { InstructorApplication } from './components/instructor/application/InstructorApplication';
-import { InstructorExploreCourses } from './components/home/InstructorExploreCourses/InstructorExploreCourses';
-import { CertificateVerificationPage } from './pages/CertificateVerification/CertificateVerificationPage';
+import { DashboardSkeleton, ColdStartNotice } from './components/common/Skeleton/SkeletonLoaders';
+import { warmUpBackend, trackedFetch } from './lib/queryClient';
 import { isCourseInternalUrl, recordCourseReturnUrl } from './utils/navigationHelper';
 import { clearAuthSession, isProtectedPath, getRoleDashboardPath } from './utils/authSession';
-import { AnnouncementDetailsView } from './components/learner/trending/AnnouncementDetailsView';
 import { getAnnouncementBySlug, MOCK_TRENDING_ANNOUNCEMENTS } from './data/trendingAnnouncements';
 import { API_BASE, BACKEND_URL } from './config/api';
+
+const HomePage = lazy(() => import('./pages/Home/HomePage').then((m) => ({ default: m.HomePage || m.default })));
+const SignUp = lazy(() => import('./components/authentication/signup'));
+const Login = lazy(() => import('./components/authentication/login'));
+const ForgotPassword = lazy(() => import('./components/authentication/ForgotPassword'));
+const InstructorDashboard = lazy(() => import('./pages/Instructor/InstructorDashboard').then((m) => ({ default: m.InstructorDashboard || m.default })));
+const InstructorPausedPage = lazy(() => import('./pages/Instructor/InstructorPausedPage').then((m) => ({ default: m.InstructorPausedPage || m.default })));
+const AdminDashboard = lazy(() => import('./pages/Admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard || m.default })));
+const LearnerDashboard = lazy(() => import('./pages/Learner/LearnerDashboard').then((m) => ({ default: m.LearnerDashboard || m.default })));
+const ExploreCourses = lazy(() => import('./components/home/ExploreCourses/ExploreCourses').then((m) => ({ default: m.ExploreCourses || m.default })));
+const ExploreInstructors = lazy(() => import('./components/home/ExploreInstructors/ExploreInstructors').then((m) => ({ default: m.ExploreInstructors || m.default })));
+const CourseOverviewPage = lazy(() => import('./pages/CourseOverview/CourseOverviewPage').then((m) => ({ default: m.CourseOverviewPage || m.default })));
+const CourseLearningPage = lazy(() => import('./pages/CourseLearning/CourseLearningPage').then((m) => ({ default: m.CourseLearningPage || m.default })));
+const CourseWorkspacePage = lazy(() => import('./pages/CourseWorkspace/CourseWorkspacePage.jsx').then((m) => ({ default: m.CourseWorkspacePage || m.default })));
+const QuizTakingPage = lazy(() => import('./pages/QuizTaking/QuizTakingPage.jsx').then((m) => ({ default: m.QuizTakingPage || m.default })));
+const AssessmentTakingPage = lazy(() => import('./pages/AssessmentTaking/AssessmentTakingPage.jsx').then((m) => ({ default: m.AssessmentTakingPage || m.default })));
+const WeeklyContestTakingPage = lazy(() => import('./pages/ContestTaking/WeeklyContestTakingPage.jsx').then((m) => ({ default: m.WeeklyContestTakingPage || m.default })));
+const WeeklyContestLeaderboardPage = lazy(() => import('./pages/ContestTaking/WeeklyContestLeaderboardPage.jsx').then((m) => ({ default: m.WeeklyContestLeaderboardPage || m.default })));
+const NotFound = lazy(() => import('./components/common/NotFound/NotFound').then((m) => ({ default: m.NotFound || m.default })));
+const InstructorApplication = lazy(() => import('./components/instructor/application/InstructorApplication').then((m) => ({ default: m.InstructorApplication || m.default })));
+const InstructorExploreCourses = lazy(() => import('./components/home/InstructorExploreCourses/InstructorExploreCourses').then((m) => ({ default: m.InstructorExploreCourses || m.default })));
+const CertificateVerificationPage = lazy(() => import('./pages/CertificateVerification/CertificateVerificationPage').then((m) => ({ default: m.CertificateVerificationPage || m.default })));
+const AnnouncementDetailsView = lazy(() => import('./components/learner/trending/AnnouncementDetailsView').then((m) => ({ default: m.AnnouncementDetailsView || m.default })));
 
 function AppContent() {
   const [currentPath, setCurrentPath] = useState(() => window.location.pathname + window.location.search);
@@ -64,6 +67,8 @@ function AppContent() {
   usePageLoading(authChecking, 'auth-session');
 
   useEffect(() => {
+    // Wake sleeping backend immediately (Render cold-start warm-up)
+    warmUpBackend();
     // Purge any lingering persistent auth in localStorage
     localStorage.removeItem('upskillr_token');
     localStorage.removeItem('upskillr_user');
@@ -78,7 +83,7 @@ function AppContent() {
         if (sessionToken) {
           headers['Authorization'] = `Bearer ${sessionToken}`;
         }
-        const res = await fetch(`${API_BASE}/auth/me`, {
+        const res = await trackedFetch(`${API_BASE}/auth/me`, {
           headers,
           credentials: 'include',
           cache: 'no-store'
@@ -163,7 +168,7 @@ function AppContent() {
         if (sessionToken) {
           headers['Authorization'] = `Bearer ${sessionToken}`;
         }
-        const res = await fetch(`${API_BASE}/auth/me`, {
+        const res = await trackedFetch(`${API_BASE}/auth/me`, {
           headers,
           credentials: 'include',
           cache: 'no-store'
@@ -413,12 +418,24 @@ function AppContent() {
   };
 
   const renderContent = () => {
-    if (authChecking) {
-      return null;
-    }
-
     const rawPath = (currentPath || '').toLowerCase();
     const path = rawPath.split('?')[0].split('#')[0];
+
+    // Do NOT block public browsing pages on /api/auth/me; let them render & fetch in parallel!
+    const isPublicNoAuthBlockPath =
+      path === '/' ||
+      path === '/explore' ||
+      path === '/courses' ||
+      path === '/instructors' ||
+      path.startsWith('/courses/') ||
+      path.startsWith('/course/') ||
+      path.startsWith('/explore/') ||
+      path.startsWith('/explore-courses/') ||
+      path.startsWith('/verify');
+
+    if (authChecking && !isPublicNoAuthBlockPath) {
+      return <DashboardSkeleton />;
+    }
 
     // 0. General Dashboard Route
     if (path === '/dashboard') {
@@ -815,7 +832,12 @@ function AppContent() {
     return <NotFound />;
   };
 
-  return renderContent();
+  return (
+    <>
+      <Suspense fallback={<DashboardSkeleton />}>{renderContent()}</Suspense>
+      <ColdStartNotice />
+    </>
+  );
 }
 
 function App() {

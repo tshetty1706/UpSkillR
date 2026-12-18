@@ -32,31 +32,46 @@ const validateOwnedFolder = async (folderId, learnerId) => {
 exports.getFolders = async (req, res) => {
   try {
     const learnerId = req.user.id;
+    const learnerObjId = new mongoose.Types.ObjectId(learnerId);
 
-    const folders = await Bookmark.find({ learnerId, type: 'folder' })
-      .sort({ createdAt: -1 })
-      .lean();
-
-    // Compute item counts per folder using unified collection scoped strictly by type
-    const enrichedFolders = await Promise.all(
-      folders.map(async (folder) => {
-        const [bookmarksCount, notesCount] = await Promise.all([
-          Bookmark.countDocuments({ learnerId, type: 'bookmark', folderId: folder._id }),
-          Bookmark.countDocuments({ learnerId, type: 'note', folderId: folder._id })
-        ]);
-        return {
-          ...folder,
-          bookmarksCount,
-          notesCount,
-          totalCount: bookmarksCount + notesCount
-        };
-      })
-    );
-
-    const [unorganizedBookmarksCount, unorganizedNotesCount] = await Promise.all([
-      Bookmark.countDocuments({ learnerId, type: 'bookmark', folderId: null }),
-      Bookmark.countDocuments({ learnerId, type: 'note', folderId: null })
+    const [folders, countAgg] = await Promise.all([
+      Bookmark.find({ learnerId, type: 'folder' })
+        .select('_id learnerId name description createdAt updatedAt')
+        .sort({ createdAt: -1 })
+        .lean(),
+      Bookmark.aggregate([
+        { $match: { learnerId: learnerObjId, type: { $in: ['bookmark', 'note'] } } },
+        { $group: { _id: { folderId: '$folderId', type: '$type' }, count: { $sum: 1 } } }
+      ])
     ]);
+
+    const folderCountMap = new Map();
+    let unorganizedBookmarksCount = 0;
+    let unorganizedNotesCount = 0;
+
+    for (const row of countAgg) {
+      const fId = row._id?.folderId ? String(row._id.folderId) : null;
+      const itemType = row._id?.type;
+      if (!fId) {
+        if (itemType === 'bookmark') unorganizedBookmarksCount += row.count;
+        else if (itemType === 'note') unorganizedNotesCount += row.count;
+      } else {
+        const prev = folderCountMap.get(fId) || { bookmarksCount: 0, notesCount: 0 };
+        if (itemType === 'bookmark') prev.bookmarksCount += row.count;
+        else if (itemType === 'note') prev.notesCount += row.count;
+        folderCountMap.set(fId, prev);
+      }
+    }
+
+    const enrichedFolders = folders.map((folder) => {
+      const counts = folderCountMap.get(String(folder._id)) || { bookmarksCount: 0, notesCount: 0 };
+      return {
+        ...folder,
+        bookmarksCount: counts.bookmarksCount,
+        notesCount: counts.notesCount,
+        totalCount: counts.bookmarksCount + counts.notesCount
+      };
+    });
 
     return res.status(200).json({
       success: true,
@@ -264,15 +279,34 @@ exports.getBookmarks = async (req, res) => {
       ];
     }
 
-    const bookmarks = await Bookmark.find(query)
-      .populate('folderId', '_id name description')
-      .sort({ createdAt: -1 })
-      .lean();
+    const pageNum = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const hasLimit = req.query.limit !== undefined || req.query.page !== undefined;
+    const limitNum = hasLimit ? Math.min(Math.max(1, parseInt(req.query.limit, 10) || 30), 100) : 100;
+    const skip = (pageNum - 1) * limitNum;
+
+    const [bookmarks, total] = await Promise.all([
+      Bookmark.find(query)
+        .select('_id type learnerId folderId courseId courseTitle resourceId resourceType moduleId moduleTitle lessonId lessonTitle title contentPreview thumbnail url category duration totalMarks totalQuestions createdAt updatedAt')
+        .populate('folderId', '_id name description')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limitNum)
+        .lean(),
+      hasLimit ? Bookmark.countDocuments(query) : Promise.resolve(null)
+    ]);
+
+    const totalCount = total !== null ? total : bookmarks.length;
 
     return res.status(200).json({
       success: true,
-      count: bookmarks.length,
-      bookmarks
+      count: totalCount,
+      bookmarks,
+      pagination: {
+        currentPage: pageNum,
+        limit: limitNum,
+        total: totalCount,
+        totalPages: Math.max(1, Math.ceil(totalCount / limitNum))
+      }
     });
   } catch (err) {
     console.error('getBookmarks error:', err);
@@ -587,15 +621,34 @@ exports.getNotes = async (req, res) => {
       ];
     }
 
-    const notes = await Bookmark.find(query)
-      .populate('folderId', '_id name description')
-      .sort({ updatedAt: -1 })
-      .lean();
+    const pageNum = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const hasLimit = req.query.limit !== undefined || req.query.page !== undefined;
+    const limitNum = hasLimit ? Math.min(Math.max(1, parseInt(req.query.limit, 10) || 30), 100) : 100;
+    const skip = (pageNum - 1) * limitNum;
+
+    const [notes, total] = await Promise.all([
+      Bookmark.find(query)
+        .select('_id type learnerId folderId courseId courseTitle moduleId moduleTitle lessonId lessonTitle title content url createdAt updatedAt')
+        .populate('folderId', '_id name description')
+        .sort({ updatedAt: -1 })
+        .skip(skip)
+        .limit(limitNum)
+        .lean(),
+      hasLimit ? Bookmark.countDocuments(query) : Promise.resolve(null)
+    ]);
+
+    const totalCount = total !== null ? total : notes.length;
 
     return res.status(200).json({
       success: true,
-      count: notes.length,
-      notes
+      count: totalCount,
+      notes,
+      pagination: {
+        currentPage: pageNum,
+        limit: limitNum,
+        total: totalCount,
+        totalPages: Math.max(1, Math.ceil(totalCount / limitNum))
+      }
     });
   } catch (err) {
     console.error('getNotes error:', err);
@@ -840,9 +893,17 @@ exports.getLibraryCourses = async (req, res) => {
   try {
     const learnerId = req.user.id;
 
-    const enrolments = await Enrolment.find({ learnerId })
-      .populate('courseId', '_id title thumbnail category')
-      .lean();
+    const [enrolments, libraryCourseIds] = await Promise.all([
+      Enrolment.find({ learnerId })
+        .select('courseId courseTitle')
+        .populate('courseId', '_id title thumbnail category')
+        .lean(),
+      Bookmark.distinct('courseId', {
+        learnerId,
+        type: { $in: ['bookmark', 'note'] },
+        courseId: { $ne: null }
+      })
+    ]);
 
     const coursesMap = new Map();
 
@@ -865,23 +926,18 @@ exports.getLibraryCourses = async (req, res) => {
       }
     }
 
-    // Also include any courses appearing in bookmarks or notes
-    const libraryCourseIds = await Bookmark.distinct('courseId', {
-      learnerId,
-      type: { $in: ['bookmark', 'note'] },
-      courseId: { $ne: null }
-    });
-    for (const cId of libraryCourseIds) {
-      if (cId && !coursesMap.has(String(cId))) {
-        const c = await Course.findById(cId).select('_id title thumbnail category').lean();
-        if (c) {
-          coursesMap.set(String(c._id), {
-            _id: c._id,
-            title: c.title,
-            thumbnail: c.thumbnail,
-            category: c.category || 'General'
-          });
-        }
+    const missingCourseIds = libraryCourseIds.filter((cId) => cId && !coursesMap.has(String(cId)));
+    if (missingCourseIds.length > 0) {
+      const missingCourses = await Course.find({ _id: { $in: missingCourseIds } })
+        .select('_id title thumbnail category')
+        .lean();
+      for (const c of missingCourses) {
+        coursesMap.set(String(c._id), {
+          _id: c._id,
+          title: c.title,
+          thumbnail: c.thumbnail,
+          category: c.category || 'General'
+        });
       }
     }
 

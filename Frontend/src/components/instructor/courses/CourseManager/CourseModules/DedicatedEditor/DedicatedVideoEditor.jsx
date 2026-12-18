@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect } from 'react';
-import Hls from 'hls.js';
 import {
   ArrowLeft,
   UploadCloud,
@@ -710,14 +709,23 @@ export const DedicatedVideoEditor = ({
       return;
     }
 
-    if (Hls.isSupported()) {
-      const hls = new Hls();
-      hls.loadSource(activeVideoSrc);
-      hls.attachMedia(videoEl);
-      return () => {
-        hls.destroy();
-      };
-    }
+    let cancelled = false;
+    let hls = null;
+    import('hls.js')
+      .then(({ default: Hls }) => {
+        if (cancelled || !videoRef.current) return;
+        if (Hls.isSupported()) {
+          hls = new Hls();
+          hls.loadSource(activeVideoSrc);
+          hls.attachMedia(videoEl);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      if (hls) hls.destroy();
+    };
   }, [activeVideoSrc]);
 
   // Ruler tick intervals

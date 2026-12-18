@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   BookOpen,
@@ -34,9 +35,8 @@ import {
 } from 'lucide-react';
 import { Avatar } from '../../components/common/Avatar/Avatar';
 import { CourseThumbnail } from '../../components/common/CourseThumbnail';
-import { CourseRatingModal } from '../../components/learner/dashboard/LearnerDashboardOverview/CourseRatingModal';
-import { CourseLeaderboardView } from '../CourseWorkspace/components/CourseLeaderboardView.jsx';
-import { CourseAssessmentsTab } from './components/CourseAssessmentsTab.jsx';
+import { trackedFetch } from '../../lib/queryClient';
+import { ColdStartNotice } from '../../components/common/Skeleton/SkeletonLoaders';
 import { useToast } from '../../context/ToastContext';
 import { useNavigationLoading, usePageLoading } from '../../context/useNavigationLoading';
 import { API_BASE } from '../../config/api';
@@ -46,20 +46,53 @@ import { getQaAuthorName, getQaAuthorAvatar } from '../../utils/qaAuthorDisplay'
 import { isCourseCertificateEnabled } from '../../utils/courseCertificate';
 import './CourseLearningPage.css';
 
+const CourseRatingModal = lazy(() =>
+  import('../../components/learner/dashboard/LearnerDashboardOverview/CourseRatingModal').then((m) => ({
+    default: m.CourseRatingModal
+  }))
+);
+const CourseLeaderboardView = lazy(() =>
+  import('../CourseWorkspace/components/CourseLeaderboardView.jsx').then((m) => ({
+    default: m.CourseLeaderboardView
+  }))
+);
+const CourseAssessmentsTab = lazy(() =>
+  import('./components/CourseAssessmentsTab.jsx').then((m) => ({
+    default: m.CourseAssessmentsTab
+  }))
+);
+
 export const CourseLearningPage = ({ courseId, user = null }) => {
   const { toast } = useToast();
   const navLoading = useNavigationLoading();
+  const queryClient = useQueryClient();
 
-  const [course, setCourse] = useState(null);
-  const [enrolment, setEnrolment] = useState(null);
-  const [announcements, setAnnouncements] = useState([]);
-  const [userCertificate, setUserCertificate] = useState(null);
-  const [reviews, setReviews] = useState([]);
-  const [questions, setQuestions] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const cachedInitialBundle = courseId
+    ? queryClient.getQueryData(['course', 'overviewBundle', String(courseId)])
+    : null;
+
+  const [course, setCourse] = useState(() => {
+    if (!cachedInitialBundle?.course) return null;
+    const c = { ...cachedInitialBundle.course };
+    if (typeof cachedInitialBundle.certificateEnabled === 'boolean') {
+      c.certificate = cachedInitialBundle.certificateEnabled;
+      c.certificateSettings = { enabled: cachedInitialBundle.certificateEnabled };
+    }
+    return c;
+  });
+  const [enrolment, setEnrolment] = useState(() => cachedInitialBundle?.enrolment || null);
+  const [announcements, setAnnouncements] = useState(() =>
+    Array.isArray(cachedInitialBundle?.announcements) ? cachedInitialBundle.announcements : []
+  );
+  const [userCertificate, setUserCertificate] = useState(() => cachedInitialBundle?.certificateRecord || null);
+  const [reviews, setReviews] = useState(() =>
+    Array.isArray(cachedInitialBundle?.reviews) ? cachedInitialBundle.reviews : []
+  );
+  const [questions, setQuestions] = useState(() =>
+    Array.isArray(cachedInitialBundle?.questions) ? cachedInitialBundle.questions : []
+  );
   const [error, setError] = useState(null);
-  const useFullScreenLoader = Boolean(user?.role === 'learner');
-  usePageLoading(loading && useFullScreenLoader, 'course-learning');
+  usePageLoading(false, 'course-learning');
 
   // Enrollment & Q&A action states
   const [enrolling, setEnrolling] = useState(false);
@@ -195,263 +228,181 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
   }, []);
 
   // Backend-calculated course and module completion state
-  const [backendProgress, setBackendProgress] = useState(null);
+  const [backendProgress, setBackendProgress] = useState(() =>
+    cachedInitialBundle?.enrolment
+      ? {
+          progressPercentage: cachedInitialBundle.progressPercentage ?? 0,
+          completedContentsCount: cachedInitialBundle.completedContentsCount ?? 0,
+          totalContentsCount: cachedInitialBundle.totalContentsCount ?? 1,
+          isCompleted: Boolean(cachedInitialBundle.isCompleted),
+          modulesProgress: Array.isArray(cachedInitialBundle.modulesProgress) ? cachedInitialBundle.modulesProgress : []
+        }
+      : null
+  );
 
   // Modals state
   const [isRatingOpen, setIsRatingOpen] = useState(false);
   const [isCertificateOpen, setIsCertificateOpen] = useState(false);
 
-  // 1. Fetch Course Data, Learner Progress, Announcements & Certificates
-  const fetchCourseData = useCallback(async () => {
-    if (!courseId) return;
-    // Prevent stale course data flash on course switch
-    setLoading(true);
-    setError(null);
-    setCourse(null);
-    setEnrolment(null);
-    setBackendProgress(null);
-    setAnnouncements([]);
-    setUserCertificate(null);
-    setReviews([]);
-    setQuestions([]);
+  const authToken =
+    typeof window !== 'undefined'
+      ? sessionStorage.getItem('upskillr_token') || localStorage.getItem('upskillr_token')
+      : null;
 
-    const token = sessionStorage.getItem('upskillr_token') || localStorage.getItem('upskillr_token');
-    if (!token) {
-      sessionStorage.setItem('upskillr_redirect_after_login', window.location.pathname + window.location.search);
-      const overviewPath = `/courses/${courseId}`;
-      window.history.replaceState({}, '', overviewPath);
-      window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: overviewPath } }));
-      setLoading(false);
-      return;
-    }
+  useEffect(() => {
+    if (!courseId || authToken) return;
+    sessionStorage.setItem('upskillr_redirect_after_login', window.location.pathname + window.location.search);
+    const overviewPath = `/courses/${courseId}`;
+    window.history.replaceState({}, '', overviewPath);
+    window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: overviewPath } }));
+  }, [courseId, authToken]);
 
-    const authHeaders = { Authorization: `Bearer ${token}` };
+  const {
+    data: bundleData,
+    isLoading: bundleLoading,
+    error: bundleQueryError,
+    refetch: refetchBundle
+  } = useQuery({
+    queryKey: ['course', 'overviewBundle', String(courseId)],
+    enabled: Boolean(courseId && authToken),
+    staleTime: 45 * 1000,
+    retry: 1,
+    queryFn: async () => {
+      const token = sessionStorage.getItem('upskillr_token') || localStorage.getItem('upskillr_token');
+      if (!token) return null;
 
-    try {
-      // 1. Fetch Protected Enrolled Course Structure, Progress & Overview Data
-      const [learningRes, overviewRes] = await Promise.all([
-        fetch(`${API_BASE}/courses/${courseId}/learning`, {
-          headers: authHeaders,
-          credentials: 'include'
-        }),
-        fetch(`${API_BASE}/courses/public/${courseId}/overview`, { headers: authHeaders }).catch(() => null)
-      ]);
-      const learningData = await learningRes.json().catch(() => ({}));
+      const res = await trackedFetch(`${API_BASE}/courses/${courseId}/overview-bundle`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json().catch(() => ({}));
 
-      if (learningRes.status === 401) {
+      if (res.status === 401) {
         sessionStorage.setItem('upskillr_redirect_after_login', window.location.pathname + window.location.search);
         window.history.replaceState({}, '', '/login');
         window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: '/login' } }));
-        setLoading(false);
-        return;
+        return { redirected: true };
       }
 
-      if (learningRes.status === 403 && learningData?.code === 'NOT_ENROLLED') {
+      if (res.status === 403 && data?.code === 'NOT_ENROLLED') {
         toast.info('Please enroll in this course first to access modules and lessons.');
         const overviewPath = `/courses/${courseId}`;
         window.history.replaceState({}, '', overviewPath);
         window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: overviewPath } }));
-        setLoading(false);
-        return;
+        return { redirected: true };
       }
 
-      if (!learningRes.ok || !learningData.success || !learningData.course) {
-        setError(learningData.message || 'Course content could not be loaded.');
-        setLoading(false);
-        return;
+      if (!res.ok || !data?.success || !data?.course) {
+        throw new Error(data?.message || 'Course content could not be loaded.');
       }
 
-      const loadedCourse = learningData.course;
-      if (typeof learningData.certificateEnabled === 'boolean') {
-        loadedCourse.certificate = learningData.certificateEnabled;
-        loadedCourse.certificateSettings = { enabled: learningData.certificateEnabled };
-      }
-      setCourse(loadedCourse);
-
-      if (learningData.enrolment) {
-        setEnrolment(learningData.enrolment);
-        setBackendProgress({
-          progressPercentage: learningData.progressPercentage ?? 0,
-          completedContentsCount: learningData.completedContentsCount ?? 0,
-          totalContentsCount: learningData.totalContentsCount ?? 1,
-          isCompleted: Boolean(learningData.isCompleted),
-          modulesProgress: Array.isArray(learningData.modulesProgress) ? learningData.modulesProgress : []
-        });
-      } else {
-        setEnrolment(null);
-        setBackendProgress(null);
-      }
-
-      if (overviewRes && overviewRes.ok) {
-        const overviewData = await overviewRes.json().catch(() => null);
-        if (overviewData?.success) {
-          if (Array.isArray(overviewData.reviews)) setReviews(overviewData.reviews);
-          if (Array.isArray(overviewData.questions)) setQuestions(overviewData.questions);
-        }
-      }
-
-      // Fetch latest discussions (both pending and answered) and live reviews directly
-      try {
-        const [qRes, rRes] = await Promise.all([
-          fetch(`${API_BASE}/courses/${courseId}/questions`, { headers: authHeaders }).catch(() => null),
-          fetch(`${API_BASE}/courses/${courseId}/reviews`, { headers: authHeaders }).catch(() => null)
-        ]);
-        if (qRes && qRes.ok) {
-          const qData = await qRes.json();
-          if (qData?.success && Array.isArray(qData.questions)) {
-            setQuestions(qData.questions);
-          }
-        }
-        if (rRes && rRes.ok) {
-          const rData = await rRes.json();
-          if (rData?.success && Array.isArray(rData.reviews)) {
-            setReviews(rData.reviews);
-          }
-        }
-      } catch (e) {
-        // Fallback to overview data
-      }
-
-      // 3. Fetch Learner Announcements (Notice Board) & Certificates
-      if (token) {
-        try {
-          const noticesRes = await fetch(`${API_BASE}/courses/${courseId}/learner-announcements`, {
-            headers: authHeaders
-          });
-          const noticesData = await noticesRes.json();
-          if (noticesData.success && Array.isArray(noticesData.announcements)) {
-            setAnnouncements(noticesData.announcements);
-          }
-        } catch (e) {
-          console.warn('Announcements fetch notice:', e);
-        }
-
-        // 4. Fetch Issued Certificate if available
-        try {
-          const certRes = await fetch(`${API_BASE}/certificates/me`, {
-            headers: authHeaders
-          });
-          const ct = certRes.headers.get('content-type') || '';
-          if (certRes.ok && ct.includes('application/json')) {
-            const certData = await certRes.json().catch(() => null);
-            if (certData?.success && Array.isArray(certData.certificates)) {
-              const foundCert = certData.certificates.find((c) => {
-                const cCourseId = typeof c.courseId === 'object' ? c.courseId?._id : c.courseId;
-                return String(cCourseId) === String(courseId);
-              });
-              if (foundCert) {
-                setUserCertificate(foundCert);
-              }
-            }
-          }
-        } catch (e) {
-          // Gracefully suppress certificate check warnings
-        }
-
-        // 5. Record course access timestamp
-        fetch(`${API_BASE}/courses/${courseId}/access`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...authHeaders },
-          body: JSON.stringify({ courseId })
-        }).catch(() => { });
-      } else {
-        setEnrolment(null);
-      }
-    } catch (err) {
-      console.error('Error fetching course:', err);
-      setError('Unable to load course. Please check your connection.');
-    } finally {
-      setLoading(false);
+      return data;
     }
-  }, [courseId, user?._id]);
+  });
+
+  // Sync bundle response (or prefetched cache) into local component state
+  useEffect(() => {
+    if (!bundleData || bundleData.redirected || !bundleData.course) return;
+    const loadedCourse = { ...bundleData.course };
+    if (typeof bundleData.certificateEnabled === 'boolean') {
+      loadedCourse.certificate = bundleData.certificateEnabled;
+      loadedCourse.certificateSettings = { enabled: bundleData.certificateEnabled };
+    }
+    setCourse(loadedCourse);
+
+    if (bundleData.enrolment) {
+      setEnrolment(bundleData.enrolment);
+      setBackendProgress({
+        progressPercentage: bundleData.progressPercentage ?? 0,
+        completedContentsCount: bundleData.completedContentsCount ?? 0,
+        totalContentsCount: bundleData.totalContentsCount ?? 1,
+        isCompleted: Boolean(bundleData.isCompleted),
+        modulesProgress: Array.isArray(bundleData.modulesProgress) ? bundleData.modulesProgress : []
+      });
+    } else {
+      setEnrolment(null);
+      setBackendProgress(null);
+    }
+
+    if (Array.isArray(bundleData.questions)) setQuestions(bundleData.questions);
+    if (Array.isArray(bundleData.reviews)) setReviews(bundleData.reviews);
+    if (Array.isArray(bundleData.announcements)) setAnnouncements(bundleData.announcements);
+    setUserCertificate(bundleData.certificateRecord || null);
+
+    if (bundleData.unreadCounts) {
+      const uc = bundleData.unreadCounts;
+      const r = uc.reviews || 0;
+      const q = uc.qa || 0;
+      const a = uc.assessments || 0;
+      const n = uc.notices || 0;
+      setUnreadCounts({
+        reviews: r,
+        qa: q,
+        assessments: a,
+        notices: n,
+        total: uc.total ?? r + q + a + n
+      });
+    }
+    setError(null);
+  }, [bundleData]);
+
+  useEffect(() => {
+    if (bundleQueryError) {
+      setError(bundleQueryError.message || 'Unable to load course. Please check your connection.');
+    }
+  }, [bundleQueryError]);
+
+  const loading = Boolean(
+    !error && (bundleLoading || (bundleData && !bundleData.redirected && bundleData.course && !course))
+  );
+
+  // Reset stale course state only when switching to a course not yet cached
+  useEffect(() => {
+    if (!courseId) return;
+    const cached = queryClient.getQueryData(['course', 'overviewBundle', String(courseId)]);
+    if (!cached?.course) {
+      setCourse(null);
+      setEnrolment(null);
+      setBackendProgress(null);
+      setAnnouncements([]);
+      setUserCertificate(null);
+      setReviews([]);
+      setQuestions([]);
+      setError(null);
+    }
+  }, [courseId, queryClient]);
+
+  const fetchCourseData = useCallback(async () => {
+    if (!courseId) return;
+    setError(null);
+    return refetchBundle();
+  }, [courseId, refetchBundle]);
 
   // Refresh live course data, certificate availability, reviews, and enrolment progress
   const lastLiveSyncRef = useRef(0);
   const refreshCourseReviews = useCallback(async () => {
     if (!courseId) return;
     lastLiveSyncRef.current = Date.now();
-    const token = sessionStorage.getItem('upskillr_token') || localStorage.getItem('upskillr_token');
-    const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
-    try {
-      const [reviewsRes, learningRes, certRes] = await Promise.all([
-        fetch(`${API_BASE}/courses/${courseId}/reviews`, { headers: authHeaders }).catch(() => null),
-        token
-          ? fetch(`${API_BASE}/courses/${courseId}/learning`, { headers: authHeaders, credentials: 'include' }).catch(() => null)
-          : Promise.resolve(null),
-        token
-          ? fetch(`${API_BASE}/certificates/me`, { headers: authHeaders }).catch(() => null)
-          : Promise.resolve(null)
-      ]);
-
-      if (reviewsRes && reviewsRes.ok) {
-        const rData = await reviewsRes.json().catch(() => null);
-        if (rData?.success && Array.isArray(rData.reviews)) {
-          setReviews(rData.reviews);
-        }
-      }
-      if (learningRes && learningRes.ok) {
-        const pData = await learningRes.json().catch(() => null);
-        if (pData?.success) {
-          if (pData.course) {
-            const refreshedCourse = { ...pData.course };
-            if (typeof pData.certificateEnabled === 'boolean') {
-              refreshedCourse.certificate = pData.certificateEnabled;
-              refreshedCourse.certificateSettings = { enabled: pData.certificateEnabled };
-            }
-            setCourse(refreshedCourse);
-          }
-          if (typeof pData.certificateEnabled === 'boolean' && !pData.certificateEnabled) {
-            setUserCertificate(null);
-          }
-          if (pData.enrolment) {
-            setEnrolment(pData.enrolment);
-            setBackendProgress({
-              progressPercentage: pData.progressPercentage ?? 0,
-              completedContentsCount: pData.completedContentsCount ?? 0,
-              totalContentsCount: pData.totalContentsCount ?? 1,
-              isCompleted: Boolean(pData.isCompleted),
-              modulesProgress: Array.isArray(pData.modulesProgress) ? pData.modulesProgress : []
-            });
-          }
-        }
-      }
-      if (certRes && certRes.ok) {
-        const ct = certRes.headers.get('content-type') || '';
-        if (ct.includes('application/json')) {
-          const certData = await certRes.json().catch(() => null);
-          if (certData?.success && Array.isArray(certData.certificates)) {
-            const foundCert = certData.certificates.find((c) => {
-              const cCourseId = typeof c.courseId === 'object' ? c.courseId?._id : c.courseId;
-              return String(cCourseId) === String(courseId);
-            });
-            setUserCertificate(foundCert || null);
-          }
-        }
-      }
-    } catch (err) {
-      console.warn('Error refreshing course reviews:', err);
-    }
-  }, [courseId]);
+    await refetchBundle();
+  }, [courseId, refetchBundle]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
-    fetchCourseData();
-  }, [fetchCourseData]);
+  }, [courseId]);
 
-  // Fetch per-section unread notification counts & stay synced with NotificationBell / new content / instructor updates
+  // Stay synced with NotificationBell / progress / instructor updates (no duplicate mount fetch)
   useEffect(() => {
-    fetchUnreadSectionCounts();
     const interval = setInterval(fetchUnreadSectionCounts, 30000);
     const handleNotifRefresh = (e) => {
       if (e?.detail?.source === 'course-section') return;
       fetchUnreadSectionCounts();
     };
     const handleProgressSync = () => {
-      fetchCourseData();
+      queryClient.invalidateQueries({ queryKey: ['course', 'overviewBundle', String(courseId)] });
+      refetchBundle();
     };
     const handleLiveVisibilitySync = () => {
       if (document.visibilityState && document.visibilityState !== 'visible') return;
-      if (Date.now() - lastLiveSyncRef.current < 3000) return;
+      if (Date.now() - lastLiveSyncRef.current < 30000) return;
       refreshCourseReviews();
     };
     window.addEventListener('upskillr_notifications_refresh', handleNotifRefresh);
@@ -465,7 +416,7 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
       window.removeEventListener('focus', handleLiveVisibilitySync);
       document.removeEventListener('visibilitychange', handleLiveVisibilitySync);
     };
-  }, [fetchUnreadSectionCounts, fetchCourseData, refreshCourseReviews]);
+  }, [courseId, queryClient, fetchUnreadSectionCounts, refetchBundle, refreshCourseReviews]);
 
   // Mark currently unread section notifications as read whenever learner opens that section tab
   useEffect(() => {
@@ -973,11 +924,9 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
 
   // ─── 3. Proper Shimmering Loading Skeleton Matching the NEW Course Page Layout ───
   if (loading) {
-    if (useFullScreenLoader) {
-      return null;
-    }
     return (
       <div className="course-learning-page-container skeleton-page" aria-busy="true" aria-label="Loading Course Overview">
+        <ColdStartNotice inline />
         {/* 1. COMPACT HERO BANNER SKELETON */}
         <section className="learning-hero-banner compact-hero skeleton-hero-banner">
           <div className="learning-banner-inner">
@@ -1545,11 +1494,13 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
         {/* ─── TAB B: COURSE LEADERBOARD ─── */}
         {activeTab === 'leaderboard' && (
           <div className="tab-pane-container leaderboard-tab-pane">
-            <CourseLeaderboardView
-              key={courseId}
-              courseId={courseId}
-              courseTitle={course?.title}
-            />
+            <Suspense fallback={<div style={{ padding: '24px' }}>Loading leaderboard...</div>}>
+              <CourseLeaderboardView
+                key={courseId}
+                courseId={courseId}
+                courseTitle={course?.title}
+              />
+            </Suspense>
           </div>
         )}
 
@@ -1566,12 +1517,14 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
               </span>
             </div>
 
-            <CourseAssessmentsTab
-              courseId={courseId}
-              course={course}
-              enrolment={enrolment}
-              user={user}
-            />
+            <Suspense fallback={<div style={{ padding: '24px' }}>Loading assessments...</div>}>
+              <CourseAssessmentsTab
+                courseId={courseId}
+                course={course}
+                enrolment={enrolment}
+                user={user}
+              />
+            </Suspense>
           </div>
         )}
 
@@ -1959,26 +1912,30 @@ export const CourseLearningPage = ({ courseId, user = null }) => {
 
       {/* ─── MODALS ─── */}
       {/* 1. Course Rating & Feedback Modal (Shared Component with Review Course) */}
-      <CourseRatingModal
-        isOpen={isRatingOpen && isCourseCompleted}
-        onClose={() => setIsRatingOpen(false)}
-        course={course}
-        courseId={courseId}
-        courseTitle={course?.title || 'Course'}
-        initialRating={
-          enrolment?.rating
-            ? {
-              rating: enrolment.rating,
-              feedback: enrolment.feedback || '',
-              tags: enrolment.feedbackTags || []
+      {isRatingOpen && isCourseCompleted && (
+        <Suspense fallback={null}>
+          <CourseRatingModal
+            isOpen={isRatingOpen && isCourseCompleted}
+            onClose={() => setIsRatingOpen(false)}
+            course={course}
+            courseId={courseId}
+            courseTitle={course?.title || 'Course'}
+            initialRating={
+              enrolment?.rating
+                ? {
+                  rating: enrolment.rating,
+                  feedback: enrolment.feedback || '',
+                  tags: enrolment.feedbackTags || []
+                }
+                : null
             }
-            : null
-        }
-        onSubmit={async () => {
-          await refreshCourseReviews();
-          setIsRatingOpen(false);
-        }}
-      />
+            onSubmit={async () => {
+              await refreshCourseReviews();
+              setIsRatingOpen(false);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* 2. Official Certificate Preview Modal */}
       {isCertificateOpen && isCertificateEnabled && (

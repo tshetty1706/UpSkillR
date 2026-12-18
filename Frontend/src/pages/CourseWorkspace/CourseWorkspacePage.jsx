@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft, BookOpen, Paperclip, Award, Bell, CheckCircle2,
   Play, PlayCircle, FileText, Code, HelpCircle, Layers,
@@ -14,6 +15,8 @@ import { useTheme } from '../../context/ThemeContext';
 import { usePageLoading } from '../../context/useNavigationLoading';
 import { useFolders } from '../../hooks/useFolders';
 import { API_BASE } from '../../config/api';
+import { trackedFetch, fetchLessonContentApi, prefetchLessonContent } from '../../lib/queryClient';
+import { CoursePageSkeleton } from '../../components/common/Skeleton/SkeletonLoaders';
 import {
   normalizeContentType,
   getContentTypeMeta,
@@ -60,7 +63,7 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
   const [announcements, setAnnouncements] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  usePageLoading(loading, 'course-workspace');
+  usePageLoading(false, 'course-workspace');
 
   // Sidebar collapse toggles
   const [isSidebar1Collapsed, setIsSidebar1Collapsed] = useState(false);
@@ -168,11 +171,15 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
     const authHeaders = { Authorization: `Bearer ${token}` };
 
     try {
-      // 1. Fetch Protected Enrolled Course Structure & Progress from Backend
-      const learningRes = await fetch(`${API_BASE}/courses/${courseId}/learning`, {
-        headers: authHeaders,
-        credentials: 'include'
-      });
+      // 1. Fetch Protected Enrolled Course Structure, Progress & Learner Announcements in parallel
+      const [learningRes, noticesRes] = await Promise.all([
+        trackedFetch(`${API_BASE}/courses/${courseId}/learning`, {
+          headers: authHeaders
+        }),
+        trackedFetch(`${API_BASE}/courses/${courseId}/learner-announcements`, {
+          headers: authHeaders
+        }).catch(() => null)
+      ]);
       const learningData = await learningRes.json().catch(() => ({}));
 
       if (learningRes.status === 401) {
@@ -202,17 +209,15 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
         setEnrolment(learningData.enrolment);
       }
 
-      // 2. Fetch Learner Announcements (NoticeBoard)
-      try {
-        const noticesRes = await fetch(`${API_BASE}/courses/${courseId}/learner-announcements`, {
-          headers: authHeaders
-        });
-        const noticesData = await noticesRes.json();
-        if (noticesData.success && Array.isArray(noticesData.announcements)) {
-          setAnnouncements(noticesData.announcements);
+      if (noticesRes && noticesRes.ok) {
+        try {
+          const noticesData = await noticesRes.json();
+          if (noticesData.success && Array.isArray(noticesData.announcements)) {
+            setAnnouncements(noticesData.announcements);
+          }
+        } catch (e) {
+          console.warn('Announcements fetch warning:', e);
         }
-      } catch (e) {
-        console.warn('Announcements fetch warning:', e);
       }
     } catch (err) {
       console.error('Failed to load course workspace:', err);
@@ -609,9 +614,51 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Active module & lesson objects
+  // Active module & lesson objects (with lazy-hydrated heavy markdown/notes + next-lesson prefetch)
   const activeModule = modulesList[selectedModuleIdx] || modulesList[0] || null;
-  const activeLesson = activeModule?.lessons?.[selectedLessonIdx] || activeModule?.lessons?.[0] || null;
+  const rawActiveLesson = activeModule?.lessons?.[selectedLessonIdx] || activeModule?.lessons?.[0] || null;
+
+  const { data: loadedLessonDetail, isFetching: lessonContentLoading } = useQuery({
+    queryKey: ['course', String(courseId), 'lessonContent', String(rawActiveLesson?._id)],
+    enabled: Boolean(courseId && rawActiveLesson?._id),
+    staleTime: 5 * 60 * 1000,
+    queryFn: () => fetchLessonContentApi(courseId, rawActiveLesson._id)
+  });
+
+  useEffect(() => {
+    if (!courseId || !rawActiveLesson?._id || modulesList.length === 0) return;
+    const flatLessonIds = [];
+    modulesList.forEach((mod) => {
+      (mod.lessons || []).forEach((les) => {
+        if (les?._id) flatLessonIds.push(les._id);
+      });
+    });
+    const idx = flatLessonIds.findIndex((id) => String(id) === String(rawActiveLesson._id));
+    if (idx >= 0 && idx + 1 < flatLessonIds.length) {
+      prefetchLessonContent(courseId, flatLessonIds[idx + 1]);
+    }
+  }, [courseId, rawActiveLesson?._id, modulesList]);
+
+  const activeLesson = useMemo(() => {
+    if (!rawActiveLesson) return null;
+    if (!loadedLessonDetail || String(loadedLessonDetail._id) !== String(rawActiveLesson._id)) {
+      return rawActiveLesson;
+    }
+    const loadedItemsMap = new Map(
+      (loadedLessonDetail.items || []).map((it) => [String(it._id || ''), it])
+    );
+    const mergedItems = (rawActiveLesson.items || []).map((it) => {
+      const match = loadedItemsMap.get(String(it._id || ''));
+      return match ? { ...it, ...match } : it;
+    });
+    return {
+      ...rawActiveLesson,
+      ...loadedLessonDetail,
+      items: mergedItems.length > 0 ? mergedItems : (loadedLessonDetail.items || rawActiveLesson.items || []),
+      notes: Array.isArray(loadedLessonDetail.notes) ? loadedLessonDetail.notes : rawActiveLesson.notes
+    };
+  }, [rawActiveLesson, loadedLessonDetail]);
+
   const lessonItems = useMemo(() => {
     return Array.isArray(activeLesson?.items) ? activeLesson.items : [];
   }, [activeLesson]);
@@ -659,7 +706,7 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
       setQuizScoreData(null);
       setQuizSubmitted(false);
     }
-  }, [activeLesson?._id, selectedItemIdx]);
+  }, [activeLesson?._id, selectedItemIdx, loadedLessonDetail?._id]);
 
   // ─── Track Bookmark State for Current Resource ───
   const currentResourceId = activeContentItem?._id || activeLesson?._id;
@@ -1425,7 +1472,7 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
   }, [course]);
 
   if (loading) {
-    return null;
+    return <CoursePageSkeleton />;
   }
 
   if (error || !course) {
@@ -2111,7 +2158,15 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
 
             {/* Dynamic Content Presentation Viewport with Centralized LessonContentRenderer */}
             <div className="content-presentation-viewport">
-              <LessonContentRenderer
+              {lessonContentLoading && !loadedLessonDetail && (contentType === 'article' || contentType === 'code') ? (
+                <div className="upskillr-skeleton-page" style={{ padding: '24px' }} aria-busy="true">
+                  <div className="upskillr-skeleton-box" style={{ height: '32px', width: '55%', marginBottom: '16px' }} />
+                  <div className="upskillr-skeleton-box" style={{ height: '16px', width: '92%', marginBottom: '10px' }} />
+                  <div className="upskillr-skeleton-box" style={{ height: '16px', width: '84%', marginBottom: '10px' }} />
+                  <div className="upskillr-skeleton-box" style={{ height: '180px', width: '100%' }} />
+                </div>
+              ) : (
+                <LessonContentRenderer
                 lesson={activeLesson}
                 contentItem={activeContentItem}
                 contentType={contentType}
@@ -2176,11 +2231,12 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
                     setCodeOutput('');
                   }
                 }}
-                bookmarkState={{
-                  isBookmarked: isCurrentBookmarked,
-                  onToggleBookmark: handleToggleLessonBookmark
-                }}
-              />
+                  bookmarkState={{
+                    isBookmarked: isCurrentBookmarked,
+                    onToggleBookmark: handleToggleLessonBookmark
+                  }}
+                />
+              )}
             </div>
 
             {/* Bottom Lesson & Part Navigation Footer */}

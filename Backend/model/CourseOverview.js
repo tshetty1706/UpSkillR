@@ -25,8 +25,7 @@ const courseOverviewSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Course',
     required: true,
-    unique: true,
-    index: true
+    unique: true
   },
   fullDescription: {
     type: String,

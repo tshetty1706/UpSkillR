@@ -98,7 +98,9 @@ async function calculateCourseLeaderboard({
   page = 1,
   limit = 10
 }) {
-  const course = await Course.findById(courseId).lean();
+  const course = await Course.findById(courseId)
+    .select('title status state modules._id modules.title modules.state modules.status modules.lessons._id modules.lessons.title modules.lessons.type modules.lessons.state modules.lessons.status modules.lessons.items._id modules.lessons.items.title modules.lessons.items.type modules.lessons.items.state modules.lessons.items.status modules.lessons.items.quiz.totalMarks modules.lessons.items.quiz.questions.marks modules.lessons.items.questions.marks modules.lessons.contentItems._id modules.lessons.contentItems.title modules.lessons.contentItems.type modules.lessons.contentItems.state modules.lessons.contentItems.status modules.lessons.contentItems.quiz.totalMarks modules.lessons.contentItems.quiz.questions.marks courseAssessments._id courseAssessments.title courseAssessments.state courseAssessments.status courseAssessments.effective_visible courseAssessments.totalMarks courseAssessments.questions.marks')
+    .lean();
   if (!course) {
     const err = new Error('Course not found.');
     err.status = 404;
@@ -139,6 +141,7 @@ async function calculateCourseLeaderboard({
     courseId: course._id,
     status: { $in: ['submitted', 'graded'] }
   })
+    .select('learnerId quizId attemptType isOfficial attemptNumber totalScore maxScore timeTakenSeconds startedAt submittedAt violationTimestamp updatedAt createdAt')
     .sort({ isOfficial: -1, attemptNumber: 1, submittedAt: 1, createdAt: 1 })
     .lean();
 
@@ -182,6 +185,7 @@ async function calculateCourseLeaderboard({
     courseId: course._id,
     submissionStatus: { $in: ['submitted', 'timed_out', 'graded'] }
   })
+    .select('learnerId assessmentId attemptType isOfficial attemptNumber obtainedMarks totalMarks timeTakenSeconds startedAt submittedAt violationTimestamp updatedAt createdAt')
     .sort({ isOfficial: -1, attemptNumber: 1, submittedAt: 1, createdAt: 1 })
     .lean();
 

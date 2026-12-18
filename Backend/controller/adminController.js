@@ -6,6 +6,7 @@ const InstructorApplication = require('../model/InstructorApplication');
 const AdminAnnouncement = require('../model/AdminAnnouncement');
 const Notification = require('../model/Notification');
 const { resolveInstructorMap, extractInstructorId } = require('../utils/instructorResolver');
+const { appCache } = require('../utils/memoryCache');
 
 const RANGE_DAYS = {
   '7D': 7,
@@ -19,9 +20,9 @@ const RANGE_DAYS = {
  * GET /api/admin/overview?range=30D
  * Returns platform-wide statistics and cumulative/daily analytics for the Admin Dashboard.
  */
-exports.getOverview = async (req, res) => {
-  try {
-    const rangeKey = RANGE_DAYS[req.query.range] ? req.query.range : '30D';
+async function computeAdminOverviewPayload(rangeParam) {
+  const rangeKey = RANGE_DAYS[rangeParam] ? rangeParam : '30D';
+  return appCache.wrap(`admin:overview:${rangeKey}`, 45000, async () => {
     const days = RANGE_DAYS[rangeKey];
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
@@ -50,8 +51,7 @@ exports.getOverview = async (req, res) => {
       baselineLearners,
       baselineEnrollments,
       recentLearners,
-      recentEnrollments,
-      latestApplications
+      recentEnrollments
     ] = await Promise.all([
       Learner.countDocuments({}),
       Instructor.countDocuments({}),
@@ -76,15 +76,9 @@ exports.getOverview = async (req, res) => {
           { enrolledAt: { $gte: startDate } },
           { enrolledAt: { $exists: false }, createdAt: { $gte: startDate } }
         ]
-      }).select('enrolledAt createdAt').lean(),
-      InstructorApplication.find({ applicationStatus: { $in: ['submitted', 'pending'] } })
-        .populate('instructorId', 'fullName email')
-        .sort({ updatedAt: -1 })
-        .limit(3)
-        .lean()
+      }).select('enrolledAt createdAt').lean()
     ]);
 
-    // Build daily series for the selected timeframe, then accumulate
     const dayMap = new Map();
     for (let i = 0; i <= days; i++) {
       const d = new Date(startDate);
@@ -123,8 +117,7 @@ exports.getOverview = async (req, res) => {
       };
     });
 
-    return res.status(200).json({
-      success: true,
+    return {
       stats: {
         totalLearners,
         totalInstructors: verifiedInstructors,
@@ -144,10 +137,43 @@ exports.getOverview = async (req, res) => {
         newLearnersInRange: recentLearners.length,
         series
       }
+    };
+  });
+}
+
+exports.getOverview = async (req, res) => {
+  try {
+    const payload = await computeAdminOverviewPayload(req.query.range);
+    return res.status(200).json({
+      success: true,
+      ...payload
     });
   } catch (error) {
     console.error('Admin getOverview error:', error);
     return res.status(500).json({ success: false, message: 'Failed to load admin overview.' });
+  }
+};
+
+exports.getDashboardSummary = async (req, res) => {
+  try {
+    const InstructorMessage = require('../model/InstructorMessage');
+    const [overviewPayload, unreadMessagesCount] = await Promise.all([
+      computeAdminOverviewPayload(req.query.range),
+      InstructorMessage.countDocuments({
+        senderRole: 'instructor',
+        deletedByAdmin: { $ne: true },
+        isReadByAdmin: false
+      })
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      ...overviewPayload,
+      unreadMessagesCount
+    });
+  } catch (error) {
+    console.error('Admin getDashboardSummary error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load admin dashboard summary.' });
   }
 };
 
@@ -253,26 +279,27 @@ exports.getCourses = async (req, res) => {
   try {
     const { currentPage, pageSize, skip } = parsePagination(req.query);
     const search = (req.query.search || '').trim();
-    const filter = search
-      ? {
-          $or: [
-            { title: { $regex: search, $options: 'i' } },
-            { category: { $regex: search, $options: 'i' } }
-          ]
-        }
-      : {};
+    const statusParam = (req.query.status || '').trim();
+    const excludeStatusParam = (req.query.excludeStatus || '').trim();
+
+    const filter = {};
+    if (statusParam && statusParam !== 'all') {
+      filter.status = statusParam;
+    } else if (excludeStatusParam) {
+      filter.status = { $ne: excludeStatusParam };
+    }
+    if (search) {
+      filter.$or = [
+        { title: { $regex: search, $options: 'i' } },
+        { category: { $regex: search, $options: 'i' } },
+        { instructorName: { $regex: search, $options: 'i' } }
+      ];
+    }
 
     const [totalRecords, courses] = await Promise.all([
       Course.countDocuments(filter),
       Course.find(filter)
-        .populate({
-          path: 'instructorId',
-          select: 'applicationId name fullName email avatar',
-          populate: {
-            path: 'applicationId',
-            select: 'fullName email avatar designation'
-          }
-        })
+        .populate('instructorId', 'applicationId name fullName email avatar')
         .select('title category level status price thumbnail certificate updatedAt createdAt instructorId instructorName')
         .sort({ updatedAt: -1, createdAt: -1 })
         .skip(skip)
@@ -309,15 +336,11 @@ exports.getCourses = async (req, res) => {
 
     const enrichedCourses = courses.map((c) => {
       const rev = revMap.get(String(c._id)) || { avgRating: 0, reviewCount: 0 };
-      const appDoc =
-        c.instructorId?.applicationId && typeof c.instructorId.applicationId === 'object'
-          ? c.instructorId.applicationId
-          : null;
-      const instApp = appDoc || (c.instructorId?._id ? instAppMap.get(String(c.instructorId._id)) : null);
+      const instApp = c.instructorId?._id ? instAppMap.get(String(c.instructorId._id)) : null;
       const hydratedInstructor = c.instructorId
         ? {
             _id: c.instructorId._id,
-            applicationId: appDoc?._id || c.instructorId.applicationId || null,
+            applicationId: instApp?._id || c.instructorId.applicationId || null,
             fullName: instApp?.fullName || c.instructorId.fullName || c.instructorId.name || c.instructorName || '',
             email: instApp?.email || c.instructorId.email || '',
             avatar: instApp?.avatar || c.instructorId.avatar || '',
@@ -351,63 +374,66 @@ exports.getCourses = async (req, res) => {
  */
 exports.getCourseDetails = async (req, res) => {
   try {
+    const mongoose = require('mongoose');
     const { courseId } = req.params;
-    const course = await Course.findById(courseId)
-      .populate({
-        path: 'instructorId',
-        select: 'applicationId',
-        populate: {
-          path: 'applicationId',
-          select: 'applicationStatus fullName email avatar designation bio'
+    const courseObjId = new mongoose.Types.ObjectId(courseId);
+
+    const [course, enrollmentCount, reviewFacet, latestReviews] = await Promise.all([
+      Course.findById(courseId)
+        .select('-modules.lessons.items.markdownContent -modules.lessons.items.content -modules.lessons.items.bodyMarkdown -modules.lessons.items.quiz.questions -notes -courseAssessments.questions')
+        .populate('instructorId', 'applicationId name fullName email avatar designation bio')
+        .lean(),
+      Enrollment.countDocuments({ courseId }),
+      CourseReview.aggregate([
+        { $match: { courseId: courseObjId } },
+        {
+          $group: {
+            _id: { $min: [5, { $max: [1, { $round: ['$rating', 0] }] }] },
+            count: { $sum: 1 },
+            sumRating: { $sum: '$rating' }
+          }
         }
-      })
-      .lean();
+      ]),
+      CourseReview.find({ courseId })
+        .populate('learnerId', 'fullName avatar')
+        .sort({ createdAt: -1 })
+        .limit(3)
+        .lean()
+    ]);
 
     if (!course) {
       return res.status(404).json({ success: false, message: 'Course not found.' });
     }
 
-    const [enrollmentCount, allReviews, application] = await Promise.all([
-      Enrollment.countDocuments({ courseId }),
-      CourseReview.find({ courseId })
-        .populate('learnerId', 'fullName avatar')
-        .sort({ createdAt: -1 })
-        .lean(),
-      course.instructorId?._id
-        ? InstructorApplication.findOne({ instructorId: course.instructorId._id })
-            .select('applicationStatus fullName email avatar designation bio')
-            .lean()
-        : Promise.resolve(null)
-    ]);
+    const application = course.instructorId?._id
+      ? await InstructorApplication.findOne({ instructorId: course.instructorId._id })
+          .select('applicationStatus fullName email avatar designation bio')
+          .lean()
+      : null;
 
-    const totalReviews = allReviews.length;
     const distribution = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    let totalReviews = 0;
     let ratingSum = 0;
-    for (const r of allReviews) {
-      const stars = Math.min(5, Math.max(1, Math.round(Number(r.rating) || 0)));
-      distribution[stars] += 1;
-      ratingSum += Number(r.rating) || 0;
+    for (const row of reviewFacet) {
+      const stars = Math.min(5, Math.max(1, Number(row._id) || 1));
+      distribution[stars] += row.count;
+      totalReviews += row.count;
+      ratingSum += row.sumRating;
     }
     const avgRating = totalReviews > 0 ? Number((ratingSum / totalReviews).toFixed(1)) : 0;
-
-    const populatedApp =
-      course.instructorId?.applicationId && typeof course.instructorId.applicationId === 'object'
-        ? course.instructorId.applicationId
-        : null;
-    const resolvedApp = populatedApp || application;
 
     const hydratedCourse = course.instructorId
       ? {
           ...course,
-          instructorName: resolvedApp?.fullName || course.instructorName || '',
+          instructorName: application?.fullName || course.instructorId.fullName || course.instructorId.name || course.instructorName || '',
           instructorId: {
             _id: course.instructorId._id,
-            applicationId: populatedApp?._id || course.instructorId.applicationId || null,
-            fullName: resolvedApp?.fullName || course.instructorName || '',
-            email: resolvedApp?.email || '',
-            avatar: resolvedApp?.avatar || '',
-            designation: resolvedApp?.designation || '',
-            bio: resolvedApp?.bio || ''
+            applicationId: course.instructorId.applicationId || application?._id || null,
+            fullName: application?.fullName || course.instructorId.fullName || course.instructorId.name || course.instructorName || '',
+            email: application?.email || course.instructorId.email || '',
+            avatar: application?.avatar || course.instructorId.avatar || '',
+            designation: application?.designation || course.instructorId.designation || '',
+            bio: application?.bio || course.instructorId.bio || ''
           }
         }
       : course;
@@ -415,14 +441,14 @@ exports.getCourseDetails = async (req, res) => {
     return res.status(200).json({
       success: true,
       course: hydratedCourse,
-      instructorApplicationStatus: resolvedApp ? resolvedApp.applicationStatus : null,
+      instructorApplicationStatus: application ? application.applicationStatus : null,
       enrollmentCount,
       rating: {
         average: avgRating,
         totalReviews,
         distribution
       },
-      latestReviews: allReviews.slice(0, 3)
+      latestReviews
     });
   } catch (error) {
     console.error('Admin getCourseDetails error:', error);
@@ -625,7 +651,7 @@ exports.updateAnnouncement = async (req, res) => {
     existing.recipientType = resolvedRecipient.recipientType;
     await existing.save();
 
-    await syncAnnouncementNotifications(existing, resolvedRecipient.recipientType).catch((err) =>
+    syncAnnouncementNotifications(existing, resolvedRecipient.recipientType).catch((err) =>
       console.warn('Admin announcement notification sync error:', err.message)
     );
 

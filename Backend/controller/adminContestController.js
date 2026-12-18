@@ -8,6 +8,7 @@ const {
   getPodiumRewardForRank,
   paginateRankedResults
 } = require('../utils/contestRanking');
+const { appCache } = require('../utils/memoryCache');
 
 /**
  * Recomputes and stores competition `finalRank` (1, 1, 3) and server-validated
@@ -119,16 +120,24 @@ async function finalizeCompletedContestsAndRewards() {
  * Atomically transitions SCHEDULED -> LIVE and LIVE -> COMPLETED based on server UTC time,
  * and finalizes ContestResult rankings + reward allocation for completed contests.
  */
-async function syncContestStatuses() {
+async function syncContestStatuses({ force = false } = {}) {
+  const syncKey = 'contest:sync-statuses';
+  if (!force && appCache.get(syncKey)) {
+    return;
+  }
+  appCache.set(syncKey, true, 15000);
+
   const now = new Date();
-  await WeeklyContest.updateMany(
-    { status: 'SCHEDULED', startTime: { $lte: now }, endTime: { $gt: now } },
-    { $set: { status: 'LIVE' } }
-  );
-  await WeeklyContest.updateMany(
-    { status: { $in: ['SCHEDULED', 'LIVE'] }, endTime: { $lte: now } },
-    { $set: { status: 'COMPLETED' } }
-  );
+  await Promise.all([
+    WeeklyContest.updateMany(
+      { status: 'SCHEDULED', startTime: { $lte: now }, endTime: { $gt: now } },
+      { $set: { status: 'LIVE' } }
+    ),
+    WeeklyContest.updateMany(
+      { status: { $in: ['SCHEDULED', 'LIVE'] }, endTime: { $lte: now } },
+      { $set: { status: 'COMPLETED' } }
+    )
+  ]);
   await finalizeCompletedContestsAndRewards();
 }
 
@@ -144,17 +153,19 @@ exports.getContests = async (req, res) => {
       filter.status = status.toUpperCase();
     }
 
-    const [contests, allStatuses] = await Promise.all([
-      WeeklyContest.find(filter).sort({ createdAt: -1 }).lean(),
-      WeeklyContest.find({}).select('status').lean()
+    const [contests, statusAgg] = await Promise.all([
+      WeeklyContest.find(filter).select('-questions.correctOptionIndex').sort({ createdAt: -1 }).lean(),
+      WeeklyContest.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }])
     ]);
 
+    const statusCountMap = new Map(statusAgg.map((r) => [r._id, r.count]));
+    const total = statusAgg.reduce((sum, r) => sum + r.count, 0);
     const stats = {
-      total: allStatuses.length,
-      scheduled: allStatuses.filter((c) => c.status === 'SCHEDULED').length,
-      live: allStatuses.filter((c) => c.status === 'LIVE').length,
-      completed: allStatuses.filter((c) => c.status === 'COMPLETED').length,
-      drafts: allStatuses.filter((c) => c.status === 'DRAFT').length
+      total,
+      scheduled: statusCountMap.get('SCHEDULED') || 0,
+      live: statusCountMap.get('LIVE') || 0,
+      completed: statusCountMap.get('COMPLETED') || 0,
+      drafts: statusCountMap.get('DRAFT') || 0
     };
 
     return res.status(200).json({ success: true, stats, contests });
@@ -254,6 +265,7 @@ exports.getContestDetails = async (req, res) => {
     }
 
     const results = await ContestResult.find({ contestId: contest._id })
+      .select('-answers')
       .populate('learnerId', 'fullName email')
       .lean();
 
@@ -427,80 +439,89 @@ exports.deleteContest = async (req, res) => {
   }
 };
 
+async function buildLearnerWeeklyChallengePayload(learnerId = null) {
+  await syncContestStatuses();
+  const now = new Date();
+
+  let contest = await WeeklyContest.findOne({
+    status: 'LIVE',
+    $or: [{ endTime: null }, { endTime: { $gt: now } }]
+  })
+    .select('title description category coverImage status startTime endTime durationMinutes timezone rewards questions.marks')
+    .sort({ startTime: 1 })
+    .lean();
+
+  if (!contest) {
+    contest = await WeeklyContest.findOne({
+      status: 'SCHEDULED',
+      $or: [{ endTime: null }, { endTime: { $gt: now } }]
+    })
+      .select('title description category coverImage status startTime endTime durationMinutes timezone rewards questions.marks')
+      .sort({ startTime: 1 })
+      .lean();
+  }
+
+  if (!contest) {
+    return {
+      contest: null,
+      serverTime: new Date().toISOString()
+    };
+  }
+
+  const totalMarks = (contest.questions || []).reduce(
+    (sum, q) => sum + (Number(q.marks) > 0 ? Number(q.marks) : 1),
+    0
+  );
+
+  let myRank = null;
+  if (learnerId) {
+    const submittedResults = await ContestResult.find({
+      contestId: contest._id,
+      status: { $ne: 'in_progress' }
+    })
+      .select('learnerId totalScore status submittedDueToViolation timeTakenSeconds startedAt submittedAt')
+      .lean();
+    const ranked = rankContestResults(submittedResults);
+    const mine = ranked.find((r) => String(r.learnerId) === String(learnerId));
+    if (mine) myRank = mine.rank;
+  }
+
+  const resolvedEndTime = contest.endTime
+    || (contest.startTime && contest.durationMinutes
+      ? new Date(new Date(contest.startTime).getTime() + Number(contest.durationMinutes) * 60000)
+      : null);
+
+  return {
+    serverTime: new Date().toISOString(),
+    contest: {
+      _id: contest._id,
+      title: contest.title,
+      description: contest.description,
+      category: contest.category,
+      coverImage: contest.coverImage || '',
+      status: contest.status,
+      startTime: contest.startTime,
+      endTime: resolvedEndTime,
+      durationMinutes: contest.durationMinutes,
+      timezone: contest.timezone || 'Asia/Kolkata',
+      rewards: contest.rewards,
+      questionCount: (contest.questions || []).length,
+      totalMarks,
+      myRank
+    }
+  };
+}
+exports.buildLearnerWeeklyChallengePayload = buildLearnerWeeklyChallengePayload;
+
 /**
  * GET /api/learners/weekly-challenge
  */
 exports.getLearnerWeeklyChallenge = async (req, res) => {
   try {
-    await syncContestStatuses();
-    const now = new Date();
-
-    let contest = await WeeklyContest.findOne({
-      status: 'LIVE',
-      $or: [{ endTime: null }, { endTime: { $gt: now } }]
-    })
-      .sort({ startTime: 1 })
-      .lean();
-
-    if (!contest) {
-      contest = await WeeklyContest.findOne({
-        status: 'SCHEDULED',
-        $or: [{ endTime: null }, { endTime: { $gt: now } }]
-      })
-        .sort({ startTime: 1 })
-        .lean();
-    }
-
-    if (!contest) {
-      return res.status(200).json({
-        success: true,
-        contest: null,
-        serverTime: new Date().toISOString()
-      });
-    }
-
-    const totalMarks = (contest.questions || []).reduce(
-      (sum, q) => sum + (Number(q.marks) > 0 ? Number(q.marks) : 1),
-      0
-    );
-
-    let myRank = null;
-    if (req.user?.id) {
-      const submittedResults = await ContestResult.find({
-        contestId: contest._id,
-        status: { $ne: 'in_progress' }
-      })
-        .select('learnerId totalScore status submittedDueToViolation timeTakenSeconds startedAt submittedAt')
-        .lean();
-      const ranked = rankContestResults(submittedResults);
-      const mine = ranked.find((r) => String(r.learnerId) === String(req.user.id));
-      if (mine) myRank = mine.rank;
-    }
-
-    const resolvedEndTime = contest.endTime
-      || (contest.startTime && contest.durationMinutes
-        ? new Date(new Date(contest.startTime).getTime() + Number(contest.durationMinutes) * 60000)
-        : null);
-
+    const payload = await buildLearnerWeeklyChallengePayload(req.user?.id || null);
     return res.status(200).json({
       success: true,
-      serverTime: new Date().toISOString(),
-      contest: {
-        _id: contest._id,
-        title: contest.title,
-        description: contest.description,
-        category: contest.category,
-        coverImage: contest.coverImage || '',
-        status: contest.status,
-        startTime: contest.startTime,
-        endTime: resolvedEndTime,
-        durationMinutes: contest.durationMinutes,
-        timezone: contest.timezone || 'Asia/Kolkata',
-        rewards: contest.rewards,
-        questionCount: (contest.questions || []).length,
-        totalMarks,
-        myRank
-      }
+      ...payload
     });
   } catch (error) {
     console.error('getLearnerWeeklyChallenge error:', error);

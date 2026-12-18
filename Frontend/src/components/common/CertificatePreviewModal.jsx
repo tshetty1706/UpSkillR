@@ -53,6 +53,10 @@ export const CertificatePreviewModal = ({
             <img
               src="/assets/certificate_template_raw.png"
               alt="UpSkillR Certificate Template"
+              width={800}
+              height={566}
+              loading="lazy"
+              decoding="async"
               className="cert-bg-image"
               onError={(e) => {
                 e.target.src = '/assets/certificate_template.png';

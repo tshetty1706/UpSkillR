@@ -89,16 +89,19 @@ const verifyLearnerCourseCompletion = async (learnerId, courseId) => {
   };
 };
 
-// Helper to recalculate course average rating and review count
+// Helper to recalculate course average rating and review count via MongoDB $group
 const updateCourseRatingStats = async (courseId) => {
   try {
-    const reviews = await CourseReview.find({ courseId });
-    if (reviews.length === 0) {
+    const courseObjId = mongoose.Types.ObjectId.isValid(courseId) ? new mongoose.Types.ObjectId(courseId) : courseId;
+    const [agg] = await CourseReview.aggregate([
+      { $match: { courseId: courseObjId } },
+      { $group: { _id: '$courseId', avgRating: { $avg: '$rating' }, count: { $sum: 1 } } }
+    ]);
+    if (!agg || agg.count === 0) {
       await Course.findByIdAndUpdate(courseId, { rating: null, reviewCount: 0 });
     } else {
-      const sum = reviews.reduce((acc, r) => acc + r.rating, 0);
-      const avg = Number((sum / reviews.length).toFixed(1));
-      await Course.findByIdAndUpdate(courseId, { rating: avg, reviewCount: reviews.length });
+      const avg = Number((agg.avgRating || 0).toFixed(1));
+      await Course.findByIdAndUpdate(courseId, { rating: avg, reviewCount: agg.count });
     }
     try {
       const { courseCache } = require('./courseController');
@@ -348,10 +351,23 @@ exports.getCourseReviews = async (req, res) => {
       Learner
     });
 
+    const hasPagination = req.query.page !== undefined || req.query.limit !== undefined;
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = hasPagination ? Math.min(Math.max(1, parseInt(req.query.limit, 10) || 20), 100) : (reviews.length || 100);
+    const pagedReviews = hasPagination
+      ? reviews.slice((page - 1) * limit, page * limit)
+      : reviews;
+
     return res.status(200).json({
       success: true,
       count: reviews.length,
-      reviews
+      reviews: pagedReviews,
+      pagination: {
+        currentPage: page,
+        limit,
+        total: reviews.length,
+        totalPages: Math.max(1, Math.ceil(reviews.length / (limit || 1)))
+      }
     });
   } catch (error) {
     console.error('Error fetching course reviews:', error);
@@ -370,7 +386,7 @@ exports.getMyCourseReview = async (req, res) => {
     }
 
     const [review, learnerRecord] = await Promise.all([
-      CourseReview.findOne({ learnerId, courseId }),
+      CourseReview.findOne({ learnerId, courseId }).lean(),
       Learner.findById(learnerId).select('fullName name avatar').lean()
     ]);
     const eligibility = await verifyLearnerCourseCompletion(learnerId, courseId);

@@ -2,7 +2,16 @@ require('dotenv').config();
 // Server configuration for UpSkillR backend (updated photo select)
 const express = require('express');
 const mongoose = require('mongoose');
+const { mongooseQueryTimingPlugin } = require('./utils/mongooseTiming');
+const { requestTimingMiddleware } = require('./middleware/requestTiming');
+
+mongoose.plugin(mongooseQueryTimingPlugin);
+if (process.env.NODE_ENV !== 'production' && process.env.MONGOOSE_DEBUG === 'true') {
+  mongoose.set('debug', true);
+}
+
 const cors = require('cors');
+const compression = require('compression');
 const path = require('path');
 const { getAllowedCorsOrigins } = require('./utils/authCookie');
 const authRoutes = require('./routes/authRoutes');
@@ -18,7 +27,7 @@ const cronRoutes = require('./routes/cronRoutes');
 
 const app = express();
 app.set('trust proxy', 1);
-app.set('etag', false);
+app.set('etag', 'weak');
 const PORT = process.env.PORT || 5000;
 
 // CORS configuration supporting explicit allowlist (Vercel frontend, local dev) with credentials
@@ -52,13 +61,56 @@ const corsOptions = {
 };
 
 // Middleware
+app.use(compression({ threshold: 1024 }));
 app.use(cors(corsOptions));
 app.options(/.*/, cors(corsOptions));
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+app.use(requestTimingMiddleware);
 
-// Serve static uploads (profile photos & resumes)
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+// Serve static uploads (profile photos & resumes) with browser caching
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
+  maxAge: '7d',
+  etag: true
+}));
+
+// Health check endpoint (must respond immediately without touching MongoDB)
+app.get('/health', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(200).json({
+    status: 'ok',
+    dbReady: mongoose.connection.readyState === 1,
+    message: 'UpSkillr Backend API is running smoothly'
+  });
+});
+
+// Readiness guard: if a request hits an API route during initial MongoDB cold start,
+// wait briefly for the active connection handshake or fail fast with 503 + Retry-After.
+let dbConnectPromise = null;
+app.use('/api', async (req, res, next) => {
+  if (mongoose.connection.readyState === 1) {
+    return next();
+  }
+  if (dbConnectPromise) {
+    try {
+      await Promise.race([
+        dbConnectPromise,
+        new Promise((resolve) => setTimeout(resolve, 2500))
+      ]);
+    } catch (_) {
+      // Handled by readyState check below
+    }
+  }
+  if (mongoose.connection.readyState === 1) {
+    return next();
+  }
+  res.setHeader('Retry-After', '2');
+  return res.status(503).json({
+    success: false,
+    code: 'DB_WARMING_UP',
+    message: 'Server is waking up and connecting to the database. Please retry in a couple of seconds.'
+  });
+});
 
 // Routes
 app.use('/api/auth', authRoutes);
@@ -72,10 +124,7 @@ app.use('/api/issues', issueRoutes);
 app.use('/api/admin/contests', adminContestRoutes);
 app.use('/api/cron', cronRoutes);
 
-// Health check endpoint
-app.get('/health', (req, res) => {
-  res.status(200).json({ status: 'ok', message: 'UpSkillr Backend API is running smoothly' });
-});
+// Routes above, /health already mounted before DB readiness guard
 
 // Global JSON error handling middleware
 app.use((err, req, res, next) => {
@@ -240,13 +289,23 @@ const MONGO_URL = process.env.MONGO_URL;
 if (!MONGO_URL) {
   console.error('CRITICAL: MONGO_URL environment variable is missing in .env file!');
 } else {
-  mongoose
-    .connect(MONGO_URL, { dbName: 'UpSkillr' })
+  dbConnectPromise = mongoose
+    .connect(MONGO_URL, {
+      dbName: 'UpSkillr',
+      maxPoolSize: Number(process.env.MONGO_MAX_POOL_SIZE) || 20,
+      minPoolSize: 2,
+      serverSelectionTimeoutMS: 5000,
+      socketTimeoutMS: 45000,
+      maxIdleTimeMS: 60000,
+      autoIndex: process.env.NODE_ENV !== 'production'
+    })
     .then(async () => {
       console.log('Successfully connected to MongoDB Atlas database (UpSkillr)!');
-      await runDbMigration();
-      const { startInactivityScheduler } = require('./services/inactivityService');
-      startInactivityScheduler();
+      setImmediate(async () => {
+        await runDbMigration();
+        const { startInactivityScheduler } = require('./services/inactivityService');
+        startInactivityScheduler();
+      });
     })
     .catch((err) => {
       console.error('MongoDB Atlas Connection Failure:', err.message);

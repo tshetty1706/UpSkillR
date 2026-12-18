@@ -99,77 +99,143 @@ const getUsernameEligibility = (learner) => {
 
 // ─── 1. GET /api/learners/me — Profile + Stats ───
 // Idempotent read: Never creates transactions or alters streaks on passive profile fetch
+async function buildLearnerProfileAndStats(learnerId) {
+  const { syncLearnerPoints } = require('../services/pointsService');
+  const { evaluateAllBadges, getLearnerBadgeProgress } = require('../services/badgeService');
+
+  const [learner, enrolments, verifiedPoints] = await Promise.all([
+    Learner.findById(learnerId).select('-password -verificationOtp -otpExpiresAt -otpAttempts -otpChallengeId -resetPasswordOtp -resetPasswordExpires -resetPasswordAttempts -deleteAccountOtp -deleteAccountOtpExpires -deleteAccountAuthToken').lean(),
+    Enrolment.find({ learnerId }).select('status progressPercentage completedLessons').lean(),
+    syncLearnerPoints(learnerId)
+  ]);
+
+  if (!learner) return null;
+
+  const coursesEnrolled = enrolments.length;
+  const coursesCompleted = enrolments.filter(
+    e => e.status === 'completed' || (e.progressPercentage && e.progressPercentage >= 100)
+  ).length;
+  const modulesCompleted = enrolments.reduce(
+    (sum, e) => sum + (e.completedLessons ? e.completedLessons.length : 0), 0
+  );
+  const checkedInToday = isSameDay(learner.lastCheckInDate);
+  learner.points = verifiedPoints;
+
+  // Evaluate badges ONCE and reuse computed counts for badge progress formatting
+  const badgeEval = await evaluateAllBadges(learner);
+  const badgeData = await getLearnerBadgeProgress(
+    learner,
+    badgeEval.completedCoursesCount,
+    badgeEval.perfectionistQuizzesCount
+  );
+
+  return {
+    user: {
+      id: learner._id,
+      _id: learner._id,
+      fullName: learner.fullName,
+      email: learner.email,
+      username: learner.username || '',
+      avatar: learner.avatar || '',
+      bio: learner.bio || '',
+      learningGoal: learner.learningGoal || '',
+      learningInterests: learner.learningInterests || [],
+      socialLinks: buildSocialLinks(learner),
+      education: learner.education || [],
+      experience: learner.experience || [],
+      points: learner.points || 0,
+      currentStreak: learner.currentStreak || 0,
+      longestStreak: learner.longestStreak || 0,
+      lastCheckInDate: learner.lastCheckInDate,
+      usernameLastChangedAt: learner.usernameLastChangedAt || learner.createdAt || null,
+      usernameEligibility: getUsernameEligibility(learner),
+      badges: badgeData.badges,
+      streakBadges: badgeData.streakBadges,
+      knowledgeSeekerBadges: badgeData.knowledgeSeekerBadges,
+      perfectionistBadges: badgeData.perfectionistBadges
+    },
+    stats: {
+      totalPoints: learner.points || 0,
+      currentStreak: learner.currentStreak || 0,
+      longestStreak: learner.longestStreak || 0,
+      coursesEnrolled,
+      coursesCompleted,
+      modulesCompleted,
+      checkedInToday,
+      badgesEarned: badgeData.stats.totalBadgesEarned,
+      streakBadgesUnlocked: badgeData.stats.streakBadgesUnlocked,
+      totalStreakBadges: badgeData.stats.totalStreakBadges,
+      knowledgeSeekerBadgesUnlocked: badgeData.stats.knowledgeSeekerBadgesUnlocked,
+      totalKnowledgeSeekerBadges: badgeData.stats.totalKnowledgeSeekerBadges,
+      perfectionistBadgesUnlocked: badgeData.stats.perfectionistBadgesUnlocked,
+      totalPerfectionistBadges: badgeData.stats.totalPerfectionistBadges,
+      perfectionistQuizzesCount: badgeData.stats.perfectionistQuizzesCount
+    }
+  };
+}
+exports.buildLearnerProfileAndStats = buildLearnerProfileAndStats;
+
 exports.getLearnerProfileAndStats = async (req, res) => {
   try {
-    const learnerId = req.user.id;
-    let learner = await Learner.findById(learnerId).select('-password');
-    if (!learner) return res.status(404).json({ success: false, message: 'Learner not found' });
-
-    const enrolments = await Enrolment.find({ learnerId });
-    const coursesEnrolled = enrolments.length;
-    const coursesCompleted = enrolments.filter(
-      e => e.status === 'completed' || (e.progressPercentage && e.progressPercentage >= 100)
-    ).length;
-    const modulesCompleted = enrolments.reduce(
-      (sum, e) => sum + (e.completedLessons ? e.completedLessons.length : 0), 0
-    );
-    const checkedInToday = isSameDay(learner.lastCheckInDate);
-    const { syncLearnerPoints } = require('../services/pointsService');
-    const verifiedPoints = await syncLearnerPoints(learnerId);
-    learner.points = verifiedPoints;
-
-    // Evaluate all badges idempotently and obtain live badge progress using verified database counts
-    const { evaluateAllBadges, getLearnerBadgeProgress } = require('../services/badgeService');
-    await evaluateAllBadges(learner);
-    const badgeData = await getLearnerBadgeProgress(learner);
+    const payload = await buildLearnerProfileAndStats(req.user.id);
+    if (!payload) return res.status(404).json({ success: false, message: 'Learner not found' });
 
     return res.status(200).json({
       success: true,
-      user: {
-        id: learner._id,
-        _id: learner._id,
-        fullName: learner.fullName,
-        email: learner.email,
-        username: learner.username || '',
-        avatar: learner.avatar || '',
-        bio: learner.bio || '',
-        learningGoal: learner.learningGoal || '',
-        learningInterests: learner.learningInterests || [],
-        socialLinks: buildSocialLinks(learner),
-        education: learner.education || [],
-        experience: learner.experience || [],
-        points: learner.points || 0,
-        currentStreak: learner.currentStreak || 0,
-        longestStreak: learner.longestStreak || 0,
-        lastCheckInDate: learner.lastCheckInDate,
-        usernameLastChangedAt: learner.usernameLastChangedAt || learner.createdAt || null,
-        usernameEligibility: getUsernameEligibility(learner),
-        badges: badgeData.badges,
-        streakBadges: badgeData.streakBadges,
-        knowledgeSeekerBadges: badgeData.knowledgeSeekerBadges,
-        perfectionistBadges: badgeData.perfectionistBadges
-      },
-      stats: {
-        totalPoints: learner.points || 0,
-        currentStreak: learner.currentStreak || 0,
-        longestStreak: learner.longestStreak || 0,
-        coursesEnrolled,
-        coursesCompleted,
-        modulesCompleted,
-        checkedInToday,
-        badgesEarned: badgeData.stats.totalBadgesEarned,
-        streakBadgesUnlocked: badgeData.stats.streakBadgesUnlocked,
-        totalStreakBadges: badgeData.stats.totalStreakBadges,
-        knowledgeSeekerBadgesUnlocked: badgeData.stats.knowledgeSeekerBadgesUnlocked,
-        totalKnowledgeSeekerBadges: badgeData.stats.totalKnowledgeSeekerBadges,
-        perfectionistBadgesUnlocked: badgeData.stats.perfectionistBadgesUnlocked,
-        totalPerfectionistBadges: badgeData.stats.totalPerfectionistBadges,
-        perfectionistQuizzesCount: badgeData.stats.perfectionistQuizzesCount
-      }
+      ...payload
     });
   } catch (error) {
     console.error('Error fetching learner profile and stats:', error);
     return res.status(500).json({ success: false, message: 'Server error while fetching learner stats' });
+  }
+};
+
+// ─── Aggregated Learner Dashboard Summary (Combines profile/stats, enrolments, trending, weekly challenge, notifications) ───
+exports.getLearnerDashboardSummary = async (req, res) => {
+  try {
+    const learnerId = req.user.id;
+    const { buildLearnerEnrolmentsPayload } = require('./courseController');
+    const { getLearnerTrendingFeed } = require('../services/trendingFeedService');
+    const { buildLearnerWeeklyChallengePayload } = require('./adminContestController');
+    const Notification = require('../model/Notification');
+
+    const [profilePayload, enrolmentsPayload, trendingFeed, weeklyChallenge, notifications, unreadNotificationsCount] = await Promise.all([
+      buildLearnerProfileAndStats(learnerId),
+      buildLearnerEnrolmentsPayload(learnerId),
+      getLearnerTrendingFeed(learnerId),
+      buildLearnerWeeklyChallengePayload(learnerId),
+      Notification.find({ recipientId: learnerId })
+        .select('_id courseId section type title message link referenceId isRead readAt createdAt')
+        .sort({ isRead: 1, createdAt: -1 })
+        .limit(30)
+        .lean(),
+      Notification.countDocuments({ recipientId: learnerId, isRead: false })
+    ]);
+
+    if (!profilePayload) {
+      return res.status(404).json({ success: false, message: 'Learner not found' });
+    }
+
+    return res.status(200).json({
+      success: true,
+      user: profilePayload.user,
+      stats: profilePayload.stats,
+      enrolments: enrolmentsPayload.enrolments,
+      trending: {
+        items: trendingFeed.items,
+        categories: trendingFeed.categories,
+        categoryCounts: trendingFeed.categoryCounts,
+        meta: trendingFeed.meta
+      },
+      weeklyChallenge,
+      notifications: {
+        unreadCount: unreadNotificationsCount,
+        notifications
+      }
+    });
+  } catch (error) {
+    console.error('getLearnerDashboardSummary error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load learner dashboard summary.' });
   }
 };
 
@@ -187,7 +253,7 @@ exports.checkUsernameAvailability = async (req, res) => {
         message: 'Username must be 3-20 characters long and contain only letters, numbers, and underscores.'
       });
     }
-    const existing = await Learner.findOne({ username: cleanUsername, _id: { $ne: req.user.id } });
+    const existing = await Learner.findOne({ username: cleanUsername, _id: { $ne: req.user.id } }).select('_id').lean();
     if (existing) {
       return res.status(200).json({ success: true, available: false, message: 'Username is already taken by another learner.' });
     }
@@ -418,7 +484,7 @@ exports.getPoints = async (req, res) => {
     if (!req.user || req.user.role !== 'learner') {
       return res.status(403).json({ success: false, message: 'Access denied. Points are restricted to learners only.' });
     }
-    const learner = await Learner.findById(req.user.id).select('points currentStreak longestStreak lastCheckInDate timezone role');
+    const learner = await Learner.findById(req.user.id).select('points currentStreak longestStreak lastCheckInDate timezone role').lean();
     if (!learner || learner.role !== 'learner') {
       return res.status(404).json({ success: false, message: 'Learner record not found.' });
     }
@@ -447,14 +513,17 @@ exports.getPointHistory = async (req, res) => {
     const skip = (page - 1) * limit;
 
     const filter = { learnerId: req.user.id };
-    const totalCount = await PointTransaction.countDocuments(filter);
-    const transactions = await PointTransaction.find(filter)
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit);
-
     const { syncLearnerPoints } = require('../services/pointsService');
-    const totalPoints = await syncLearnerPoints(req.user.id);
+    const [totalCount, transactions, totalPoints] = await Promise.all([
+      PointTransaction.countDocuments(filter),
+      PointTransaction.find(filter)
+        .select('_id points type activityType referenceId description createdAt')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      syncLearnerPoints(req.user.id)
+    ]);
 
     return res.status(200).json({
       success: true,
@@ -487,9 +556,20 @@ const { resolveInstructorMap, extractInstructorId } = require('../utils/instruct
 exports.getLearnerReviews = async (req, res) => {
   try {
     const learnerId = req.user.id;
-    const reviews = await CourseReview.find({ learnerId })
-      .populate('courseId', 'title thumbnail category instructorId instructorName')
-      .sort({ createdAt: -1 });
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const hasPagination = req.query.page !== undefined || req.query.limit !== undefined;
+    const limit = hasPagination ? Math.min(Math.max(1, parseInt(req.query.limit, 10) || 20), 100) : 100;
+    const skip = (page - 1) * limit;
+
+    const [reviews, totalCount] = await Promise.all([
+      CourseReview.find({ learnerId })
+        .populate('courseId', 'title thumbnail category instructorId instructorName')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      hasPagination ? CourseReview.countDocuments({ learnerId }) : Promise.resolve(null)
+    ]);
 
     const instructorMap = await resolveInstructorMap(reviews.map(r => r.courseId?.instructorId));
 
@@ -511,7 +591,18 @@ exports.getLearnerReviews = async (req, res) => {
       };
     });
 
-    return res.status(200).json({ success: true, count: formatted.length, reviews: formatted });
+    const total = totalCount !== null ? totalCount : formatted.length;
+    return res.status(200).json({
+      success: true,
+      count: total,
+      reviews: formatted,
+      pagination: {
+        currentPage: page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit))
+      }
+    });
   } catch (error) {
     console.error('Error fetching learner reviews:', error);
     return res.status(500).json({ success: false, message: 'Failed to fetch your reviews.' });
@@ -544,11 +635,11 @@ exports.getLearnerActivity = async (req, res) => {
       LearnerActivity.find({
         learnerId,
         createdAt: { $gte: oneYearAgo }
-      }).sort({ createdAt: 1 }).lean(),
+      }).select('activityType title description moduleTitle lessonTitle courseTitle createdAt').sort({ createdAt: 1 }).lean(),
       PointTransaction.find({
         learnerId,
         createdAt: { $gte: oneYearAgo }
-      }).sort({ createdAt: 1 }).lean()
+      }).select('type description createdAt').sort({ createdAt: 1 }).lean()
     ]);
 
     // Group by YYYY-MM-DD in the user's timezone
@@ -699,14 +790,16 @@ exports.getRecentActivities = async (req, res) => {
     const pageSize = Math.min(50, Math.max(1, parseInt(req.query.limit || req.query.pageSize, 10) || 5));
     const skip = (page - 1) * pageSize;
 
-    const totalActivities = await LearnerActivity.countDocuments({ learnerId });
+    const [totalActivities, activities] = await Promise.all([
+      LearnerActivity.countDocuments({ learnerId }),
+      LearnerActivity.find({ learnerId })
+        .select('_id activityType title description courseId courseTitle moduleId moduleTitle lessonId lessonTitle points referenceId metadata createdAt')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(pageSize)
+        .lean()
+    ]);
     const totalPages = Math.ceil(totalActivities / pageSize) || 1;
-
-    const activities = await LearnerActivity.find({ learnerId })
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(pageSize)
-      .lean();
 
     return res.status(200).json({
       success: true,
@@ -1300,29 +1393,26 @@ exports.confirmDeleteAccount = async (req, res) => {
 exports.getLearnerMilestones = async (req, res) => {
   try {
     const learnerId = req.user.id;
-    const learner = await Learner.findById(learnerId).select('points currentStreak longestStreak createdAt lastCheckInDate');
+    const [learner, completedEnrolments, allEnrolments, firstModuleTx] = await Promise.all([
+      Learner.findById(learnerId).select('role badges points currentStreak longestStreak createdAt lastCheckInDate').lean(),
+      Enrolment.find({
+        learnerId,
+        $or: [{ status: 'completed' }, { progressPercentage: { $gte: 100 } }]
+      }).select('completedAt lastAccessedAt').sort({ completedAt: 1, lastAccessedAt: 1 }).lean(),
+      Enrolment.find({ learnerId }).select('completedLessons enrolledAt').lean(),
+      PointTransaction.findOne({
+        learnerId,
+        type: { $in: ['MODULE_COMPLETION', 'module_completion'] }
+      }).select('createdAt').sort({ createdAt: 1 }).lean()
+    ]);
     if (!learner) return res.status(404).json({ success: false, message: 'Learner not found' });
-
-    // Completed enrolments sorted by completedAt ascending
-    const completedEnrolments = await Enrolment.find({
-      learnerId,
-      $or: [{ status: 'completed' }, { progressPercentage: { $gte: 100 } }]
-    }).sort({ completedAt: 1, lastAccessedAt: 1 });
 
     const coursesCompletedCount = completedEnrolments.length;
 
-    // Total modules completed across all enrolments
-    const allEnrolments = await Enrolment.find({ learnerId }).select('completedLessons enrolledAt');
     let totalModulesCompleted = 0;
     allEnrolments.forEach(e => {
       totalModulesCompleted += (e.completedLessons || []).length;
     });
-
-    // Module completion transactions to find earliest module date
-    const firstModuleTx = await PointTransaction.findOne({
-      learnerId,
-      type: { $in: ['MODULE_COMPLETION', 'module_completion'] }
-    }).sort({ createdAt: 1 });
 
     const longestStreak = Math.max(learner.longestStreak || 0, learner.currentStreak || 0);
     const currentStreak = learner.currentStreak || 0;
@@ -1402,10 +1492,14 @@ exports.getLearnerMilestones = async (req, res) => {
 
     const earnedCount = milestones.filter(m => m.earned).length;
 
-    // Get live badge progress using verified database counts
+    // Evaluate badges once and pass precomputed counts into badge progress
     const { evaluateAllBadges, getLearnerBadgeProgress } = require('../services/badgeService');
-    await evaluateAllBadges(learner);
-    const badgeData = await getLearnerBadgeProgress(learner);
+    const badgeEval = await evaluateAllBadges(learner);
+    const badgeData = await getLearnerBadgeProgress(
+      learner,
+      badgeEval.completedCoursesCount,
+      badgeEval.perfectionistQuizzesCount
+    );
 
     return res.status(200).json({
       success: true,
@@ -1446,14 +1540,18 @@ exports.getLearnerMilestones = async (req, res) => {
 exports.getLearnerBadges = async (req, res) => {
   try {
     const learnerId = req.user.id;
-    const learner = await Learner.findById(learnerId);
+    const learner = await Learner.findById(learnerId).select('role badges currentStreak longestStreak').lean();
     if (!learner) {
       return res.status(404).json({ success: false, message: 'Learner not found' });
     }
 
     const { evaluateAllBadges, getLearnerBadgeProgress } = require('../services/badgeService');
-    await evaluateAllBadges(learner);
-    const result = await getLearnerBadgeProgress(learner);
+    const badgeEval = await evaluateAllBadges(learner);
+    const result = await getLearnerBadgeProgress(
+      learner,
+      badgeEval.completedCoursesCount,
+      badgeEval.perfectionistQuizzesCount
+    );
 
     return res.status(200).json({
       success: true,

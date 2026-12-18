@@ -1,29 +1,60 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LearnerSidebar } from '../../components/learner/sidebar/LearnerSidebar';
 import { LearnerTopNav } from '../../components/learner/dashboard/LearnerTopNav';
 import { LearnerDashboardView } from '../../components/learner/dashboard/LearnerDashboardView';
-import { LearnerMyLearningView } from '../../components/learner/mylearning/LearnerMyLearningView';
-import { LearnerBookmarksView } from '../../components/learner/bookmarks/LearnerBookmarksView';
-import { LearnerIssuesView } from '../../components/learner/issues/LearnerIssuesView';
-import { LearnerContestHistoryView } from '../../components/learner/contests/LearnerContestHistoryView';
-import { LearnerAchievementsView } from '../../components/learner/achievements/LearnerAchievementsView';
-import { LearnerFeedbackView } from '../../components/learner/feedback/LearnerFeedbackView';
-import { LearnerExploreView } from '../../components/learner/explore/LearnerExploreView';
-import { LearnerProfileView } from '../../components/learner/profile/LearnerProfileView';
-import { LearnerSettingsView } from '../../components/learner/settings/LearnerSettingsView';
-import { CourseRatingModal } from '../../components/learner/dashboard/LearnerDashboardOverview/CourseRatingModal';
-import { AnnouncementDetailsView } from '../../components/learner/trending/AnnouncementDetailsView';
-import { LogoutModal } from '../../components/common/LogoutModal/LogoutModal';
+import { DashboardSkeleton } from '../../components/common/Skeleton/SkeletonLoaders';
 import { useToast } from '../../context/ToastContext';
 import { useNavigationLoading, usePageLoading } from '../../context/useNavigationLoading';
 import { API_BASE } from '../../config/api';
+import { trackedFetch } from '../../lib/queryClient';
 import { recordCourseReturnUrl } from '../../utils/navigationHelper';
 import { clearAuthSession } from '../../utils/authSession';
 import './LearnerDashboard.css';
 
+const LearnerMyLearningView = lazy(() =>
+  import('../../components/learner/mylearning/LearnerMyLearningView').then((m) => ({ default: m.LearnerMyLearningView }))
+);
+const LearnerBookmarksView = lazy(() =>
+  import('../../components/learner/bookmarks/LearnerBookmarksView').then((m) => ({ default: m.LearnerBookmarksView }))
+);
+const LearnerIssuesView = lazy(() =>
+  import('../../components/learner/issues/LearnerIssuesView').then((m) => ({ default: m.LearnerIssuesView }))
+);
+const LearnerContestHistoryView = lazy(() =>
+  import('../../components/learner/contests/LearnerContestHistoryView').then((m) => ({ default: m.LearnerContestHistoryView }))
+);
+const LearnerAchievementsView = lazy(() =>
+  import('../../components/learner/achievements/LearnerAchievementsView').then((m) => ({ default: m.LearnerAchievementsView }))
+);
+const LearnerFeedbackView = lazy(() =>
+  import('../../components/learner/feedback/LearnerFeedbackView').then((m) => ({ default: m.LearnerFeedbackView }))
+);
+const LearnerExploreView = lazy(() =>
+  import('../../components/learner/explore/LearnerExploreView').then((m) => ({ default: m.LearnerExploreView }))
+);
+const LearnerProfileView = lazy(() =>
+  import('../../components/learner/profile/LearnerProfileView').then((m) => ({ default: m.LearnerProfileView }))
+);
+const LearnerSettingsView = lazy(() =>
+  import('../../components/learner/settings/LearnerSettingsView').then((m) => ({ default: m.LearnerSettingsView }))
+);
+const CourseRatingModal = lazy(() =>
+  import('../../components/learner/dashboard/LearnerDashboardOverview/CourseRatingModal').then((m) => ({ default: m.CourseRatingModal }))
+);
+const AnnouncementDetailsView = lazy(() =>
+  import('../../components/learner/trending/AnnouncementDetailsView').then((m) => ({ default: m.AnnouncementDetailsView }))
+);
+const LogoutModal = lazy(() =>
+  import('../../components/common/LogoutModal/LogoutModal').then((m) => ({ default: m.LogoutModal }))
+);
+
 export const LearnerDashboard = ({ user }) => {
   const { toast } = useToast();
   const navLoading = useNavigationLoading();
+  const queryClient = useQueryClient();
+
+  const cachedSummary = queryClient.getQueryData(['learner', 'dashboardSummary']);
 
   // Extract announcement slug if URL points to a trending details page
   const getInitialAnnouncementSlug = () => {
@@ -52,19 +83,28 @@ export const LearnerDashboard = ({ user }) => {
   const [activeView, setActiveView] = useState(getInitialView);
   const [selectedAnnouncementSlug, setSelectedAnnouncementSlug] = useState(getInitialAnnouncementSlug);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
-  const [enrolments, setEnrolments] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [trendingItems, setTrendingItems] = useState([]);
-  const [trendingCategories, setTrendingCategories] = useState(['All Updates']);
-  const [trendingCategoryCounts, setTrendingCategoryCounts] = useState({ 'All Updates': 0 });
-  const [trendingLoading, setTrendingLoading] = useState(true);
+  const [enrolments, setEnrolments] = useState(() =>
+    Array.isArray(cachedSummary?.enrolments) ? cachedSummary.enrolments : []
+  );
+  const [trendingItems, setTrendingItems] = useState(() =>
+    Array.isArray(cachedSummary?.trending?.items) ? cachedSummary.trending.items : []
+  );
+  const [trendingCategories, setTrendingCategories] = useState(() =>
+    Array.isArray(cachedSummary?.trending?.categories) && cachedSummary.trending.categories.length > 0
+      ? cachedSummary.trending.categories
+      : ['All Updates']
+  );
+  const [trendingCategoryCounts, setTrendingCategoryCounts] = useState(() =>
+    cachedSummary?.trending?.categoryCounts || { 'All Updates': 0 }
+  );
+  const [trendingLoading, setTrendingLoading] = useState(() => !cachedSummary?.trending);
   const [trendingError, setTrendingError] = useState(null);
-  usePageLoading(loading, 'learner-dashboard');
-  const [gamification, setGamification] = useState({
-    points: 0,
-    currentStreak: 0,
-    longestStreak: 0
-  });
+  usePageLoading(false, 'learner-dashboard');
+  const [gamification, setGamification] = useState(() => ({
+    points: cachedSummary?.stats?.totalPoints || 0,
+    currentStreak: cachedSummary?.stats?.currentStreak || 0,
+    longestStreak: cachedSummary?.stats?.longestStreak || 0
+  }));
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [ratingModalCourse, setRatingModalCourse] = useState(null);
 
@@ -90,33 +130,93 @@ export const LearnerDashboard = ({ user }) => {
     };
   }, []);
 
-  // Fetch enrolled courses
+  const authToken = typeof window !== 'undefined' ? sessionStorage.getItem('upskillr_token') : null;
+
+  // Single aggregated dashboard summary fetch (profile/stats, enrolments, trending, weeklyChallenge, notifications)
+  const {
+    data: summaryData,
+    isLoading: summaryLoading,
+    refetch: refetchSummary
+  } = useQuery({
+    queryKey: ['learner', 'dashboardSummary'],
+    enabled: Boolean(authToken),
+    staleTime: 45 * 1000,
+    queryFn: async () => {
+      const token = sessionStorage.getItem('upskillr_token');
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+      const res = await trackedFetch(`${API_BASE}/learners/me/dashboard-summary`, { headers });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || 'Failed to load learner dashboard.');
+      }
+      return data;
+    }
+  });
+
+  const loading = Boolean(summaryLoading && !summaryData);
+
+  // Sync summary response and seed child React Query keys so NotificationBell & WeeklyChallenges skip duplicate mount calls
+  useEffect(() => {
+    if (!summaryData?.success) return;
+
+    if (Array.isArray(summaryData.enrolments)) {
+      setEnrolments(summaryData.enrolments);
+      queryClient.setQueryData(['learner', 'enrolments'], summaryData.enrolments);
+    }
+
+    if (summaryData.stats) {
+      setGamification({
+        points: summaryData.stats.totalPoints || 0,
+        currentStreak: summaryData.stats.currentStreak || 0,
+        longestStreak: summaryData.stats.longestStreak || 0
+      });
+    }
+
+    if (summaryData.trending) {
+      setTrendingItems(Array.isArray(summaryData.trending.items) ? summaryData.trending.items : []);
+      setTrendingCategories(
+        Array.isArray(summaryData.trending.categories) && summaryData.trending.categories.length > 0
+          ? summaryData.trending.categories
+          : ['All Updates']
+      );
+      setTrendingCategoryCounts(summaryData.trending.categoryCounts || { 'All Updates': 0 });
+      setTrendingError(null);
+      setTrendingLoading(false);
+    }
+
+    if (summaryData.weeklyChallenge) {
+      queryClient.setQueryData(['learner', 'weeklyChallenge'], summaryData.weeklyChallenge);
+    }
+
+    if (summaryData.notifications) {
+      queryClient.setQueryData(['notifications', 'learner'], summaryData.notifications);
+    }
+  }, [summaryData, queryClient]);
+
+  // Individual refresh helpers (for targeted mutations / retry actions)
   const fetchMyEnrolments = useCallback(async () => {
     try {
       const token = sessionStorage.getItem('upskillr_token');
       const headers = {};
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
-      const response = await fetch(`${API_BASE}/courses/learner/my-enrolments`, {
-        headers,
-        credentials: 'include'
-      });
+      const response = await trackedFetch(`${API_BASE}/courses/learner/my-enrolments`, { headers });
       const data = await response.json();
       if (data.success && Array.isArray(data.enrolments)) {
         setEnrolments(data.enrolments);
+        queryClient.setQueryData(['learner', 'enrolments'], data.enrolments);
       }
     } catch (err) {
       console.error('Failed to fetch enrolments:', err);
     }
-  }, []);
+  }, [queryClient]);
 
-  // Fetch genuine gamification stats
   const fetchGamificationData = useCallback(async () => {
     try {
       const token = sessionStorage.getItem('upskillr_token');
       if (!token) return;
 
-      const res = await fetch(`${API_BASE}/learners/me`, {
+      const res = await trackedFetch(`${API_BASE}/learners/me`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await res.json();
@@ -132,7 +232,6 @@ export const LearnerDashboard = ({ user }) => {
     }
   }, []);
 
-  // Fetch hybrid Admin Announcements + Real-Time Market Trends
   const fetchTrendingFeed = useCallback(async ({ silent = false } = {}) => {
     if (!silent) {
       setTrendingLoading(true);
@@ -143,10 +242,7 @@ export const LearnerDashboard = ({ user }) => {
       const headers = {};
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
-      const res = await fetch(`${API_BASE}/learners/me/trending`, {
-        headers,
-        credentials: 'include'
-      });
+      const res = await trackedFetch(`${API_BASE}/learners/me/trending`, { headers });
       const data = await res.json();
       if (!res.ok || !data.success) {
         throw new Error(data.message || 'Failed to load trending updates.');
@@ -167,27 +263,17 @@ export const LearnerDashboard = ({ user }) => {
     }
   }, []);
 
-  const fetchDashboardData = useCallback(async () => {
-    setLoading(true);
-    try {
-      await Promise.all([
-        fetchMyEnrolments(),
-        fetchGamificationData(),
-        fetchTrendingFeed()
-      ]);
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchMyEnrolments, fetchGamificationData, fetchTrendingFeed]);
-
+  const lastFocusSyncRef = useRef(0);
   useEffect(() => {
-    fetchDashboardData();
-
-    const handlePointsUpdate = () => fetchGamificationData();
+    const handlePointsUpdate = () => {
+      fetchGamificationData();
+      queryClient.invalidateQueries({ queryKey: ['learner', 'dashboardSummary'] });
+    };
     const handleLiveSync = () => {
       if (document.visibilityState && document.visibilityState !== 'visible') return;
-      fetchMyEnrolments();
-      fetchTrendingFeed({ silent: true });
+      if (Date.now() - lastFocusSyncRef.current < 30000) return;
+      lastFocusSyncRef.current = Date.now();
+      refetchSummary();
     };
     window.addEventListener('upskillr_points_updated', handlePointsUpdate);
     window.addEventListener('focus', handleLiveSync);
@@ -197,11 +283,11 @@ export const LearnerDashboard = ({ user }) => {
       window.removeEventListener('focus', handleLiveSync);
       document.removeEventListener('visibilitychange', handleLiveSync);
     };
-  }, [fetchDashboardData, fetchGamificationData, fetchMyEnrolments, fetchTrendingFeed]);
+  }, [fetchGamificationData, refetchSummary, queryClient]);
 
-  // Refresh live course settings (such as certificate availability) when switching learner views
+  // Refresh live course settings when switching into secondary views (skip initial dashboard mount)
   useEffect(() => {
-    if (activeView === 'my-learning' || activeView === 'achievements' || activeView === 'dashboard') {
+    if (activeView === 'my-learning' || activeView === 'achievements') {
       fetchMyEnrolments();
     }
   }, [activeView, fetchMyEnrolments]);
@@ -416,7 +502,7 @@ export const LearnerDashboard = ({ user }) => {
   };
 
   if (loading) {
-    return null;
+    return <DashboardSkeleton />;
   }
 
   return (
@@ -464,123 +550,131 @@ export const LearnerDashboard = ({ user }) => {
             )}
 
             {/* PAGE: TRENDING IN TECH ANNOUNCEMENT DETAILS (/learner/trending/:slug) */}
-            {activeView === 'trending-detail' && (
-              <AnnouncementDetailsView
-                announcement={selectedTrendingAnnouncement}
-                relatedItems={trendingItems}
-                loading={trendingLoading}
-                onBack={() => handleSelectView('dashboard', '/learner/dashboard')}
-                onSelectAnnouncement={handleSelectTrendingItem}
-                onExploreCourses={() => handleSelectView('explore', '/learner/explore')}
-              />
-            )}
+            <Suspense fallback={<DashboardSkeleton showColdStart={false} />}>
+              {activeView === 'trending-detail' && (
+                <AnnouncementDetailsView
+                  announcement={selectedTrendingAnnouncement}
+                  relatedItems={trendingItems}
+                  loading={trendingLoading}
+                  onBack={() => handleSelectView('dashboard', '/learner/dashboard')}
+                  onSelectAnnouncement={handleSelectTrendingItem}
+                  onExploreCourses={() => handleSelectView('explore', '/learner/explore')}
+                />
+              )}
 
-            {/* PAGE B: MY LEARNING (/learner/my-learning) */}
-            {activeView === 'my-learning' && (
-              <LearnerMyLearningView
-                enrolments={enrolments}
-                onNavigateToCourse={handleNavigateToCourse}
-                onViewCourseDetails={handleViewCourseOverview}
-                onLessonComplete={handleLessonComplete}
-                onRateCourse={(course) => setRatingModalCourse(course)}
-                onExploreCourses={() => handleSelectView('explore', '/learner/explore')}
-                loading={loading}
-              />
-            )}
+              {/* PAGE B: MY LEARNING (/learner/my-learning) */}
+              {activeView === 'my-learning' && (
+                <LearnerMyLearningView
+                  enrolments={enrolments}
+                  onNavigateToCourse={handleNavigateToCourse}
+                  onViewCourseDetails={handleViewCourseOverview}
+                  onLessonComplete={handleLessonComplete}
+                  onRateCourse={(course) => setRatingModalCourse(course)}
+                  onExploreCourses={() => handleSelectView('explore', '/learner/explore')}
+                  loading={loading}
+                />
+              )}
 
-            {/* Issues Reported Page */}
-            {activeView === 'issues' && (
-              <LearnerIssuesView />
-            )}
+              {/* Issues Reported Page */}
+              {activeView === 'issues' && (
+                <LearnerIssuesView />
+              )}
 
-            {/* My Contest History Page */}
-            {activeView === 'contest-history' && (
-              <LearnerContestHistoryView />
-            )}
+              {/* My Contest History Page */}
+              {activeView === 'contest-history' && (
+                <LearnerContestHistoryView />
+              )}
 
-            {/* Bookmarks Page */}
-            {activeView === 'bookmarks' && (
-              <LearnerBookmarksView
-                onNavigate={(path) => {
-                  window.history.pushState({}, '', path);
-                  window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path } }));
-                }}
-                onExploreCourses={() => handleSelectView('explore', '/learner/explore')}
-              />
-            )}
+              {/* Bookmarks Page */}
+              {activeView === 'bookmarks' && (
+                <LearnerBookmarksView
+                  onNavigate={(path) => {
+                    window.history.pushState({}, '', path);
+                    window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path } }));
+                  }}
+                  onExploreCourses={() => handleSelectView('explore', '/learner/explore')}
+                />
+              )}
 
-            {/* Achievements Page */}
-            {activeView === 'achievements' && (
-              <LearnerAchievementsView
-                gamification={gamification}
-                enrolments={enrolments}
-                onExploreCourses={() => handleSelectView('explore', '/learner/explore')}
-              />
-            )}
+              {/* Achievements Page */}
+              {activeView === 'achievements' && (
+                <LearnerAchievementsView
+                  gamification={gamification}
+                  enrolments={enrolments}
+                  onExploreCourses={() => handleSelectView('explore', '/learner/explore')}
+                />
+              )}
 
-            {/* My Feedback Page */}
-            {activeView === 'feedback' && (
-              <LearnerFeedbackView
-                onNavigateToCourse={handleNavigateToCourse}
-                onExploreCourses={() => handleSelectView('explore', '/learner/explore')}
-              />
-            )}
+              {/* My Feedback Page */}
+              {activeView === 'feedback' && (
+                <LearnerFeedbackView
+                  onNavigateToCourse={handleNavigateToCourse}
+                  onExploreCourses={() => handleSelectView('explore', '/learner/explore')}
+                />
+              )}
 
-            {/* Explore Courses Page */}
-            {activeView === 'explore' && (
-              <LearnerExploreView
-                enrolments={enrolments}
-                onEnrolCourse={handleEnrolCourse}
-                onNavigateToCourse={handleViewCourseOverview}
-              />
-            )}
+              {/* Explore Courses Page */}
+              {activeView === 'explore' && (
+                <LearnerExploreView
+                  enrolments={enrolments}
+                  onEnrolCourse={handleEnrolCourse}
+                  onNavigateToCourse={handleViewCourseOverview}
+                />
+              )}
 
-            {/* Dedicated Profile Page */}
-            {activeView === 'profile' && (
-              <LearnerProfileView
-                user={user}
-                onNavigateSettings={() => handleSelectView('settings', '/learner/settings')}
-              />
-            )}
+              {/* Dedicated Profile Page */}
+              {activeView === 'profile' && (
+                <LearnerProfileView
+                  user={user}
+                  onNavigateSettings={() => handleSelectView('settings', '/learner/settings')}
+                />
+              )}
 
-            {/* Dedicated Settings Page */}
-            {activeView === 'settings' && (
-              <LearnerSettingsView user={user} />
-            )}
+              {/* Dedicated Settings Page */}
+              {activeView === 'settings' && (
+                <LearnerSettingsView user={user} />
+              )}
+            </Suspense>
           </div>
         </main>
       </div>
 
       {/* Course Rating Modal */}
       {ratingModalCourse && (
-        <CourseRatingModal
-          isOpen={Boolean(ratingModalCourse)}
-          course={ratingModalCourse}
-          initialRating={(() => {
-            const matchingEnrol = enrolments.find((e) => {
-              const cId = typeof e.courseId === 'object' ? e.courseId?._id : e.courseId;
-              return String(cId) === String(ratingModalCourse._id || ratingModalCourse.id);
-            });
-            if (matchingEnrol && matchingEnrol.rating) {
-              return {
-                rating: matchingEnrol.rating,
-                feedback: matchingEnrol.feedback || '',
-                tags: matchingEnrol.feedbackTags || []
-              };
-            }
-            return null;
-          })()}
-          onClose={() => setRatingModalCourse(null)}
-          onSubmit={handleRatingSubmit}
-        />
+        <Suspense fallback={null}>
+          <CourseRatingModal
+            isOpen={Boolean(ratingModalCourse)}
+            course={ratingModalCourse}
+            initialRating={(() => {
+              const matchingEnrol = enrolments.find((e) => {
+                const cId = typeof e.courseId === 'object' ? e.courseId?._id : e.courseId;
+                return String(cId) === String(ratingModalCourse._id || ratingModalCourse.id);
+              });
+              if (matchingEnrol && matchingEnrol.rating) {
+                return {
+                  rating: matchingEnrol.rating,
+                  feedback: matchingEnrol.feedback || '',
+                  tags: matchingEnrol.feedbackTags || []
+                };
+              }
+              return null;
+            })()}
+            onClose={() => setRatingModalCourse(null)}
+            onSubmit={handleRatingSubmit}
+          />
+        </Suspense>
       )}
 
       {/* Logout Confirmation Modal */}
-      <LogoutModal
-        isOpen={showLogoutModal}
-        onClose={() => setShowLogoutModal(false)}
-        onConfirm={handleLogout}
-      />
+      {showLogoutModal && (
+        <Suspense fallback={null}>
+          <LogoutModal
+            isOpen={showLogoutModal}
+            onClose={() => setShowLogoutModal(false)}
+            onConfirm={handleLogout}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

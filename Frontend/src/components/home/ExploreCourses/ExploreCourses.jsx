@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { API_BASE, BACKEND_URL } from '../../../config/api';
-
-const EXPLORE_CACHE_TTL_MS = 60 * 1000;
-let exploreCoursesCache = { courses: null, timestamp: 0 };
+import { trackedFetch } from '../../../lib/queryClient';
+import { useDebounce } from '../../../hooks/useDebounce';
+import { CoursePageSkeleton } from '../../common/Skeleton/SkeletonLoaders';
 import {
   BookOpen, Search, Sparkles, Tag, BarChart2, ArrowUpDown, ChevronRight, X
 } from 'lucide-react';
@@ -14,15 +15,14 @@ import { recordCourseReturnUrl } from '../../../utils/navigationHelper';
 
 export const ExploreCourses = () => {
   const { toast } = useToast();
-  const [courses, setCourses] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearch = useDebounce(searchQuery, 250);
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedLevel, setSelectedLevel] = useState('all');
   const [selectedStatus, setSelectedStatus] = useState('all');
   const [selectedPrice, setSelectedPrice] = useState('all');
   const [sortBy, setSortBy] = useState('relevant');
-  const [enrolledMap, setEnrolledMap] = useState({});
   const [bookmarksMap, setBookmarksMap] = useState({});
   const categoryScrollRef = useRef(null);
 
@@ -34,9 +34,6 @@ export const ExploreCourses = () => {
   };
 
   useEffect(() => {
-    fetchPublishedCourses();
-    fetchLearnerEnrolments();
-
     const handleUrlQuery = () => {
       const params = new URLSearchParams(window.location.search);
       const searchParam = params.get('search') || params.get('instructor');
@@ -54,45 +51,47 @@ export const ExploreCourses = () => {
     };
   }, []);
 
-  const fetchPublishedCourses = async () => {
-    setLoading(true);
-    try {
-      const response = await fetch(`${API_BASE}/courses/published`, { credentials: 'include' });
+  const { data: courses = [], isLoading: loading } = useQuery({
+    queryKey: ['courses', 'published'],
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const response = await trackedFetch(`${API_BASE}/courses/published`);
       const data = await response.json();
-      if (data.success) {
-        setCourses(data.courses || []);
-      }
-    } catch (err) {
-      console.error('Failed to fetch courses', err);
-    } finally {
-      setLoading(false);
+      return data.success && Array.isArray(data.courses) ? data.courses : [];
     }
-  };
+  });
 
-  const fetchLearnerEnrolments = async () => {
+  const token = typeof window !== 'undefined' ? sessionStorage.getItem('upskillr_token') : null;
+  const isLearner = (() => {
     try {
-      const token = sessionStorage.getItem('upskillr_token');
-      if (!token) return;
-      const storedUser = JSON.parse(sessionStorage.getItem('upskillr_user') || '{}');
-      if ((storedUser?.role || '').toLowerCase() !== 'learner') return;
-      const response = await fetch(`${API_BASE}/courses/learner/my-enrolments`, {
-        headers: { Authorization: `Bearer ${token}` },
-        credentials: 'include'
+      return (JSON.parse(sessionStorage.getItem('upskillr_user') || '{}')?.role || '').toLowerCase() === 'learner';
+    } catch {
+      return false;
+    }
+  })();
+
+  const { data: enrolmentsData = [] } = useQuery({
+    queryKey: ['learner', 'enrolments'],
+    enabled: Boolean(token && isLearner),
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const response = await trackedFetch(`${API_BASE}/courses/learner/my-enrolments`, {
+        headers: { Authorization: `Bearer ${token}` }
       });
       const data = await response.json();
-      if (data.success && data.enrolments) {
-        const map = {};
-        data.enrolments.forEach((e) => {
-          if (e.courseId && e.courseId._id) {
-            map[e.courseId._id] = true;
-          }
-        });
-        setEnrolledMap(map);
-      }
-    } catch (err) {
-      console.error('Failed to fetch enrolments', err);
+      return data.success && Array.isArray(data.enrolments) ? data.enrolments : [];
     }
-  };
+  });
+
+  const enrolledMap = useMemo(() => {
+    const map = {};
+    enrolmentsData.forEach((e) => {
+      if (e.courseId && e.courseId._id) {
+        map[e.courseId._id] = true;
+      }
+    });
+    return map;
+  }, [enrolmentsData]);
 
   const handleEnrol = async (courseId, courseTitle) => {
     const token = sessionStorage.getItem('upskillr_token');
@@ -117,7 +116,8 @@ export const ExploreCourses = () => {
       const data = await response.json();
       if (response.ok && data.success) {
         toast.success(data.message || `Successfully enrolled in ${courseTitle}!`);
-        setEnrolledMap((prev) => ({ ...prev, [courseId]: true }));
+        queryClient.invalidateQueries({ queryKey: ['learner', 'enrolments'] });
+        queryClient.invalidateQueries({ queryKey: ['learner', 'dashboardSummary'] });
         window.dispatchEvent(new Event('upskillr_points_updated'));
         const nextPath = '/learner/my-learning?tab=not_started';
         window.history.pushState({}, '', nextPath);
@@ -163,7 +163,7 @@ export const ExploreCourses = () => {
         selectedPrice === 'all' ||
         (selectedPrice === 'free' && priceVal === 0) ||
         (selectedPrice === 'paid' && priceVal > 0);
-      const q = searchQuery.trim().toLowerCase();
+      const q = debouncedSearch.trim().toLowerCase();
       const matchesSearch =
         !q ||
         (c.title || '').toLowerCase().includes(q) ||
@@ -335,7 +335,7 @@ export const ExploreCourses = () => {
 
         {/* Courses Cards Grid */}
         {loading ? (
-          <div className="loading-workspace-spinner">Loading courses...</div>
+          <CoursePageSkeleton />
         ) : filteredCourses.length === 0 ? (
           <div className="empty-courses-card" style={{ marginTop: '2rem' }}>
             <BookOpen size={32} />

@@ -1,8 +1,11 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, ChevronRight } from 'lucide-react';
 import { CourseCard } from '../../common/CourseCard/CourseCard';
+import { CoursePageSkeleton } from '../../common/Skeleton/SkeletonLoaders';
 import { useToast } from '../../../context/ToastContext';
 import { API_BASE } from '../../../config/api';
+import { trackedFetch } from '../../../lib/queryClient';
 import './LearnerExploreView.css';
 
 export const LearnerExploreView = ({
@@ -11,8 +14,6 @@ export const LearnerExploreView = ({
   onNavigateToCourse
 }) => {
   const { toast } = useToast();
-  const [courses, setCourses] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedLevel, setSelectedLevel] = useState('All');
   const [enrollingId, setEnrollingId] = useState(null);
@@ -29,24 +30,15 @@ export const LearnerExploreView = ({
     );
   }, [enrolments]);
 
-  const fetchCourses = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetch(`${API_BASE}/courses/published`);
+  const { data: courses = [], isLoading: loading } = useQuery({
+    queryKey: ['courses', 'published'],
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const res = await trackedFetch(`${API_BASE}/courses/published`);
       const data = await res.json();
-      if (data.success && Array.isArray(data.courses)) {
-        setCourses(data.courses);
-      }
-    } catch (err) {
-      console.error('Failed to load published courses:', err);
-    } finally {
-      setLoading(false);
+      return data.success && Array.isArray(data.courses) ? data.courses : [];
     }
-  }, []);
-
-  useEffect(() => {
-    fetchCourses();
-  }, [fetchCourses]);
+  });
 
   // Extract unique categories from published courses
   const categories = useMemo(() => {
@@ -138,7 +130,7 @@ export const LearnerExploreView = ({
       </div>
 
       {loading ? (
-        <div className="explore-loading">Loading available courses...</div>
+        <CoursePageSkeleton />
       ) : availableCourses.length === 0 ? (
         <div className="explore-empty-card">
           <div className="explore-empty-icon" aria-hidden="true">

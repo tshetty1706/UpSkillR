@@ -35,5 +35,8 @@ const weeklyContestSchema = new mongoose.Schema(
 );
 
 weeklyContestSchema.index({ status: 1, startTime: 1, endTime: 1 });
+weeklyContestSchema.index({ status: 1, createdAt: -1 });
+weeklyContestSchema.index({ status: 1, rewardsProcessed: 1 });
+weeklyContestSchema.index({ status: 1, endTime: -1 });
 
 module.exports = mongoose.model('WeeklyContest', weeklyContestSchema, 'weekly_contests');

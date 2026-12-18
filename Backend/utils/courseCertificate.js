@@ -35,33 +35,45 @@ const buildLearnerCertificatesPayload = async ({
   const [issuedCerts, completedEnrolments] = await Promise.all([
     Certificate.find({ learnerId })
       .populate('courseId', 'title thumbnail category instructorName certificate certificateSettings')
-      .sort({ issuedAt: -1 }),
+      .sort({ issuedAt: -1 })
+      .lean(),
     Enrolment.find({
       learnerId,
       $or: [{ status: 'completed' }, { progressPercentage: { $gte: 100 } }]
-    }).populate('courseId', 'title thumbnail category certificate certificateSettings instructorName instructorId')
+    })
+      .select('courseId completedAt lastAccessedAt')
+      .populate('courseId', 'title thumbnail category certificate certificateSettings instructorName instructorId')
+      .lean()
   ]);
 
   const issuedCourseIds = new Set(issuedCerts.map((c) => String(c.courseId?._id || c.courseId)));
 
-  for (const enr of completedEnrolments) {
-    if (!enr.courseId) continue;
-    const cIdStr = String(enr.courseId._id || enr.courseId);
-    if (isCourseCertificateEnabled(enr.courseId) && !issuedCourseIds.has(cIdStr)) {
-      if (typeof issueCourseCertificate === 'function') {
-        try {
-          const newCert = await issueCourseCertificate({
+  if (typeof issueCourseCertificate === 'function') {
+    const missingEnrolments = completedEnrolments.filter((enr) => {
+      if (!enr.courseId) return false;
+      const cIdStr = String(enr.courseId._id || enr.courseId);
+      return isCourseCertificateEnabled(enr.courseId) && !issuedCourseIds.has(cIdStr);
+    });
+
+    if (missingEnrolments.length > 0) {
+      const issuedResults = await Promise.all(
+        missingEnrolments.map((enr) =>
+          issueCourseCertificate({
             course: enr.courseId,
             enrolment: enr,
             learnerId,
             learnerUser
-          });
-          if (newCert) {
-            issuedCerts.push(newCert);
-            issuedCourseIds.add(cIdStr);
-          }
-        } catch (genErr) {
-          console.warn('Auto-issuing certificate for completed course error:', genErr.message);
+          }).catch((genErr) => {
+            console.warn('Auto-issuing certificate for completed course error:', genErr.message);
+            return null;
+          })
+        )
+      );
+      for (const newCert of issuedResults) {
+        if (newCert) {
+          const cObj = newCert.toObject ? newCert.toObject() : newCert;
+          issuedCerts.push(cObj);
+          issuedCourseIds.add(String(cObj.courseId?._id || cObj.courseId));
         }
       }
     }

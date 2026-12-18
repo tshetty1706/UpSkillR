@@ -71,5 +71,8 @@ const instructorMessageSchema = new mongoose.Schema(
 );
 
 instructorMessageSchema.index({ instructorId: 1, createdAt: -1 });
+instructorMessageSchema.index({ senderRole: 1, deletedByAdmin: 1, createdAt: -1 });
+instructorMessageSchema.index({ instructorId: 1, deletedByInstructor: 1, isReadByInstructor: 1, createdAt: -1 });
+instructorMessageSchema.index({ instructorId: 1, deletedByAdmin: 1, createdAt: -1 });
 
 module.exports = mongoose.model('InstructorMessage', instructorMessageSchema, 'instructor_messages');

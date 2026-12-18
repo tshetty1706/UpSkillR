@@ -18,6 +18,7 @@ const courseController = require('../controller/courseController');
 
 // Profile & Stats Routes
 router.get('/me', learnerController.getLearnerProfileAndStats);
+router.get('/me/dashboard-summary', learnerController.getLearnerDashboardSummary);
 router.patch('/me', learnerController.updateLearnerProfile);
 router.put('/me', learnerController.updateLearnerProfile);
 router.get('/me/check-username', learnerController.checkUsernameAvailability);

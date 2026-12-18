@@ -28,6 +28,8 @@ import {
 import { CourseThumbnail } from '../../common/CourseThumbnail';
 import { useToast } from '../../../context/ToastContext';
 import { API_BASE } from '../../../config/api';
+import { trackedFetch } from '../../../lib/queryClient';
+import { useDebounce } from '../../../hooks/useDebounce';
 import { recordCourseReturnUrl } from '../../../utils/navigationHelper';
 import { useFolders, validateFolderName } from '../../../hooks/useFolders';
 import './LearnerBookmarksView.css';
@@ -528,7 +530,11 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
   const [selectedCourseId, setSelectedCourseId] = useState('all');
   const [selectedFolderId, setSelectedFolderId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearchQuery = useDebounce(searchQuery, 250);
   const [notesSubFilter, setNotesSubFilter] = useState('all'); // 'all' | 'personal' | 'lessons'
+  const [bookmarksPagination, setBookmarksPagination] = useState({ page: 1, hasMore: false });
+  const [notesPagination, setNotesPagination] = useState({ page: 1, hasMore: false });
+  const [loadingMore, setLoadingMore] = useState(false);
 
   // ─── Modal States ───
   const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
@@ -551,9 +557,9 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
 
     try {
       const [bmRes, notesRes, coursesRes] = await Promise.all([
-        fetch(`${API_BASE}/learners/me/bookmarks`, { headers, credentials: 'include' }),
-        fetch(`${API_BASE}/learners/me/notes`, { headers, credentials: 'include' }),
-        fetch(`${API_BASE}/learners/me/library/courses`, { headers, credentials: 'include' }),
+        trackedFetch(`${API_BASE}/learners/me/bookmarks?page=1&limit=40`, { headers }),
+        trackedFetch(`${API_BASE}/learners/me/notes?page=1&limit=40`, { headers }),
+        trackedFetch(`${API_BASE}/learners/me/library/courses`, { headers }),
         refreshFolders()
       ]);
 
@@ -565,9 +571,17 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
 
       if (bmData.success && Array.isArray(bmData.bookmarks)) {
         setBookmarks(bmData.bookmarks);
+        setBookmarksPagination({
+          page: bmData.pagination?.page || 1,
+          hasMore: Boolean(bmData.pagination?.hasMore)
+        });
       }
       if (notesData.success && Array.isArray(notesData.notes)) {
         setNotes(notesData.notes);
+        setNotesPagination({
+          page: notesData.pagination?.page || 1,
+          hasMore: Boolean(notesData.pagination?.hasMore)
+        });
       }
       if (coursesData.success && Array.isArray(coursesData.courses)) {
         setEnrolledCourses(coursesData.courses);
@@ -579,6 +593,60 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
       setLoading(false);
     }
   }, [toast, refreshFolders]);
+
+  const handleLoadMoreLibrary = useCallback(async () => {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    const token = sessionStorage.getItem('upskillr_token');
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+
+    try {
+      const tasks = [];
+      if (bookmarksPagination.hasMore) {
+        tasks.push(
+          trackedFetch(`${API_BASE}/learners/me/bookmarks?page=${bookmarksPagination.page + 1}&limit=40`, { headers })
+            .then((r) => r.json())
+            .then((data) => ({ kind: 'bookmarks', data }))
+        );
+      }
+      if (notesPagination.hasMore) {
+        tasks.push(
+          trackedFetch(`${API_BASE}/learners/me/notes?page=${notesPagination.page + 1}&limit=40`, { headers })
+            .then((r) => r.json())
+            .then((data) => ({ kind: 'notes', data }))
+        );
+      }
+      const results = await Promise.all(tasks);
+      for (const res of results) {
+        if (res.kind === 'bookmarks' && res.data?.success && Array.isArray(res.data.bookmarks)) {
+          setBookmarks((prev) => {
+            const seen = new Set(prev.map((p) => String(p._id)));
+            const fresh = res.data.bookmarks.filter((b) => !seen.has(String(b._id)));
+            return [...prev, ...fresh];
+          });
+          setBookmarksPagination({
+            page: res.data.pagination?.page || bookmarksPagination.page + 1,
+            hasMore: Boolean(res.data.pagination?.hasMore)
+          });
+        }
+        if (res.kind === 'notes' && res.data?.success && Array.isArray(res.data.notes)) {
+          setNotes((prev) => {
+            const seen = new Set(prev.map((p) => String(p._id)));
+            const fresh = res.data.notes.filter((n) => !seen.has(String(n._id)));
+            return [...prev, ...fresh];
+          });
+          setNotesPagination({
+            page: res.data.pagination?.page || notesPagination.page + 1,
+            hasMore: Boolean(res.data.pagination?.hasMore)
+          });
+        }
+      }
+    } catch (err) {
+      toast.error('Failed to load more library items.');
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loadingMore, bookmarksPagination, notesPagination, toast]);
 
   useEffect(() => {
     fetchLibraryData();
@@ -911,9 +979,9 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
       rawItems = rawItems.filter((it) => !(it.folderId?._id || it.folderId));
     }
 
-    // 3. Search Query
-    if (searchQuery.trim()) {
-      const query = searchQuery.trim().toLowerCase();
+    // 3. Search Query (debounced for smoother filtering on large libraries)
+    if (debouncedSearchQuery.trim()) {
+      const query = debouncedSearchQuery.trim().toLowerCase();
       rawItems = rawItems.filter((it) => {
         const titleMatch = (it.title || '').toLowerCase().includes(query);
         const courseMatch = (it.courseTitle || '').toLowerCase().includes(query);
@@ -941,7 +1009,7 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
     notesSubFilter,
     selectedCourseId,
     selectedFolderId,
-    searchQuery
+    debouncedSearchQuery
   ]);
 
   // Active Folder Object (if any)
@@ -1389,7 +1457,8 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
             </div>
           )
         ) : (
-          /* ─── RESOURCE CARDS GRID ─── */
+          <>
+          {/* ─── RESOURCE CARDS GRID ─── */}
           <div className="library-items-grid">
             {activeTab === 'all' && !selectedFolderId && folders.map((folder) => (
               <div key={`folder-${folder._id}`} className="folder-card-item">
@@ -1747,7 +1816,7 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
                       <span>Quiz</span>
                     </span>
                     {folderName && (
-                      <span className="card-folder-badge" style={{ color: folderColor }}>
+                      <span className="card-folder-badge" style={{ color: 'var(--brand-primary, #10b981)' }}>
                         <Folder size={12} />
                         <span>{folderName}</span>
                       </span>
@@ -1836,6 +1905,20 @@ export const LearnerBookmarksView = ({ onNavigate, onExploreCourses }) => {
               );
             })}
           </div>
+          {(bookmarksPagination.hasMore || notesPagination.hasMore) && (
+            <div style={{ display: 'flex', justifyContent: 'center', marginTop: '20px' }}>
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={handleLoadMoreLibrary}
+                disabled={loadingMore}
+                style={{ minHeight: '44px', padding: '10px 24px' }}
+              >
+                {loadingMore ? 'Loading more...' : 'Load More Library Items'}
+              </button>
+            </div>
+          )}
+        </>
         )}
       </main>
 

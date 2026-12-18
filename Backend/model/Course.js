@@ -272,6 +272,9 @@ courseSchema.pre('save', async function () {
 });
 
 courseSchema.index({ instructorId: 1, status: 1 });
+courseSchema.index({ instructorId: 1, updatedAt: -1 });
 courseSchema.index({ status: 1, createdAt: -1 });
+courseSchema.index({ updatedAt: -1, createdAt: -1 });
+courseSchema.index({ status: 1, state: 1, instructorId: 1 });
 
 module.exports = mongoose.model('Course', courseSchema, 'courses');

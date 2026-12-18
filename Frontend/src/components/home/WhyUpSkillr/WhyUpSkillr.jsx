@@ -45,6 +45,10 @@ export const WhyUpSkillr = () => {
           <img
             src={HomePageLearning}
             alt="Learners studying on UpSkillr"
+            width={420}
+            height={320}
+            loading="lazy"
+            decoding="async"
             className="why-illustration-img"
           />
         </div>

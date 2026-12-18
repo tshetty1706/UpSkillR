@@ -132,6 +132,7 @@ const bookmarkSchema = new mongoose.Schema({
 // Unified ownership, folder lookup, and note retrieval indexes
 bookmarkSchema.index({ learnerId: 1, type: 1 });
 bookmarkSchema.index({ learnerId: 1, type: 1, folderId: 1 });
+bookmarkSchema.index({ learnerId: 1, type: 1, courseId: 1, updatedAt: -1 });
 bookmarkSchema.index({ learnerId: 1, type: 1, updatedAt: -1 });
 bookmarkSchema.index({ learnerId: 1, folderId: 1 });
 

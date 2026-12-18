@@ -13,6 +13,8 @@ const {
   streamDocumentToResponse,
   resolveSafeAvatarUrl
 } = require('../utils/documentProxyHelper');
+const { runInBackground } = require('../utils/asyncSideEffects');
+const { appCache } = require('../utils/memoryCache');
 const InactivityConfig = require('../model/InactivityConfig');
 const {
   getInactivityThreshold,
@@ -135,46 +137,42 @@ exports.getApplications = async (req, res) => {
     const rawApps = await InstructorApplication.find({
       applicationStatus: { $in: ACTIVE_APP_STATUSES }
     })
-      .populate('instructorId', 'fullName email username avatar designation bio keySkills accountStatus isVerified createdAt')
+      .select('instructorId fullName email username avatar designation bio keySkills accountStatus isVerified applicationStatus submittedAt updatedAt createdAt')
+      .populate('instructorId', 'fullName email username avatar designation accountStatus isVerified createdAt')
       .sort({ submittedAt: -1, updatedAt: -1 })
       .lean();
 
-    const applications = await Promise.all(
-      rawApps.map(async (app) => {
-        const safeAvatar = await resolveSafeAvatarUrl(app.instructorId?.avatar || app.avatar || '');
-        const normalizedStatus = normalizePendingStatus(app.applicationStatus);
-        const instructorData = app.instructorId || {
-          _id: app._id,
-          fullName: app.fullName,
-          email: app.email,
-          username: app.username,
-          designation: app.designation,
-          bio: app.bio,
-          keySkills: app.keySkills,
-          accountStatus: 'active',
-          isVerified: app.isVerified,
-          createdAt: app.createdAt
-        };
-        return {
-          ...app,
-          normalizedStatus,
-          instructorId: {
-            ...instructorData,
-            avatar: safeAvatar
-          }
-        };
-      })
-    );
+    const mapped = rawApps.map((app) => {
+      const normalizedStatus = normalizePendingStatus(app.applicationStatus);
+      const instructorData = app.instructorId || {
+        _id: app._id,
+        fullName: app.fullName,
+        email: app.email,
+        username: app.username,
+        designation: app.designation,
+        bio: app.bio,
+        keySkills: app.keySkills,
+        accountStatus: 'active',
+        isVerified: app.isVerified,
+        createdAt: app.createdAt
+      };
+      return {
+        ...app,
+        normalizedStatus,
+        rawAvatar: app.instructorId?.avatar || app.avatar || '',
+        instructorId: instructorData
+      };
+    });
 
     const counts = {
-      all: applications.length,
-      pending: applications.filter((a) => a.normalizedStatus === 'pending').length,
-      changes_requested: applications.filter((a) => a.normalizedStatus === 'changes_requested').length
+      all: mapped.length,
+      pending: mapped.filter((a) => a.normalizedStatus === 'pending').length,
+      changes_requested: mapped.filter((a) => a.normalizedStatus === 'changes_requested').length
     };
 
     const statusParam = (req.query.status || 'all').trim();
     const searchParam = (req.query.search || '').trim().toLowerCase();
-    const filtered = applications.filter((a) => {
+    const filtered = mapped.filter((a) => {
       const matchesStatus = statusParam === 'all' || a.normalizedStatus === statusParam;
       const matchesSearch =
         !searchParam ||
@@ -187,7 +185,17 @@ exports.getApplications = async (req, res) => {
     const pageSize = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
     const totalRecords = filtered.length;
     const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
-    const pagedApplications = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+    const pageSlice = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+    const pagedApplications = await Promise.all(
+      pageSlice.map(async ({ rawAvatar, ...app }) => ({
+        ...app,
+        instructorId: {
+          ...app.instructorId,
+          avatar: await resolveSafeAvatarUrl(rawAvatar)
+        }
+      }))
+    );
 
     return res.status(200).json({
       success: true,
@@ -474,48 +482,85 @@ exports.requestChanges = async (req, res) => {
 exports.getApprovedInstructors = async (req, res) => {
   try {
     const approvedApps = await InstructorApplication.find({ applicationStatus: 'approved' })
+      .select('instructorId fullName email avatar designation keySkills coursesExpertise.primaryCategory personalInfo.professionalTitle approvedAt submittedAt updatedAt')
       .populate(
         'instructorId',
-        'fullName email avatar designation bio keySkills isVerified accountStatus pausedAt approvedAt createdAt'
+        'fullName email avatar designation keySkills isVerified accountStatus pausedAt approvedAt createdAt'
       )
       .sort({ approvedAt: -1, updatedAt: -1 })
       .lean();
 
     const validApproved = approvedApps.filter((app) => app.instructorId);
-    const instructorIds = validApproved.map((app) => app.instructorId._id);
 
-    const [courseCounts, messageCounts] = await Promise.all([
-      Course.aggregate([
-        { $match: { instructorId: { $in: instructorIds } } },
-        {
-          $group: {
-            _id: '$instructorId',
-            totalCourses: { $sum: 1 },
-            publishedCourses: {
-              $sum: { $cond: [{ $eq: ['$status', 'published'] }, 1, 0] }
+    const mapped = validApproved.map((app) => {
+      const inst = app.instructorId;
+      return {
+        app,
+        inst,
+        accountStatus: inst.accountStatus || 'active',
+        fullName: app.fullName || inst.fullName || '',
+        email: app.email || inst.email || ''
+      };
+    });
+
+    const counts = {
+      all: mapped.length,
+      active: mapped.filter((i) => i.accountStatus !== 'paused').length,
+      paused: mapped.filter((i) => i.accountStatus === 'paused').length
+    };
+
+    const statusParam = (req.query.status || 'all').trim();
+    const searchParam = (req.query.search || '').trim().toLowerCase();
+    const filtered = mapped.filter((i) => {
+      const acctStatus = i.accountStatus === 'paused' ? 'paused' : 'active';
+      const matchesStatus = statusParam === 'all' || acctStatus === statusParam;
+      const matchesSearch =
+        !searchParam ||
+        i.fullName.toLowerCase().includes(searchParam) ||
+        i.email.toLowerCase().includes(searchParam);
+      return matchesStatus && matchesSearch;
+    });
+
+    const currentPage = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const pageSize = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
+    const totalRecords = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
+    const pageSlice = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+    const pageInstructorIds = pageSlice.map((entry) => entry.inst._id);
+    const [courseCounts, messageCounts] = pageInstructorIds.length > 0
+      ? await Promise.all([
+          Course.aggregate([
+            { $match: { instructorId: { $in: pageInstructorIds } } },
+            {
+              $group: {
+                _id: '$instructorId',
+                totalCourses: { $sum: 1 },
+                publishedCourses: {
+                  $sum: { $cond: [{ $eq: ['$status', 'published'] }, 1, 0] }
+                }
+              }
             }
-          }
-        }
-      ]),
-      InstructorMessage.aggregate([
-        { $match: { instructorId: { $in: instructorIds } } },
-        { $group: { _id: '$instructorId', messageCount: { $sum: 1 } } }
-      ])
-    ]);
+          ]),
+          InstructorMessage.aggregate([
+            { $match: { instructorId: { $in: pageInstructorIds } } },
+            { $group: { _id: '$instructorId', messageCount: { $sum: 1 } } }
+          ])
+        ])
+      : [[], []];
 
     const courseMap = new Map(courseCounts.map((c) => [String(c._id), c]));
     const msgMap = new Map(messageCounts.map((m) => [String(m._id), m.messageCount]));
 
-    const instructors = await Promise.all(
-      validApproved.map(async (app) => {
-        const inst = app.instructorId;
+    const pagedInstructors = await Promise.all(
+      pageSlice.map(async ({ app, inst, accountStatus, fullName, email }) => {
         const safeAvatar = await resolveSafeAvatarUrl(app.avatar || inst.avatar || '');
         const cStats = courseMap.get(String(inst._id)) || { totalCourses: 0, publishedCourses: 0 };
         return {
           _id: inst._id,
           applicationId: app._id,
-          fullName: app.fullName || inst.fullName || '',
-          email: app.email || inst.email || '',
+          fullName,
+          email,
           avatar: safeAvatar,
           designation: app.designation || inst.designation || app.personalInfo?.professionalTitle || '',
           keySkills: Array.isArray(app.keySkills) && app.keySkills.length > 0
@@ -523,7 +568,7 @@ exports.getApprovedInstructors = async (req, res) => {
             : (Array.isArray(inst.keySkills) ? inst.keySkills : []),
           primaryCategory: app.coursesExpertise?.primaryCategory || '',
           applicationStatus: 'approved',
-          accountStatus: inst.accountStatus || 'active',
+          accountStatus,
           pausedAt: inst.pausedAt || null,
           joinedDate: app.approvedAt || inst.approvedAt || app.submittedAt || inst.createdAt,
           totalCourses: cStats.totalCourses,
@@ -532,30 +577,6 @@ exports.getApprovedInstructors = async (req, res) => {
         };
       })
     );
-
-    const counts = {
-      all: instructors.length,
-      active: instructors.filter((i) => i.accountStatus !== 'paused').length,
-      paused: instructors.filter((i) => i.accountStatus === 'paused').length
-    };
-
-    const statusParam = (req.query.status || 'all').trim();
-    const searchParam = (req.query.search || '').trim().toLowerCase();
-    const filtered = instructors.filter((i) => {
-      const acctStatus = i.accountStatus === 'paused' ? 'paused' : 'active';
-      const matchesStatus = statusParam === 'all' || acctStatus === statusParam;
-      const matchesSearch =
-        !searchParam ||
-        (i.fullName || '').toLowerCase().includes(searchParam) ||
-        (i.email || '').toLowerCase().includes(searchParam);
-      return matchesStatus && matchesSearch;
-    });
-
-    const currentPage = Math.max(1, parseInt(req.query.page, 10) || 1);
-    const pageSize = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
-    const totalRecords = filtered.length;
-    const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
-    const pagedInstructors = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
     return res.status(200).json({
       success: true,
@@ -648,14 +669,16 @@ exports.sendMessageToInstructor = async (req, res) => {
     });
 
     const Notification = require('../model/Notification');
-    await Notification.create({
-      recipientId: instructor._id,
-      type: 'ADMIN_MESSAGE',
-      section: 'general',
-      referenceId: String(createdMessage._id),
-      title: subject ? `Message from Admin: ${subject}` : 'New Message from Admin',
-      message: messageText.slice(0, 160)
-    }).catch((err) => console.warn('Admin message notification error:', err.message));
+    runInBackground('sendMessageToInstructor-notification', async () => {
+      await Notification.create({
+        recipientId: instructor._id,
+        type: 'ADMIN_MESSAGE',
+        section: 'general',
+        referenceId: String(createdMessage._id),
+        title: subject ? `Message from Admin: ${subject}` : 'New Message from Admin',
+        message: messageText.slice(0, 160)
+      });
+    });
 
     let emailSent = false;
     let emailError = '';
@@ -822,14 +845,17 @@ exports.pauseInstructorAccount = async (req, res) => {
       const pauseMessage = reason
         ? `Your UpSkillr instructor account has been paused by ${adminName}. Reason: ${reason}`
         : `Your UpSkillr instructor account has been paused by ${adminName}.`;
-      await sendInstructorAdminMessageEmail({
-        to: recipientEmail,
-        fullName: instructor.fullName || application.fullName,
-        subject: 'Your UpSkillr Instructor Account Has Been Paused',
-        message: pauseMessage,
-        sentAt: now
-      }).catch((err) => console.warn('Pause instructor email error:', err.message));
+      runInBackground('pauseInstructorAccount-email', async () => {
+        await sendInstructorAdminMessageEmail({
+          to: recipientEmail,
+          fullName: instructor.fullName || application.fullName,
+          subject: 'Your UpSkillr Instructor Account Has Been Paused',
+          message: pauseMessage,
+          sentAt: now
+        });
+      });
     }
+    appCache.invalidatePrefix('admin:overview:');
 
     const detail = await formatHydratedDetail(application, instructor);
     return res.status(200).json({
@@ -890,14 +916,17 @@ exports.resumeInstructorAccount = async (req, res) => {
     const recipientEmail = instructor.email || application.email;
     if (recipientEmail) {
       const resumeMessage = `Your UpSkillr instructor account has been resumed by ${adminName}. Your dashboard access has been restored.`;
-      await sendInstructorAdminMessageEmail({
-        to: recipientEmail,
-        fullName: instructor.fullName || application.fullName,
-        subject: 'Your UpSkillr Instructor Account Has Been Resumed',
-        message: resumeMessage,
-        sentAt: now
-      }).catch((err) => console.warn('Resume instructor email error:', err.message));
+      runInBackground('resumeInstructorAccount-email', async () => {
+        await sendInstructorAdminMessageEmail({
+          to: recipientEmail,
+          fullName: instructor.fullName || application.fullName,
+          subject: 'Your UpSkillr Instructor Account Has Been Resumed',
+          message: resumeMessage,
+          sentAt: now
+        });
+      });
     }
+    appCache.invalidatePrefix('admin:overview:');
 
     const detail = await formatHydratedDetail(application, instructor);
     return res.status(200).json({

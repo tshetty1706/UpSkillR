@@ -8,6 +8,7 @@ const QuizAttempt = mongoose.models.QuizAttempt || require('../model/QuizAttempt
 const AssessmentAttempt = mongoose.models.AssessmentAttempt || require('../model/AssessmentAttempt');
 const Bookmark = mongoose.models.Bookmark || require('../model/Bookmark');
 const PointTransaction = mongoose.models.PointTransaction || require('../model/PointTransaction');
+const { appCache } = require('../utils/memoryCache');
 
 /**
  * Log a single learner activity with automatic deduplication
@@ -66,23 +67,70 @@ const logLearnerActivity = async (learnerId, activityData) => {
  * Synchronize/backfill historical records from existing database collections
  * Guarantees zero fake records and zero duplicates.
  */
-const syncLearnerActivities = async (learnerId) => {
+const syncLearnerActivities = async (learnerId, { force = false } = {}) => {
   if (!learnerId) return;
+
+  const lIdStr = learnerId.toString();
+  const syncCacheKey = `activity-sync:${lIdStr}`;
+  if (!force && appCache.get(syncCacheKey)) {
+    return;
+  }
+  appCache.set(syncCacheKey, true, 60 * 1000);
 
   try {
     const ops = [];
-    const lIdStr = learnerId.toString();
     const lIdObj = new mongoose.Types.ObjectId(lIdStr);
 
-    // 1. Enrolments: Course Enrolled & Course Completed
-    const Enrolment = mongoose.models.Enrolment || require('../model/Enrolment');
-    const enrolments = await Enrolment.find({
-      $or: [{ learnerId: lIdStr }, { learnerId: lIdObj }]
-    }).populate('courseId', 'title modules').lean();
+    const [enrolments, submissions, assessmentAttempts, certs, bookmarksAndNotes, transactions, learnerDoc] = await Promise.all([
+      Enrolment.find({ $or: [{ learnerId: lIdStr }, { learnerId: lIdObj }] })
+        .select('_id courseId courseTitle status progressPercentage completedLessons videoWatchData enrolledAt completedAt lastAccessedAt updatedAt createdAt')
+        .lean(),
+      QuizAttempt.find({ $or: [{ learnerId: lIdStr }, { learnerId: lIdObj }] })
+        .select('_id courseId quizTitle moduleId lessonId attemptNumber totalScore maxScore percentage gradeResult submittedAt createdAt')
+        .lean(),
+      AssessmentAttempt.find({
+        $or: [{ learnerId: lIdStr }, { learnerId: lIdObj }],
+        submissionStatus: { $in: ['submitted', 'timed_out'] }
+      })
+        .select('_id courseId assessmentTitle attemptType attemptNumber obtainedMarks totalMarks percentage resultStatus submittedAt createdAt')
+        .lean(),
+      Certificate.find({ $or: [{ learnerId: lIdStr }, { learnerId: lIdObj }] })
+        .select('_id courseId courseNameSnapshot certificateId issueDate completionDate createdAt')
+        .lean(),
+      Bookmark.find({
+        $or: [{ learnerId: lIdStr }, { learnerId: lIdObj }],
+        type: { $in: ['bookmark', 'note'] }
+      })
+        .select('_id type title courseId courseTitle moduleId moduleTitle lessonId lessonTitle resourceType createdAt')
+        .lean(),
+      PointTransaction.find({ $or: [{ learnerId: lIdStr }, { learnerId: lIdObj }] })
+        .select('_id type description points createdAt')
+        .lean(),
+      Learner.findById(learnerId).select('badges createdAt').lean()
+    ]);
+
+    const courseIdsToFetch = Array.from(
+      new Set([
+        ...enrolments.map((e) => e.courseId && String(e.courseId)),
+        ...submissions.map((s) => s.courseId && String(s.courseId)),
+        ...assessmentAttempts.map((a) => a.courseId && String(a.courseId))
+      ].filter((id) => id && mongoose.Types.ObjectId.isValid(id)))
+    );
+
+    const hasEnrolCompletedLessons = enrolments.some((e) => Array.isArray(e.completedLessons) && e.completedLessons.length > 0);
+    const courseSelect = hasEnrolCompletedLessons
+      ? '_id title modules._id modules.title modules.lessons._id modules.lessons.title'
+      : '_id title';
+
+    const courseDocs = courseIdsToFetch.length > 0
+      ? await Course.find({ _id: { $in: courseIdsToFetch } }).select(courseSelect).lean()
+      : [];
+    const courseMap = new Map(courseDocs.map((c) => [String(c._id), c]));
 
     enrolments.forEach((enr) => {
-      const cId = enr.courseId?._id || enr.courseId;
-      const cTitle = enr.courseTitle || enr.courseId?.title || 'Course';
+      const cId = enr.courseId;
+      const cDoc = cId ? courseMap.get(String(cId)) : null;
+      const cTitle = enr.courseTitle || cDoc?.title || 'Course';
 
       // Course Enrolled
       const enrolledDate = enr.enrolledAt || enr.createdAt || new Date();
@@ -138,12 +186,12 @@ const syncLearnerActivities = async (learnerId) => {
       }
 
       // Lessons Completed from enrolment.completedLessons
-      if (Array.isArray(enr.completedLessons) && enr.courseId?.modules) {
-        enr.courseId.modules.forEach((mod, mIdx) => {
+      if (Array.isArray(enr.completedLessons) && enr.completedLessons.length > 0 && cDoc?.modules) {
+        const doneSet = new Set(enr.completedLessons.map((c) => String(c)));
+        cDoc.modules.forEach((mod, mIdx) => {
           (mod.lessons || []).forEach((les, lIdx) => {
-            const lIdStr = String(les._id);
-            const isLesDone = enr.completedLessons.some(c => String(c) === lIdStr);
-            if (isLesDone) {
+            const lesIdStr = String(les._id);
+            if (doneSet.has(lesIdStr)) {
               ops.push({
                 updateOne: {
                   filter: {
@@ -163,7 +211,7 @@ const syncLearnerActivities = async (learnerId) => {
                       moduleTitle: mod.title || `Module ${mIdx + 1}`,
                       lessonId: les._id,
                       lessonTitle: les.title || `Lesson ${lIdx + 1}`,
-                      referenceId: `lesson_${enr._id}_${lIdStr}`,
+                      referenceId: `lesson_${enr._id}_${lesIdStr}`,
                       points: 5,
                       createdAt: new Date(enr.lastAccessedAt || enr.updatedAt || enr.createdAt || new Date())
                     }
@@ -215,16 +263,11 @@ const syncLearnerActivities = async (learnerId) => {
     });
 
     // 2. Quiz Submissions (official + retakes from quiz_attempts)
-    const QuizAttemptModel = mongoose.models.QuizAttempt || require('../model/QuizAttempt');
-    const submissions = await QuizAttemptModel.find({
-      $or: [{ learnerId: lIdStr }, { learnerId: lIdObj }]
-    }).populate('courseId', 'title').lean();
-
     submissions.forEach((sub) => {
       const isRetake = (sub.attemptNumber || 1) > 1;
       const type = isRetake ? 'quiz_retaken' : 'quiz_attempted';
       const qTitle = sub.quizTitle || 'Quiz Knowledge Check';
-      const cTitle = sub.courseId?.title || 'Course';
+      const cTitle = (sub.courseId ? courseMap.get(String(sub.courseId))?.title : null) || 'Course';
       const pct = Math.round(sub.percentage || 0);
       const scoreStr = `${sub.totalScore ?? 0}/${sub.maxScore ?? 0} (${pct}%)`;
 
@@ -241,7 +284,7 @@ const syncLearnerActivities = async (learnerId) => {
               activityType: type,
               title: isRetake ? `Quiz Retaken (Attempt #${sub.attemptNumber})` : 'Quiz Attempted',
               description: `Completed "${qTitle}" with score ${scoreStr}`,
-              courseId: sub.courseId?._id || sub.courseId,
+              courseId: sub.courseId,
               courseTitle: cTitle,
               moduleId: sub.moduleId || null,
               lessonId: sub.lessonId || null,
@@ -264,16 +307,11 @@ const syncLearnerActivities = async (learnerId) => {
     });
 
     // Also ensure assessment attempts (official + retakes) are synced from assessment_attempts
-    const assessmentAttempts = await AssessmentAttempt.find({
-      $or: [{ learnerId: lIdStr }, { learnerId: lIdObj }],
-      submissionStatus: { $in: ['submitted', 'timed_out'] }
-    }).populate('courseId', 'title').lean();
-
     assessmentAttempts.forEach((att) => {
       const isRetake = att.attemptType === 'RETAKE' || (att.attemptNumber || 1) > 1;
       const type = isRetake ? 'assessment_retaken' : 'assessment_attempted';
       const aTitle = att.assessmentTitle || 'Course Assessment';
-      const cTitle = att.courseId?.title || 'Course';
+      const cTitle = (att.courseId ? courseMap.get(String(att.courseId))?.title : null) || 'Course';
       const pct = Math.round(att.percentage || 0);
       ops.push({
         updateOne: {
@@ -288,7 +326,7 @@ const syncLearnerActivities = async (learnerId) => {
               activityType: type,
               title: isRetake ? `Assessment Retaken (Attempt #${att.attemptNumber})` : 'Assessment Completed',
               description: `Completed "${aTitle}" with score ${att.obtainedMarks ?? 0}/${att.totalMarks ?? 0} (${pct}%)`,
-              courseId: att.courseId?._id || att.courseId,
+              courseId: att.courseId,
               courseTitle: cTitle,
               lessonTitle: aTitle,
               referenceId: `assessment_att_${att._id}`,
@@ -310,11 +348,6 @@ const syncLearnerActivities = async (learnerId) => {
     });
 
     // 3. Certificates Earned
-    const Certificate = mongoose.models.Certificate || require('../model/Certificate');
-    const certs = await Certificate.find({
-      $or: [{ learnerId: lIdStr }, { learnerId: lIdObj }]
-    }).lean();
-
     certs.forEach((cert) => {
       ops.push({
         updateOne: {
@@ -342,12 +375,9 @@ const syncLearnerActivities = async (learnerId) => {
       });
     });
 
-    // 4. Bookmarks Added
-    const Bookmark = mongoose.models.Bookmark || require('../model/Bookmark');
-    const bookmarks = await Bookmark.find({
-      $or: [{ learnerId: lIdStr }, { learnerId: lIdObj }],
-      type: 'bookmark'
-    }).lean();
+    // 4. Bookmarks Added & 5. Personal Notes Created
+    const bookmarks = bookmarksAndNotes.filter((b) => b.type === 'bookmark');
+    const notes = bookmarksAndNotes.filter((b) => b.type === 'note');
 
     bookmarks.forEach((bm) => {
       ops.push({
@@ -380,12 +410,6 @@ const syncLearnerActivities = async (learnerId) => {
       });
     });
 
-    // 5. Personal Notes Created (stored in unified bookmarks collection with type === 'note')
-    const notes = await Bookmark.find({
-      $or: [{ learnerId: lIdStr }, { learnerId: lIdObj }],
-      type: 'note'
-    }).lean();
-
     notes.forEach((nt) => {
       ops.push({
         updateOne: {
@@ -416,12 +440,7 @@ const syncLearnerActivities = async (learnerId) => {
       });
     });
 
-    // 6. Point Transactions (Daily login, Module completed, Points earned)
-    const PointTransaction = mongoose.models.PointTransaction || require('../model/PointTransaction');
-    const transactions = await PointTransaction.find({
-      $or: [{ learnerId: lIdStr }, { learnerId: lIdObj }]
-    }).lean();
-
+    // 6. Point Transactions & 7. Badges Unlocked
     transactions.forEach((tx) => {
       const txTypeUpper = (tx.type || '').toUpperCase();
       let actType = 'points_earned';
@@ -461,8 +480,6 @@ const syncLearnerActivities = async (learnerId) => {
       });
     });
 
-    // 7. Badges Unlocked from learner.badges
-    const learnerDoc = await Learner.findById(learnerId).select('badges createdAt').lean();
     if (learnerDoc && Array.isArray(learnerDoc.badges)) {
       learnerDoc.badges.forEach((b) => {
         if (!b || !b.badgeId) return;

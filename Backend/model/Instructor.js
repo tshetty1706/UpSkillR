@@ -73,5 +73,6 @@ const instructorSchema = new mongoose.Schema({
 });
 
 instructorSchema.index({ isApproved: 1, createdAt: -1 });
+instructorSchema.index({ accountStatus: 1 });
 
 module.exports = mongoose.model('Instructor', instructorSchema, 'instructors');

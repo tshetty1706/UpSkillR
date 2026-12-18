@@ -5,6 +5,9 @@ const QuizAttempt = require('../model/QuizAttempt');
 const { logLearnerActivity } = require('./activityService');
 
 // ─── Four Learning Streak Badges Configuration ───
+const { runInBackground } = require('../utils/asyncSideEffects');
+const Learner = require('../model/Learner');
+
 const STREAK_BADGES = [
   {
     badgeId: 'streak_30',
@@ -214,10 +217,13 @@ const getUniqueCompletedCoursesCount = async (learnerId) => {
       learnerId,
       status: { $regex: /^completed$/i },
       progressPercentage: { $gte: 100 }
-    }).populate({
-      path: 'courseId',
-      select: '_id title status state isDeleted'
-    });
+    })
+      .select('courseId')
+      .populate({
+        path: 'courseId',
+        select: '_id status state isDeleted'
+      })
+      .lean();
 
     const uniqueValidCourseIds = new Set();
     for (const e of enrolments) {
@@ -256,37 +262,55 @@ const getUniqueCompletedCoursesCount = async (learnerId) => {
 const getUniqueFirstAttemptQualifyingQuizzesCountForPerfectionist = async (learnerId) => {
   if (!learnerId) return 0;
   try {
-    // 1. Get courses in which the learner is currently enrolled
-    const enrolments = await Enrolment.find({ learnerId }).select('courseId');
+    // Fetch enrolled course IDs and submitted quiz attempts in parallel (lean + minimal projection)
+    const [enrolments, submissions] = await Promise.all([
+      Enrolment.find({ learnerId }).select('courseId').lean(),
+      QuizAttempt.find({
+        learnerId,
+        status: { $in: ['submitted', 'graded'] }
+      })
+        .select('courseId quizId quizTitle lessonId moduleId attemptNumber isFirstAttempt percentage totalScore maxScore submittedAt startedAt createdAt')
+        .lean()
+    ]);
+
     const enrolledCourseIds = new Set(enrolments.map(e => String(e.courseId)));
-    if (enrolledCourseIds.size === 0) return 0;
+    if (enrolledCourseIds.size === 0 || submissions.length === 0) return 0;
 
-    // 2. Fetch all submitted or graded quiz attempts by this learner
-    const submissions = await QuizAttempt.find({
-      learnerId,
-      status: { $in: ['submitted', 'graded'] }
-    }).populate({
-      path: 'courseId',
-      select: '_id title isDeleted modules courseAssessments'
-    });
+    // Fetch minimal Course metadata in one batch; only request module/assessment IDs if any attempt lacks lessonId/moduleId
+    const attemptCourseIds = Array.from(
+      new Set(
+        submissions
+          .map(s => (s.courseId ? String(s.courseId) : null))
+          .filter(id => id && enrolledCourseIds.has(id))
+      )
+    );
+    if (attemptCourseIds.length === 0) return 0;
 
-    // 3. Group attempts by unique quiz ID (quizId)
+    const needsDeepCourseLookup = submissions.some(s => !s.lessonId && !s.moduleId);
+    const courseProjection = needsDeepCourseLookup
+      ? '_id isDeleted modules.lessons.items._id modules.lessons.items.type modules.lessons.contentItems._id modules.lessons.contentItems.type courseAssessments._id courseAssessments.assessmentType'
+      : '_id isDeleted';
+    const courses = await Course.find({ _id: { $in: attemptCourseIds } })
+      .select(courseProjection)
+      .lean();
+    const courseMap = new Map(courses.map(c => [String(c._id), c]));
+
+    // Group attempts by unique quiz ID (quizId)
     const attemptsByQuiz = new Map();
 
     for (const sub of submissions) {
-      if (!sub.courseId || sub.courseId.isDeleted) continue;
-      if (!enrolledCourseIds.has(String(sub.courseId._id))) continue;
+      const cIdStr = sub.courseId ? String(sub.courseId) : '';
+      const courseDoc = courseMap.get(cIdStr);
+      if (!courseDoc || courseDoc.isDeleted) continue;
 
       const targetAssessmentIdStr = String(sub.quizId);
 
       // Verify whether this record is explicitly a quiz:
       let isQuiz = false;
       if (sub.lessonId || sub.moduleId) {
-        // Module/lesson item quiz
         isQuiz = true;
-      } else if (sub.courseId.modules) {
-        // Search inside modules
-        for (const m of sub.courseId.modules) {
+      } else if (courseDoc.modules) {
+        for (const m of courseDoc.modules) {
           for (const l of (m.lessons || [])) {
             for (const it of (l.items || l.contentItems || [])) {
               if (String(it._id) === targetAssessmentIdStr) {
@@ -300,11 +324,10 @@ const getUniqueFirstAttemptQualifyingQuizzesCountForPerfectionist = async (learn
         }
       }
 
-      // Check courseAssessments if not in modules
-      if (!isQuiz && sub.courseId.courseAssessments) {
-        const ca = sub.courseId.courseAssessments.find(a => String(a._id) === targetAssessmentIdStr);
+      if (!isQuiz && courseDoc.courseAssessments) {
+        const ca = courseDoc.courseAssessments.find(a => String(a._id) === targetAssessmentIdStr);
         if (ca) {
-          isQuiz = ca.assessmentType === 'quiz' || (ca.questions && ca.questions.length > 0 && ca.assessmentType !== 'project');
+          isQuiz = ca.assessmentType === 'quiz';
         }
       }
 
@@ -383,7 +406,27 @@ const getUniquePerfectQuizzesCountForPerfectionist = getUniqueFirstAttemptQualif
  * @param {Object} learner - Mongoose Learner document
  * @returns {Promise<Object>} { newlyAwarded: Array, badges: Array, totalBadgesCount: Number }
  */
-const evaluateAndAwardStreakBadges = async (learner) => {
+const persistBadgesAndNotify = async (learner, notificationsToInsert, activitiesToLog) => {
+  if (typeof learner.save === 'function') {
+    await learner.save();
+  } else {
+    await Learner.updateOne({ _id: learner._id }, { $set: { badges: learner.badges } });
+  }
+  if (notificationsToInsert.length > 0 || activitiesToLog.length > 0) {
+    runInBackground('badge-notifications-and-activity', async () => {
+      if (notificationsToInsert.length > 0) {
+        await Notification.insertMany(notificationsToInsert, { ordered: false }).catch((notifErr) => {
+          console.warn('[BADGE NOTIFICATION WARNING]', notifErr.message);
+        });
+      }
+      if (typeof logLearnerActivity === 'function') {
+        await Promise.all(activitiesToLog.map((act) => logLearnerActivity(learner._id, act).catch(() => {})));
+      }
+    });
+  }
+};
+
+const evaluateAndAwardStreakBadges = async (learner, options = {}) => {
   if (!learner || learner.role !== 'learner') {
     return { newlyAwarded: [], badges: [], totalBadgesCount: 0 };
   }
@@ -392,7 +435,6 @@ const evaluateAndAwardStreakBadges = async (learner) => {
     learner.badges = [];
   }
 
-  // Effective streak evaluates against both currentStreak and longestStreak
   const effectiveStreak = Math.max(
     Number(learner.currentStreak) || 0,
     Number(learner.longestStreak) || 0
@@ -400,72 +442,53 @@ const evaluateAndAwardStreakBadges = async (learner) => {
 
   const existingBadgeIds = new Set(learner.badges.map((b) => b.badgeId));
   const newlyAwarded = [];
+  const notificationsToInsert = [];
+  const activitiesToLog = [];
 
   for (const badgeConfig of STREAK_BADGES) {
     if (effectiveStreak >= badgeConfig.threshold && !existingBadgeIds.has(badgeConfig.badgeId)) {
       const unlockDate = new Date();
-      const newBadgeRecord = {
+      learner.badges.push({
         badgeId: badgeConfig.badgeId,
         name: badgeConfig.name,
         category: 'streak',
         threshold: badgeConfig.threshold,
         unlockedAt: unlockDate
-      };
-
-      learner.badges.push(newBadgeRecord);
+      });
       existingBadgeIds.add(badgeConfig.badgeId);
       newlyAwarded.push(badgeConfig);
-
-      // 1. Generate In-App Notification (strictly once per badge)
-      try {
-        await Notification.create({
-          recipientId: learner._id,
-          type: 'BADGE_UNLOCKED',
-          title: `🏆 New Badge Unlocked: ${badgeConfig.name}!`,
-          message: `Congratulations! You've unlocked the ${badgeConfig.name} badge by maintaining ${badgeConfig.threshold.toLocaleString()} consecutive days of learning!`,
-          isRead: false
-        });
-      } catch (notifErr) {
-        console.warn(`[BADGE NOTIFICATION WARNING] Could not create notification for ${badgeConfig.badgeId}:`, notifErr.message);
-      }
-
-      // 2. Log in Learner Activity History
-      try {
-        if (typeof logLearnerActivity === 'function') {
-          logLearnerActivity(learner._id, {
-            activityType: 'points_earned',
-            title: `Badge Unlocked: ${badgeConfig.name}`,
-            description: `Earned the ${badgeConfig.name} badge for reaching ${badgeConfig.threshold} consecutive days of learning!`,
-            createdAt: unlockDate
-          }).catch(() => {});
-        }
-      } catch (actErr) {
-        // Non-blocking activity log
-      }
+      notificationsToInsert.push({
+        recipientId: learner._id,
+        type: 'BADGE_UNLOCKED',
+        title: `🏆 New Badge Unlocked: ${badgeConfig.name}!`,
+        message: `Congratulations! You've unlocked the ${badgeConfig.name} badge by maintaining ${badgeConfig.threshold.toLocaleString()} consecutive days of learning!`,
+        isRead: false
+      });
+      activitiesToLog.push({
+        activityType: 'points_earned',
+        title: `Badge Unlocked: ${badgeConfig.name}`,
+        description: `Earned the ${badgeConfig.name} badge for reaching ${badgeConfig.threshold} consecutive days of learning!`,
+        createdAt: unlockDate
+      });
     }
   }
 
-  if (newlyAwarded.length > 0) {
-    await learner.save();
+  if (newlyAwarded.length > 0 && !options.deferPersist) {
+    await persistBadgesAndNotify(learner, notificationsToInsert, activitiesToLog);
   }
 
   return {
     newlyAwarded,
+    notificationsToInsert,
+    activitiesToLog,
     badges: learner?.badges || [],
     totalBadgesCount: learner?.badges?.length || 0
   };
 };
 
-/**
- * Evaluates unique completed courses count and unlocks Knowledge Seeker badges idempotently.
- *
- * @param {Object} learner - Mongoose Learner document
- * @param {number|null} [precomputedCompletedCount=null] - Optional pre-computed count
- * @returns {Promise<Object>} { newlyAwarded: Array, badges: Array, totalBadgesCount: Number }
- */
-const evaluateAndAwardCourseCompletionBadges = async (learner, precomputedCompletedCount = null) => {
+const evaluateAndAwardCourseCompletionBadges = async (learner, precomputedCompletedCount = null, options = {}) => {
   if (!learner || learner.role !== 'learner') {
-    return { newlyAwarded: [], badges: [], totalBadgesCount: 0 };
+    return { newlyAwarded: [], badges: [], totalBadgesCount: 0, completedCount: 0 };
   }
 
   if (!Array.isArray(learner.badges)) {
@@ -478,11 +501,13 @@ const evaluateAndAwardCourseCompletionBadges = async (learner, precomputedComple
 
   const existingBadgeIds = new Set(learner.badges.map((b) => b.badgeId));
   const newlyAwarded = [];
+  const notificationsToInsert = [];
+  const activitiesToLog = [];
 
   for (const badgeConfig of KNOWLEDGE_SEEKER_BADGES) {
     if (completedCount >= badgeConfig.threshold && !existingBadgeIds.has(badgeConfig.badgeId)) {
       const unlockDate = new Date();
-      const newBadgeRecord = {
+      learner.badges.push({
         badgeId: badgeConfig.badgeId,
         tier: badgeConfig.tier,
         name: badgeConfig.name,
@@ -491,62 +516,42 @@ const evaluateAndAwardCourseCompletionBadges = async (learner, precomputedComple
         image: badgeConfig.image,
         cloudinaryUrl: badgeConfig.cloudinaryUrl || badgeConfig.image,
         unlockedAt: unlockDate
-      };
-
-      learner.badges.push(newBadgeRecord);
+      });
       existingBadgeIds.add(badgeConfig.badgeId);
       newlyAwarded.push(badgeConfig);
-
-      // 1. Generate In-App Notification (strictly once per badge)
-      try {
-        await Notification.create({
-          recipientId: learner._id,
-          type: 'BADGE_UNLOCKED',
-          title: `🎓 New Badge Unlocked: ${badgeConfig.name}!`,
-          message: badgeConfig.notificationMessage,
-          isRead: false
-        });
-      } catch (notifErr) {
-        console.warn(`[BADGE NOTIFICATION WARNING] Could not create notification for ${badgeConfig.badgeId}:`, notifErr.message);
-      }
-
-      // 2. Log in Learner Activity History
-      try {
-        if (typeof logLearnerActivity === 'function') {
-          logLearnerActivity(learner._id, {
-            activityType: 'points_earned',
-            title: `Badge Unlocked: ${badgeConfig.name}`,
-            description: badgeConfig.notificationMessage,
-            createdAt: unlockDate
-          }).catch(() => {});
-        }
-      } catch (actErr) {
-        // Non-blocking activity log
-      }
+      notificationsToInsert.push({
+        recipientId: learner._id,
+        type: 'BADGE_UNLOCKED',
+        title: `🎓 New Badge Unlocked: ${badgeConfig.name}!`,
+        message: badgeConfig.notificationMessage,
+        isRead: false
+      });
+      activitiesToLog.push({
+        activityType: 'points_earned',
+        title: `Badge Unlocked: ${badgeConfig.name}`,
+        description: badgeConfig.notificationMessage,
+        createdAt: unlockDate
+      });
     }
   }
 
-  if (newlyAwarded.length > 0) {
-    await learner.save();
+  if (newlyAwarded.length > 0 && !options.deferPersist) {
+    await persistBadgesAndNotify(learner, notificationsToInsert, activitiesToLog);
   }
 
   return {
     newlyAwarded,
+    notificationsToInsert,
+    activitiesToLog,
+    completedCount,
     badges: learner?.badges || [],
     totalBadgesCount: learner?.badges?.length || 0
   };
 };
 
-/**
- * Evaluates unique perfect (100%) quiz count for Perfectionist badges idempotently.
- *
- * @param {Object} learner - Mongoose Learner document
- * @param {number|null} [precomputedCount=null] - Optional pre-computed unique perfect quiz count
- * @returns {Promise<Object>} { newlyAwarded: Array, badges: Array, totalBadgesCount: Number }
- */
-const evaluateAndAwardPerfectionistBadges = async (learner, precomputedCount = null) => {
+const evaluateAndAwardPerfectionistBadges = async (learner, precomputedCount = null, options = {}) => {
   if (!learner || learner.role !== 'learner') {
-    return { newlyAwarded: [], badges: [], totalBadgesCount: 0 };
+    return { newlyAwarded: [], badges: [], totalBadgesCount: 0, perfectCount: 0 };
   }
 
   if (!Array.isArray(learner.badges)) {
@@ -559,11 +564,13 @@ const evaluateAndAwardPerfectionistBadges = async (learner, precomputedCount = n
 
   const existingBadgeIds = new Set(learner.badges.map((b) => b.badgeId));
   const newlyAwarded = [];
+  const notificationsToInsert = [];
+  const activitiesToLog = [];
 
   for (const badgeConfig of PERFECTIONIST_BADGES) {
     if (perfectCount >= badgeConfig.threshold && !existingBadgeIds.has(badgeConfig.badgeId)) {
       const unlockDate = new Date();
-      const newBadgeRecord = {
+      learner.badges.push({
         badgeId: badgeConfig.badgeId,
         tier: badgeConfig.tier,
         name: badgeConfig.name,
@@ -572,47 +579,34 @@ const evaluateAndAwardPerfectionistBadges = async (learner, precomputedCount = n
         image: badgeConfig.image,
         cloudinaryUrl: badgeConfig.cloudinaryUrl || badgeConfig.image,
         unlockedAt: unlockDate
-      };
-
-      learner.badges.push(newBadgeRecord);
+      });
       existingBadgeIds.add(badgeConfig.badgeId);
       newlyAwarded.push(badgeConfig);
-
-      // 1. Generate In-App Notification (strictly once per badge)
-      try {
-        await Notification.create({
-          recipientId: learner._id,
-          type: 'BADGE_UNLOCKED',
-          title: `🌟 New Badge Unlocked: ${badgeConfig.name}!`,
-          message: badgeConfig.notificationMessage,
-          isRead: false
-        });
-      } catch (notifErr) {
-        console.warn(`[BADGE NOTIFICATION WARNING] Could not create notification for ${badgeConfig.badgeId}:`, notifErr.message);
-      }
-
-      // 2. Log in Learner Activity History
-      try {
-        if (typeof logLearnerActivity === 'function') {
-          logLearnerActivity(learner._id, {
-            activityType: 'points_earned',
-            title: `Badge Unlocked: ${badgeConfig.name}`,
-            description: badgeConfig.notificationMessage,
-            createdAt: unlockDate
-          }).catch(() => {});
-        }
-      } catch (actErr) {
-        // Non-blocking activity log
-      }
+      notificationsToInsert.push({
+        recipientId: learner._id,
+        type: 'BADGE_UNLOCKED',
+        title: `🌟 New Badge Unlocked: ${badgeConfig.name}!`,
+        message: badgeConfig.notificationMessage,
+        isRead: false
+      });
+      activitiesToLog.push({
+        activityType: 'points_earned',
+        title: `Badge Unlocked: ${badgeConfig.name}`,
+        description: badgeConfig.notificationMessage,
+        createdAt: unlockDate
+      });
     }
   }
 
-  if (newlyAwarded.length > 0) {
-    await learner.save();
+  if (newlyAwarded.length > 0 && !options.deferPersist) {
+    await persistBadgesAndNotify(learner, notificationsToInsert, activitiesToLog);
   }
 
   return {
     newlyAwarded,
+    notificationsToInsert,
+    activitiesToLog,
+    perfectCount,
     badges: learner?.badges || [],
     totalBadgesCount: learner?.badges?.length || 0
   };
@@ -620,29 +614,65 @@ const evaluateAndAwardPerfectionistBadges = async (learner, precomputedCount = n
 
 /**
  * Unified evaluator for Streak, Knowledge Seeker, and Perfectionist badges.
- *
- * @param {Object} learner
- * @param {number|null} [precomputedCompletedCount=null]
- * @param {number|null} [precomputedPerfectionistQuizzesCount=null]
- * @returns {Promise<Object>}
+ * Computes completedCoursesCount and perfectionistQuizzesCount once in parallel and returns them
+ * so getLearnerBadgeProgress() can reuse them with zero redundant queries.
  */
 const evaluateAllBadges = async (
   learner,
   precomputedCompletedCount = null,
   precomputedPerfectionistQuizzesCount = null
 ) => {
-  const streakRes = await evaluateAndAwardStreakBadges(learner);
-  const courseRes = await evaluateAndAwardCourseCompletionBadges(learner, precomputedCompletedCount);
-  const perfectionistRes = await evaluateAndAwardPerfectionistBadges(learner, precomputedPerfectionistQuizzesCount);
+  if (!learner || learner.role !== 'learner') {
+    return {
+      newlyAwarded: [],
+      badges: [],
+      totalBadgesCount: 0,
+      completedCoursesCount: 0,
+      perfectionistQuizzesCount: 0
+    };
+  }
+
+  const [completedCoursesCount, perfectionistQuizzesCount] = await Promise.all([
+    typeof precomputedCompletedCount === 'number'
+      ? Promise.resolve(precomputedCompletedCount)
+      : getUniqueCompletedCoursesCount(learner._id),
+    typeof precomputedPerfectionistQuizzesCount === 'number'
+      ? Promise.resolve(precomputedPerfectionistQuizzesCount)
+      : getUniqueFirstAttemptQualifyingQuizzesCountForPerfectionist(learner._id)
+  ]);
+
+  const [streakRes, courseRes, perfectionistRes] = await Promise.all([
+    evaluateAndAwardStreakBadges(learner, { deferPersist: true }),
+    evaluateAndAwardCourseCompletionBadges(learner, completedCoursesCount, { deferPersist: true }),
+    evaluateAndAwardPerfectionistBadges(learner, perfectionistQuizzesCount, { deferPersist: true })
+  ]);
+
+  const newlyAwarded = [
+    ...(streakRes.newlyAwarded || []),
+    ...(courseRes.newlyAwarded || []),
+    ...(perfectionistRes.newlyAwarded || [])
+  ];
+
+  if (newlyAwarded.length > 0) {
+    const notifications = [
+      ...(streakRes.notificationsToInsert || []),
+      ...(courseRes.notificationsToInsert || []),
+      ...(perfectionistRes.notificationsToInsert || [])
+    ];
+    const activities = [
+      ...(streakRes.activitiesToLog || []),
+      ...(courseRes.activitiesToLog || []),
+      ...(perfectionistRes.activitiesToLog || [])
+    ];
+    await persistBadgesAndNotify(learner, notifications, activities);
+  }
 
   return {
-    newlyAwarded: [
-      ...(streakRes.newlyAwarded || []),
-      ...(courseRes.newlyAwarded || []),
-      ...(perfectionistRes.newlyAwarded || [])
-    ],
+    newlyAwarded,
     badges: learner?.badges || [],
-    totalBadgesCount: learner?.badges?.length || 0
+    totalBadgesCount: learner?.badges?.length || 0,
+    completedCoursesCount,
+    perfectionistQuizzesCount
   };
 };
 

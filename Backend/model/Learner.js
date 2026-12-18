@@ -267,4 +267,7 @@ const learnerSchema = new mongoose.Schema({
   }
 });
 
+learnerSchema.index({ lastCheckInDate: -1, createdAt: -1 });
+learnerSchema.index({ createdAt: -1 });
+
 module.exports = mongoose.model('Learner', learnerSchema, 'learners');

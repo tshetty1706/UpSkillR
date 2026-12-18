@@ -86,5 +86,7 @@ const certificateSchema = new mongoose.Schema({
 
 // Ensure 1 certificate per learner per course
 certificateSchema.index({ learnerId: 1, courseId: 1 }, { unique: true });
+certificateSchema.index({ courseId: 1, issuedAt: -1 });
+certificateSchema.index({ instructorId: 1 });
 
 module.exports = mongoose.model('Certificate', certificateSchema, 'certificates');

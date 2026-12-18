@@ -1,6 +1,28 @@
-import lightThumbnail from '../assets/thumbnail/light_thumbnail.png';
-import darkThumbnail from '../assets/thumbnail/dark_thumbnail.png';
+import lightThumbnail from '../assets/thumbnail/light_thumbnail.webp';
+import darkThumbnail from '../assets/thumbnail/dark_thumbnail.webp';
 import { BACKEND_URL } from '../config/api';
+
+/**
+ * Adds Cloudinary automatic format, quality, and width resizing transforms when safe,
+ * reducing multi-megabyte full-res uploads to crisp card/avatar sizes.
+ */
+export const optimizeCloudinaryImageUrl = (url, width = 720) => {
+  if (!url || typeof url !== 'string') return url;
+  const trimmed = url.trim();
+  const marker = '/image/upload/';
+  if (!trimmed.includes('res.cloudinary.com') || !trimmed.includes(marker)) {
+    return trimmed;
+  }
+  const idx = trimmed.indexOf(marker);
+  const after = trimmed.slice(idx + marker.length);
+  // Skip if already transformed (e.g. contains w_, q_, f_, c_, e_ before version/publicId)
+  const firstSegment = after.split('/')[0] || '';
+  if (/(^|,)(w_|h_|q_|f_|c_|dpr_)/.test(firstSegment)) {
+    return trimmed;
+  }
+  const prefix = trimmed.slice(0, idx + marker.length);
+  return `${prefix}f_auto,q_auto,w_${width},c_limit/${after}`;
+};
 
 // Session-level set of known broken/unreachable thumbnail URLs to eliminate repeated 404s and visual flashes
 export const brokenImageCache = new Set();
@@ -52,7 +74,7 @@ export const getEffectiveThumbnail = (thumbnail, isDarkMode = false) => {
       if (typeof trimmed === 'string' && trimmed.startsWith('/uploads/')) {
         return `${BACKEND_URL}${trimmed}`;
       }
-      return trimmed;
+      return optimizeCloudinaryImageUrl(trimmed, 720);
     }
     return defaultThemeThumb;
   }
@@ -63,7 +85,7 @@ export const getEffectiveThumbnail = (thumbnail, isDarkMode = false) => {
       if (trimmed.startsWith('/uploads/')) {
         return `${BACKEND_URL}${trimmed}`;
       }
-      return trimmed;
+      return optimizeCloudinaryImageUrl(trimmed, 720);
     }
   }
 

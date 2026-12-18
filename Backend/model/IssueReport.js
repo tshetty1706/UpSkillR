@@ -56,6 +56,7 @@ const issueReportSchema = new mongoose.Schema(
 );
 
 issueReportSchema.index({ instructorId: 1, isReadByInstructor: 1 });
+issueReportSchema.index({ instructorId: 1, status: 1, createdAt: -1 });
 issueReportSchema.index({ learnerId: 1, createdAt: -1 });
 
 module.exports = mongoose.model('IssueReport', issueReportSchema, 'issue_reports');

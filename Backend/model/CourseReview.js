@@ -41,5 +41,7 @@ const courseReviewSchema = new mongoose.Schema(
 
 // Compound unique index to guarantee one review per learner per course
 courseReviewSchema.index({ learnerId: 1, courseId: 1 }, { unique: true });
+courseReviewSchema.index({ courseId: 1, createdAt: -1 });
+courseReviewSchema.index({ learnerId: 1, updatedAt: -1 });
 
 module.exports = mongoose.model('CourseReview', courseReviewSchema, 'course_reviews');

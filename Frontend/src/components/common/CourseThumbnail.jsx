@@ -54,11 +54,14 @@ export const CourseThumbnail = ({
     <img
       src={effectiveSrc}
       alt={alt}
+      width={720}
+      height={405}
       className={className}
       style={style}
       onClick={onClick}
       onError={handleError}
       loading="lazy"
+      decoding="async"
       {...props}
     />
   );

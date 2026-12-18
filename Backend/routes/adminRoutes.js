@@ -7,6 +7,7 @@ const adminInstructorController = require('../controller/adminInstructorControll
 router.use(protect, requireAdmin);
 
 router.get('/overview', adminController.getOverview);
+router.get('/dashboard-summary', adminController.getDashboardSummary);
 
 // Instructor Applications (Pending & Changes Requested active review workflow)
 router.get('/applications', adminInstructorController.getApplications);

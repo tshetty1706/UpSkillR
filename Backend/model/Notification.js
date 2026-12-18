@@ -112,5 +112,6 @@ const notificationSchema = new mongoose.Schema(
 // Compound index for fast queries of a learner's unread notifications
 notificationSchema.index({ recipientId: 1, isRead: 1, createdAt: -1 });
 notificationSchema.index({ recipientId: 1, courseId: 1, section: 1, isRead: 1 });
+notificationSchema.index({ announcementId: 1, type: 1 });
 
 module.exports = mongoose.model('Notification', notificationSchema, 'notifications');

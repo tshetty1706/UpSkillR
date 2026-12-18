@@ -3,6 +3,7 @@ const Announcement = require('../model/Announcement');
 const Enrolment = require('../model/Enrolment');
 const Course = require('../model/Course');
 const { notifyEnrolledLearnersForCourseSection } = require('./notificationController');
+const { runInBackground } = require('../utils/asyncSideEffects');
 
 // Helper: Dispatch Notice Board notification to matching audience learners when an announcement is published
 const dispatchAnnouncementNotifications = async (announcement) => {
@@ -124,7 +125,7 @@ exports.createAnnouncement = async (req, res) => {
     });
 
     if (isPublished) {
-      await dispatchAnnouncementNotifications(announcement);
+      runInBackground('createAnnouncement-notifications', () => dispatchAnnouncementNotifications(announcement));
     }
 
     return res.status(201).json({
@@ -201,7 +202,7 @@ exports.updateAnnouncement = async (req, res) => {
     await announcement.save();
 
     if (announcement.status === 'published') {
-      await dispatchAnnouncementNotifications(announcement);
+      runInBackground('updateAnnouncement-notifications', () => dispatchAnnouncementNotifications(announcement));
     }
 
     return res.status(200).json({
@@ -288,7 +289,7 @@ exports.togglePublishAnnouncement = async (req, res) => {
     await announcement.save();
 
     if (newStatus === 'published') {
-      await dispatchAnnouncementNotifications(announcement);
+      runInBackground('togglePublishAnnouncement-notifications', () => dispatchAnnouncementNotifications(announcement));
     }
 
     return res.status(200).json({
@@ -316,7 +317,9 @@ exports.getLearnerCourseAnnouncements = async (req, res) => {
     }
 
     // Verify learner enrollment
-    const enrolment = await Enrolment.findOne({ courseId, learnerId });
+    const enrolment = await Enrolment.findOne({ courseId, learnerId })
+      .select('status progressPercentage')
+      .lean();
     if (!enrolment) {
       return res.status(403).json({
         success: false,

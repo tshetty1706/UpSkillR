@@ -238,5 +238,7 @@ quizAttemptSchema.index(
 quizAttemptSchema.index({ quizId: 1, learnerId: 1, status: 1 });
 quizAttemptSchema.index({ quizId: 1, isOfficial: 1, status: 1, totalScore: -1 });
 quizAttemptSchema.index({ courseId: 1, learnerId: 1 });
+quizAttemptSchema.index({ courseId: 1, status: 1, submittedAt: 1 });
+quizAttemptSchema.index({ quizId: 1, status: 1, submittedAt: -1 });
 
 module.exports = mongoose.model('QuizAttempt', quizAttemptSchema, 'quiz_attempts');

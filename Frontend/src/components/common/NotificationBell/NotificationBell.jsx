@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
   BookOpen,
@@ -37,6 +38,7 @@ const formatTimeAgo = (dateString) => {
 };
 
 export const NotificationBell = ({ onNavigateToCourse, userRole }) => {
+  const queryClient = useQueryClient();
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
@@ -81,7 +83,22 @@ export const NotificationBell = ({ onNavigateToCourse, userRole }) => {
   }, [getEndpoints]);
 
   useEffect(() => {
-    fetchNotifications();
+    let resolvedRole = userRole;
+    if (!resolvedRole) {
+      try {
+        resolvedRole = JSON.parse(sessionStorage.getItem('upskillr_user') || '{}').role;
+      } catch (_) {}
+    }
+    const cacheKey = ['notifications', resolvedRole === 'instructor' ? 'instructor' : 'learner'];
+    const cachedNotifs = queryClient.getQueryData(cacheKey);
+    const cacheState = queryClient.getQueryState(cacheKey);
+
+    if (cachedNotifs && cacheState?.dataUpdatedAt && Date.now() - cacheState.dataUpdatedAt < 25000) {
+      setNotifications(cachedNotifs.notifications || []);
+      setUnreadCount(cachedNotifs.unreadCount || 0);
+    } else {
+      fetchNotifications();
+    }
 
     // Auto-poll every 30 seconds for live updates
     const interval = setInterval(fetchNotifications, 30000);
@@ -94,7 +111,7 @@ export const NotificationBell = ({ onNavigateToCourse, userRole }) => {
       clearInterval(interval);
       window.removeEventListener('upskillr_notifications_refresh', handleRefresh);
     };
-  }, [fetchNotifications]);
+  }, [fetchNotifications, queryClient, userRole]);
 
   // Handle outside click to close dropdown
   useEffect(() => {

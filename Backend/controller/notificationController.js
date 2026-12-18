@@ -214,34 +214,47 @@ exports.notifyStudentsOnNewContent = async ({
  * GET /api/learners/me/notifications
  * Retrieves unread and recent notifications for the logged-in learner.
  */
-async function resolveRecipientIds(user) {
+async function resolveRecipientIds(user, authContext = null) {
   const userId = user.id;
   const candidateIds = [userId];
   if ((user.role || '').toLowerCase() === 'instructor') {
-    const Instructor = require('../model/Instructor');
-    const InstructorApplication = require('../model/InstructorApplication');
-    const [instDoc, appDoc] = await Promise.all([
-      Instructor.findById(userId).select('applicationId').lean().catch(() => null),
-      InstructorApplication.findOne({
-        $or: [{ _id: userId }, { instructorId: userId }]
-      }).select('_id instructorId').lean().catch(() => null)
-    ]);
-    if (instDoc?.applicationId) candidateIds.push(instDoc.applicationId);
-    if (appDoc?._id) candidateIds.push(appDoc._id);
-    if (appDoc?.instructorId) candidateIds.push(appDoc.instructorId);
+    if (authContext?.instructorDoc || authContext?.applicationDoc) {
+      if (authContext.instructorDoc?._id) candidateIds.push(authContext.instructorDoc._id);
+      if (authContext.instructorDoc?.applicationId) candidateIds.push(authContext.instructorDoc.applicationId);
+      if (authContext.applicationDoc?._id) candidateIds.push(authContext.applicationDoc._id);
+      if (authContext.applicationDoc?.instructorId) candidateIds.push(authContext.applicationDoc.instructorId);
+    } else {
+      const Instructor = require('../model/Instructor');
+      const InstructorApplication = require('../model/InstructorApplication');
+      const [instDoc, appDoc] = await Promise.all([
+        Instructor.findById(userId).select('applicationId').lean().catch(() => null),
+        InstructorApplication.findOne({
+          $or: [{ _id: userId }, { instructorId: userId }]
+        }).select('_id instructorId').lean().catch(() => null)
+      ]);
+      if (instDoc?.applicationId) candidateIds.push(instDoc.applicationId);
+      if (appDoc?._id) candidateIds.push(appDoc._id);
+      if (appDoc?.instructorId) candidateIds.push(appDoc.instructorId);
+    }
   }
-  return candidateIds;
+  return Array.from(new Set(candidateIds.map(String)));
 }
 
 exports.getLearnerNotifications = async (req, res) => {
   try {
-    const candidateIds = await resolveRecipientIds(req.user);
+    const candidateIds = await resolveRecipientIds(req.user, req._authContext);
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(Math.max(1, parseInt(req.query.limit, 10) || 30), 100);
+    const skip = (page - 1) * limit;
 
-    const [unreadCount, rawNotifications] = await Promise.all([
+    const [unreadCount, totalCount, rawNotifications] = await Promise.all([
       Notification.countDocuments({ recipientId: { $in: candidateIds }, isRead: false }),
+      req.query.page !== undefined ? Notification.countDocuments({ recipientId: { $in: candidateIds } }) : Promise.resolve(null),
       Notification.find({ recipientId: { $in: candidateIds } })
+        .select('_id recipientId courseId section type title message link referenceId moduleId lessonId issueId announcementId questionId instructorName moduleTitle lessonTitle isRead readAt createdAt')
         .sort({ isRead: 1, createdAt: -1 })
-        .limit(30)
+        .skip(skip)
+        .limit(limit)
         .lean()
     ]);
 
@@ -252,10 +265,18 @@ exports.getLearnerNotifications = async (req, res) => {
       return n;
     });
 
+    const total = totalCount !== null ? totalCount : notifications.length;
+
     return res.status(200).json({
       success: true,
       unreadCount,
-      notifications
+      notifications,
+      pagination: {
+        currentPage: page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit))
+      }
     });
   } catch (error) {
     console.error('Error fetching learner notifications:', error);
@@ -269,7 +290,7 @@ exports.getLearnerNotifications = async (req, res) => {
  */
 exports.markNotificationAsRead = async (req, res) => {
   try {
-    const candidateIds = await resolveRecipientIds(req.user);
+    const candidateIds = await resolveRecipientIds(req.user, req._authContext);
     const { id } = req.params;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -306,7 +327,7 @@ exports.markNotificationAsRead = async (req, res) => {
  */
 exports.markAllNotificationsAsRead = async (req, res) => {
   try {
-    const candidateIds = await resolveRecipientIds(req.user);
+    const candidateIds = await resolveRecipientIds(req.user, req._authContext);
 
     await Notification.updateMany(
       { recipientId: { $in: candidateIds }, isRead: false },

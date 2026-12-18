@@ -1,68 +1,74 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, BookOpen, AlertCircle, RefreshCw, ChevronRight } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { CourseOverviewTemplate } from '../../components/instructor/courses/courseCreation/OverviewTemplate/CourseOverviewTemplate';
 import { API_BASE } from '../../config/api';
+import { trackedFetch, getAuthHeaders } from '../../lib/queryClient';
+import { ColdStartNotice } from '../../components/common/Skeleton/SkeletonLoaders';
 import './CourseOverviewPage.css';
 
 export const CourseOverviewPage = ({ courseId, user = null }) => {
   const { toast } = useToast();
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [isEnrolled, setIsEnrolled] = useState(false);
+  const queryClient = useQueryClient();
   const [enrolling, setEnrolling] = useState(false);
+
+  const token = typeof window !== 'undefined' ? sessionStorage.getItem('upskillr_token') : null;
+  const storedUserRole = (() => {
+    try {
+      return (JSON.parse(sessionStorage.getItem('upskillr_user') || '{}')?.role || '').toLowerCase();
+    } catch {
+      return '';
+    }
+  })();
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
-    if (courseId) {
-      fetchCourseOverview();
-      checkEnrollmentStatus();
-    }
   }, [courseId]);
 
-  const fetchCourseOverview = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`${API_BASE}/courses/public/${courseId}/overview`, { credentials: 'include' });
-      const json = await res.json();
-      if (json.success) {
-        setData(json);
-      } else {
-        setError(json.message || 'Course not found or unavailable.');
-      }
-    } catch (err) {
-      console.error('Error fetching course overview:', err);
-      setError('Unable to load course overview. Please check your connection.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const checkEnrollmentStatus = async () => {
-    setIsEnrolled(false);
-    const token = sessionStorage.getItem('upskillr_token');
-    if (!token) return;
-    try {
-      const storedUser = JSON.parse(sessionStorage.getItem('upskillr_user') || '{}');
-      if ((storedUser?.role || '').toLowerCase() !== 'learner') return;
-      const res = await fetch(`${API_BASE}/courses/learner/my-enrolments`, {
-        headers: { Authorization: `Bearer ${token}` },
-        credentials: 'include'
+  const {
+    data,
+    isLoading: loading,
+    error: queryError,
+    refetch: fetchCourseOverview
+  } = useQuery({
+    queryKey: ['course', 'publicOverview', String(courseId)],
+    enabled: Boolean(courseId),
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const res = await trackedFetch(`${API_BASE}/courses/public/${courseId}/overview`, {
+        headers: getAuthHeaders()
       });
       const json = await res.json();
-      if (json.success && Array.isArray(json.enrolments)) {
-        const found = json.enrolments.some((e) => {
-          const id = typeof e.courseId === 'object' ? e.courseId?._id : e.courseId;
-          return String(id) === String(courseId);
-        });
-        setIsEnrolled(found);
+      if (!json.success) {
+        throw new Error(json.message || 'Course not found or unavailable.');
       }
-    } catch (err) {
-      console.error('Error checking enrolments:', err);
+      return json;
     }
-  };
+  });
+
+  const error = queryError ? (queryError.message || 'Unable to load course overview. Please check your connection.') : null;
+
+  const { data: learnerEnrolments } = useQuery({
+    queryKey: ['learner', 'enrolments'],
+    enabled: Boolean(courseId && token && storedUserRole === 'learner'),
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const res = await trackedFetch(`${API_BASE}/courses/learner/my-enrolments`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const json = await res.json();
+      return json.success && Array.isArray(json.enrolments) ? json.enrolments : [];
+    }
+  });
+
+  const isEnrolled = Boolean(
+    Array.isArray(learnerEnrolments) &&
+    learnerEnrolments.some((e) => {
+      const id = typeof e.courseId === 'object' ? e.courseId?._id : e.courseId;
+      return String(id) === String(courseId);
+    })
+  );
 
   const handleBack = () => {
     if (window.history.length > 1) {
@@ -106,7 +112,8 @@ export const CourseOverviewPage = ({ courseId, user = null }) => {
       });
       const json = await res.json();
       if (json.success) {
-        setIsEnrolled(true);
+        queryClient.invalidateQueries({ queryKey: ['learner', 'enrolments'] });
+        queryClient.invalidateQueries({ queryKey: ['learner', 'dashboardSummary'] });
         toast.success(json.message || `Successfully enrolled in ${data?.course?.title || 'course'}!`);
       } else {
         toast.error(json.message || 'Enrollment failed.');
@@ -189,6 +196,7 @@ export const CourseOverviewPage = ({ courseId, user = null }) => {
       {/* Loading Skeleton State */}
       {loading && (
         <div className="course-overview-loading-state">
+          <ColdStartNotice inline />
           <div className="overview-loading-hero-skeleton">
             <div className="container-loading">
               <div className="skeleton-pill" />

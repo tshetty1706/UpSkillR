@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Megaphone, HelpCircle, Trophy, Calendar, Clock, Lock, Sparkles, Maximize2 } from 'lucide-react';
 import { API_BASE } from '../../../../config/api';
 import { StatusBadge } from '../../../common/StatusBadge/StatusBadge';
@@ -47,11 +48,38 @@ export function formatLiveRemainingTime(ms) {
 }
 
 export function WeeklyChallengesSection() {
+  const queryClient = useQueryClient();
   const [contest, setContest] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [remainingMs, setRemainingMs] = useState(0);
   const serverOffsetRef = useRef(0);
+
+  const applyChallengeData = useCallback((data) => {
+    const serverNowMs = data?.serverTime ? new Date(data.serverTime).getTime() : Date.now();
+    if (Number.isFinite(serverNowMs)) {
+      serverOffsetRef.current = serverNowMs - Date.now();
+    }
+
+    const nextContest =
+      data?.contest && (data.contest.status === 'LIVE' || data.contest.status === 'SCHEDULED')
+        ? data.contest
+        : null;
+
+    if (nextContest?.status === 'SCHEDULED' && nextContest.startTime) {
+      const startMs = new Date(nextContest.startTime).getTime();
+      setRemainingMs(Number.isFinite(startMs) ? Math.max(0, startMs - serverNowMs) : 0);
+    } else if (nextContest?.status === 'LIVE') {
+      const endMs = resolveContestEndMs(nextContest);
+      setRemainingMs(endMs ? Math.max(0, endMs - serverNowMs) : 0);
+    } else {
+      setRemainingMs(0);
+    }
+
+    setError('');
+    setContest(nextContest);
+    setLoading(false);
+  }, []);
 
   const fetchChallenge = useCallback(async () => {
     try {
@@ -63,39 +91,27 @@ export function WeeklyChallengesSection() {
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || 'Failed to load weekly challenges.');
 
-      const serverNowMs = data.serverTime ? new Date(data.serverTime).getTime() : Date.now();
-      if (Number.isFinite(serverNowMs)) {
-        serverOffsetRef.current = serverNowMs - Date.now();
-      }
-
-      const nextContest =
-        data.contest && (data.contest.status === 'LIVE' || data.contest.status === 'SCHEDULED')
-          ? data.contest
-          : null;
-
-      if (nextContest?.status === 'SCHEDULED' && nextContest.startTime) {
-        const startMs = new Date(nextContest.startTime).getTime();
-        setRemainingMs(Number.isFinite(startMs) ? Math.max(0, startMs - serverNowMs) : 0);
-      } else if (nextContest?.status === 'LIVE') {
-        const endMs = resolveContestEndMs(nextContest);
-        setRemainingMs(endMs ? Math.max(0, endMs - serverNowMs) : 0);
-      } else {
-        setRemainingMs(0);
-      }
-
-      setError('');
-      setContest(nextContest);
+      queryClient.setQueryData(['learner', 'weeklyChallenge'], data);
+      applyChallengeData(data);
     } catch (err) {
       setError(err.message || 'Unable to load weekly challenges.');
-    } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applyChallengeData, queryClient]);
 
   useEffect(() => {
-    const initialFetchId = setTimeout(() => {
-      fetchChallenge();
-    }, 0);
+    const cachedChallenge = queryClient.getQueryData(['learner', 'weeklyChallenge']);
+    const challengeState = queryClient.getQueryState(['learner', 'weeklyChallenge']);
+    let initialFetchId = null;
+
+    if (cachedChallenge && challengeState?.dataUpdatedAt && Date.now() - challengeState.dataUpdatedAt < 25000) {
+      applyChallengeData(cachedChallenge);
+    } else {
+      initialFetchId = setTimeout(() => {
+        fetchChallenge();
+      }, 0);
+    }
+
     const handleRefresh = () => {
       if (document.visibilityState === 'visible') {
         fetchChallenge();
@@ -110,12 +126,12 @@ export function WeeklyChallengesSection() {
       }
     }, 30000);
     return () => {
-      clearTimeout(initialFetchId);
+      if (initialFetchId) clearTimeout(initialFetchId);
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleRefresh);
       clearInterval(pollId);
     };
-  }, [fetchChallenge]);
+  }, [fetchChallenge, applyChallengeData, queryClient]);
 
   // Authoritative 1-second timer for whichever single state is active (SCHEDULED -> startTime, LIVE -> endTime)
   useEffect(() => {

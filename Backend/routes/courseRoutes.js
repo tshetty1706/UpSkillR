@@ -86,7 +86,9 @@ router.get('/public/:id/overview', courseController.getPublicCourseOverview);
 router.post('/enrol', protect, requireLearner, courseController.enrolInCourse);
 router.post('/:courseId/enroll', protect, requireLearner, courseController.enrolInCourse);
 router.get('/learner/my-enrolments', protect, requireLearner, courseController.getLearnerEnrolments);
+router.get('/:courseId/overview-bundle', protect, requireLearner, courseController.getCourseOverviewBundle);
 router.get('/:courseId/learning', protect, requireLearner, courseController.getEnrolledCourseLearning);
+router.get('/:courseId/lessons/:lessonId/content', protect, requireLearner, courseController.getLessonContent);
 router.get('/:courseId/progress', protect, requireLearner, courseController.getCourseProgress);
 router.post('/:courseId/progress', protect, requireLearner, courseController.updateLessonProgress);
 router.post('/progress', protect, requireLearner, courseController.updateLessonProgress);
@@ -141,6 +143,7 @@ router.post('/:courseId/assessments/:assessmentId/attempt/:attemptId/violation',
 
 
 // ─── 3. Instructor Course Management (Collection Level) ───
+router.get('/instructor/dashboard-summary', protect, requireSubmittedInstructor, courseController.getInstructorDashboardSummary);
 router.get('/instructor/my-courses', protect, requireSubmittedInstructor, courseController.getInstructorCourses);
 router.get('/instructor/analytics', protect, requireSubmittedInstructor, analyticsController.getInstructorAnalytics);
 router.get('/instructor/questions', protect, requireSubmittedInstructor, courseController.getInstructorQuestions);

@@ -1,6 +1,5 @@
 import React, { useMemo } from 'react';
 import { Clock } from 'lucide-react';
-import { renderMarkdownToHTML } from '../../../components/instructor/courses/CourseManager/CourseModules/Common/MarkdownEditor.jsx';
 import { EmptyContentState } from './EmptyContentState.jsx';
 import { MarkdownRenderer } from '../../../components/common/MarkdownRenderer/MarkdownRenderer.jsx';
 
@@ -34,11 +33,6 @@ export const ArticleLesson = ({ lesson, contentItem }) => {
     if (!hasContent) return 1;
     const words = rawMarkdown.trim().split(/\s+/).length;
     return Math.max(1, Math.ceil(words / 180));
-  }, [rawMarkdown, hasContent]);
-
-  const renderedHTML = useMemo(() => {
-    if (!hasContent) return '';
-    return renderMarkdownToHTML(rawMarkdown);
   }, [rawMarkdown, hasContent]);
 
   return (

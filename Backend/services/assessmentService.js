@@ -115,16 +115,20 @@ async function evaluateAssessmentPrerequisites(course, assessment, enrolment, le
 
   const isCoursePublished = (course.status === 'published' || course.state === 'published');
   const completedSet = new Set((enrolment.completedLessons || []).map(String));
-  const progressSnapshot = calculateEnrolmentProgress(course, enrolment);
+  const precomputed = arguments[4] || {};
+  const progressSnapshot = precomputed.progressSnapshot || calculateEnrolmentProgress(course, enrolment);
   const snapshotMap = new Map((progressSnapshot.modulesProgress || []).map(mp => [String(mp._id), mp]));
 
-  // Pre-fetch all submitted quizIds for this learner & course
-  const submittedQuizDocs = await QuizAttempt.find({
-    courseId: course._id,
-    learnerId,
-    status: { $in: ['submitted', 'graded'] }
-  }).distinct('quizId');
-  const submittedQuizIds = new Set(submittedQuizDocs.map(String));
+  // Pre-fetch all submitted quizIds for this learner & course (or reuse batched set)
+  let submittedQuizIds = precomputed.submittedQuizIds;
+  if (!submittedQuizIds) {
+    const submittedQuizDocs = await QuizAttempt.find({
+      courseId: course._id,
+      learnerId,
+      status: { $in: ['submitted', 'graded'] }
+    }).distinct('quizId');
+    submittedQuizIds = new Set(submittedQuizDocs.map(String));
+  }
 
   const getWatchRecordForKeys = (keys) => {
     if (!enrolment.videoWatchData) return null;

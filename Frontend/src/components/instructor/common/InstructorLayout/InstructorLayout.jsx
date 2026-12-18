@@ -1,4 +1,5 @@
 import React from 'react';
+import { DashboardSkeleton } from '../../../common/Skeleton/SkeletonLoaders';
 import './InstructorLayout.css';
 
 export const InstructorLayout = ({ sidebar, loading, children }) => {
@@ -11,13 +12,7 @@ export const InstructorLayout = ({ sidebar, loading, children }) => {
         {/* Main Content Workspace */}
         <main className="instructor-main-workspace">
           <div className="container workspace-container">
-            {loading ? (
-              <div className="loading-workspace-spinner">
-                <span>Loading Instructor Studio...</span>
-              </div>
-            ) : (
-              children
-            )}
+            {loading ? <DashboardSkeleton /> : children}
           </div>
         </main>
       </div>

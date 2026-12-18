@@ -253,5 +253,7 @@ assessmentAttemptSchema.index({
   obtainedMarks: -1,
   submittedAt: 1
 });
+assessmentAttemptSchema.index({ courseId: 1, submissionStatus: 1, submittedAt: 1 });
+assessmentAttemptSchema.index({ assessmentId: 1, submissionStatus: 1, submittedAt: -1 });
 
 module.exports = mongoose.model('AssessmentAttempt', assessmentAttemptSchema, 'assessment_attempts');

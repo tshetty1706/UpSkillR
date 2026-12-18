@@ -1888,46 +1888,56 @@ exports.getCurrentUser = async (req, res) => {
 
     const userId = req.user.id;
 
-    let user = await Learner.findById(userId).select('-password');
-    if (!user) {
-      user = await Instructor.findById(userId).select('-password');
-    }
-    if (!user) {
-      user = await InstructorApplication.findById(userId).select('-password');
+    let user = null;
+    if (req.user.role === 'learner') {
+      user = await Learner.findById(userId)
+        .select('-password -verificationOtp -otpExpiresAt -otpAttempts -otpChallengeId -resetPasswordOtp -resetPasswordExpires -resetPasswordAttempts -deleteAccountOtp -deleteAccountOtpExpires -deleteAccountAuthToken')
+        .lean();
+    } else if (req.user.role === 'instructor') {
+      user = await Instructor.findById(userId).select('-password').lean();
+      if (!user) {
+        user = await InstructorApplication.findById(userId)
+          .select('-password -verificationOtp -otpExpiresAt -otpAttempts -otpChallengeId -resetPasswordOtp -resetPasswordExpires -resetPasswordAttempts -activityLog -emailNotifications')
+          .lean();
+      }
+    } else {
+      user = await Learner.findById(userId).select('-password').lean();
+      if (!user) user = await Instructor.findById(userId).select('-password').lean();
+      if (!user) user = await InstructorApplication.findById(userId).select('-password -activityLog -emailNotifications').lean();
     }
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found.' });
     }
 
-    const userObj = user.toObject ? user.toObject() : { ...user };
+    const userObj = { ...user };
     delete userObj.password;
 
-    if (user.role === 'instructor') {
+    if (userObj.role === 'instructor' || req.user.role === 'instructor') {
       delete userObj.points;
       delete userObj.currentStreak;
       delete userObj.longestStreak;
       delete userObj.lastCheckInDate;
-      const application = user.applicationStatus !== undefined
-        ? user
-        : await InstructorApplication.findOne({ instructorId: user._id });
-      const instructorDoc = user.instructorId
-        ? await Instructor.findById(user.instructorId).select('accountStatus pauseReason isApproved')
-        : (user.isApproved !== undefined ? user : null);
+      const application = userObj.applicationStatus !== undefined
+        ? userObj
+        : (req._authContext?.applicationDoc || await InstructorApplication.findOne({ instructorId: userObj._id }).select('applicationStatus changesRequestedReason rejectionReason').lean());
+      const instructorDoc = userObj.instructorId
+        ? (req._authContext?.instructorDoc || await Instructor.findById(userObj.instructorId).select('accountStatus pauseReason isApproved').lean())
+        : (userObj.isApproved !== undefined ? userObj : null);
       userObj.applicationStatus = application ? application.applicationStatus : 'not_started';
       userObj.accountStatus = instructorDoc?.accountStatus || 'active';
       userObj.pauseReason = instructorDoc?.pauseReason || '';
       userObj.changesRequestedReason = application?.changesRequestedReason || '';
       userObj.rejectionReason = application?.rejectionReason || '';
-      userObj.designation = user.designation || '';
+      userObj.designation = userObj.designation || '';
       userObj.specialization = userObj.designation; // maintain backward compatibility
-      userObj.bio = user.bio || '';
-      userObj.keySkills = user.keySkills || [];
+      userObj.bio = userObj.bio || '';
+      userObj.keySkills = userObj.keySkills || [];
     }
 
     return res.status(200).json({
       success: true,
       user: userObj,
-      token: req.token || generateToken(user, userObj.applicationStatus)
+      token: req.token || generateToken(userObj, userObj.applicationStatus)
     });
   } catch (error) {
     console.error('getCurrentUser error:', error);

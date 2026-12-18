@@ -58,6 +58,7 @@ const pointTransactionSchema = new mongoose.Schema({
 // Sparse compound index to prevent duplicate point rewards for same transaction
 pointTransactionSchema.index({ learnerId: 1, type: 1, referenceId: 1 }, { unique: true, sparse: true });
 pointTransactionSchema.index({ userId: 1, activityType: 1, referenceId: 1 }, { unique: true, sparse: true });
+pointTransactionSchema.index({ learnerId: 1, createdAt: -1 });
 
 // Pre-validate hook: Normalize aliases & restrict PointTransaction to genuine learners only
 pointTransactionSchema.pre('validate', async function () {
