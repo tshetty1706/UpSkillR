@@ -206,6 +206,7 @@
 .contest-history-name-cell {
   font-weight: 600;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 .contest-history-marks-cell,
@@ -255,13 +256,67 @@
 }
 
 @media (max-width: 767px) {
-  .contest-history-table th,
+  .contest-history-table-card {
+    overflow: visible;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .contest-history-table,
+  .contest-history-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .contest-history-table thead {
+    display: none;
+  }
+
+  .contest-history-table tbody tr {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+    background: var(--surface);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-md, 12px);
+    box-shadow: var(--card-shadow);
+  }
+
   .contest-history-table td {
-    padding: 12px 14px;
-    font-size: 0.84rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 2px 0;
+    font-size: 0.88rem;
+    border-bottom: none;
+    white-space: normal;
+  }
+
+  .contest-history-table td::before {
+    content: attr(data-label);
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .contest-history-name-cell {
+    text-align: right;
   }
 
   .contest-history-pagination {
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .contest-history-page-btn {
+    flex: 1 1 auto;
     justify-content: center;
   }
 }

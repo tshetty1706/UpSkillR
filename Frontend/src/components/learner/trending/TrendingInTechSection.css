@@ -24,7 +24,7 @@
   flex-direction: column;
   gap: 6px;
   flex: 1;
-  min-width: 260px;
+  min-width: 0;
 }
 
 .trending-badge-row {
@@ -328,6 +328,7 @@
   left: 12px;
   right: 12px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -407,6 +408,7 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .trending-card:hover .trending-card-title {
@@ -456,9 +458,10 @@
 /* ─── Card Footer ─── */
 .trending-card-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px 12px;
   padding-top: 14px;
   border-top: 1px solid var(--border-subtle);
   margin-top: auto;
@@ -749,5 +752,21 @@
 
   .trending-filter-bar-container {
     padding: 6px;
+  }
+
+  .btn-explore-shortcut,
+  .btn-read-more,
+  .trending-category-pill {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  .trending-card-body {
+    padding: 14px;
+  }
+
+  .trending-card-footer {
+    align-items: flex-start;
   }
 }

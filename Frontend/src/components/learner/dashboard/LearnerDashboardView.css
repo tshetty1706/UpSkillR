@@ -20,6 +20,7 @@
   color: var(--text-primary);
   margin: 0;
   letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
 }
 
 .accent-user-name {
@@ -53,7 +54,7 @@
 /* 3. Learning Overview Stats Grid */
 .dashboard-stats-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -120,6 +121,7 @@
 .stat-card-content {
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .stat-card-number {
@@ -127,18 +129,20 @@
   font-weight: 800;
   color: var(--text-primary);
   line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 
 .stat-card-label {
   font-size: 0.82rem;
   font-weight: 500;
   color: var(--text-secondary);
+  overflow-wrap: anywhere;
 }
 
 /* 4. Quick Navigation Cards Grid */
 .dashboard-quicknav-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -204,6 +208,7 @@
 
 .quicknav-info {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -239,7 +244,18 @@
 /* Responsiveness */
 @media (max-width: 1023px) {
   .dashboard-stats-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .dashboard-stat-card {
+    padding: 14px;
+    gap: 12px;
+  }
+
+  .stat-card-icon-box {
+    width: 42px;
+    height: 42px;
   }
 
   .dashboard-quicknav-grid {
@@ -262,6 +278,18 @@
 
   .dashboard-quicknav-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .learner-dashboard-view {
+    gap: 20px;
+  }
+
+  .dashboard-stat-card,
+  .quicknav-card {
+    padding: 14px 16px;
+    gap: 12px;
   }
 }
 

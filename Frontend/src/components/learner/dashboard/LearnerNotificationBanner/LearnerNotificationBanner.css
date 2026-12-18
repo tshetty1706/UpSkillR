@@ -176,8 +176,8 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 38px;
-  padding: 0 14px;
+  min-height: 44px;
+  padding: 6px 14px;
   border-radius: var(--radius-sm, 8px);
   font-size: 13px;
   font-weight: 600;
@@ -408,5 +408,48 @@
 
   .banner-course-name {
     max-width: 100%;
+  }
+}
+
+@media (max-width: 767px) {
+  .banner-main-row,
+  .banner-expanded-tray {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .banner-course-name,
+  .expanded-item-course,
+  .expanded-item-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .expanded-tray-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .expanded-notif-item {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+  }
+
+  .expanded-item-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .expanded-item-read-btn,
+  .expanded-item-go-btn,
+  .banner-expand-btn,
+  .tray-mark-all-btn {
+    min-height: 38px;
+  }
+}
+
+@media (max-width: 480px) {
+  .banner-action-btn {
+    flex: 1 1 auto;
   }
 }

@@ -50,7 +50,7 @@
   font-weight: 700;
   cursor: pointer;
   transition: all 0.18s ease;
-  min-height: 40px;
+  min-height: 44px;
 }
 
 .btn-back-breadcrumb:hover {
@@ -455,8 +455,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  flex: 1;
-  min-width: 280px;
+  flex: 1 1 240px;
+  min-width: 0;
 }
 
 .spotlight-badge {
@@ -551,8 +551,10 @@
 
 .related-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
 }
 
 .related-title {
@@ -742,17 +744,18 @@
 /* ─── Responsive Media Queries (AGENTS.md) ─── */
 @media (max-width: 1023px) {
   .related-cards-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 767px) {
   .announcement-content-container {
-    padding: 22px 18px;
+    padding: 20px 16px;
   }
 
   .announcement-hero-title {
-    font-size: 1.45rem;
+    font-size: 1.4rem;
+    overflow-wrap: anywhere;
   }
 
   .announcement-meta-bar {
@@ -761,10 +764,26 @@
   }
 
   .announcement-breadcrumbs {
-    display: none; /* Keep top bar clean on mobile */
+    flex-wrap: wrap;
+    width: 100%;
+    font-size: 0.78rem;
   }
 
   .related-cards-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .upcoming-course-spotlight,
+  .key-takeaways-callout,
+  .not-found-box {
+    padding: 16px;
+  }
+
+  .spotlight-right,
+  .btn-spotlight-explore {
+    width: 100%;
+    justify-content: center;
   }
 }

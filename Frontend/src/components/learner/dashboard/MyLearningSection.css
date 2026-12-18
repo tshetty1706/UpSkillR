@@ -26,16 +26,18 @@
 
 .my-learning-tabs-list {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   background-color: var(--surface-muted);
   padding: 4px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
+  max-width: 100%;
 }
 
 .my-learning-tab {
-  min-height: 38px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -377,9 +379,10 @@
 
 .accordion-lesson-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px 12px;
   padding: 8px 12px;
   background-color: var(--surface);
   border: 1px solid var(--border-subtle);
@@ -389,6 +392,9 @@
 .lesson-item-title {
   font-size: 0.88rem;
   color: var(--text-primary);
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .lesson-item-title.done {
@@ -397,11 +403,12 @@
 }
 
 .btn-lesson-status {
-  min-height: 36px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
+  flex-shrink: 0;
   background: transparent;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -485,7 +492,12 @@
 }
 
 /* Responsiveness */
-@media (max-width: 900px) {
+@media (max-width: 1023px) {
+  .course-list-row {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
   .course-row-progress-wrap {
     width: 180px;
   }
@@ -499,13 +511,13 @@
 
   .my-learning-tabs-list {
     width: 100%;
-    justify-content: space-between;
+    justify-content: flex-start;
   }
 
   .my-learning-tab {
-    flex: 1;
+    flex: 1 1 auto;
     justify-content: center;
-    padding: 6px 8px;
+    padding: 6px 10px;
     font-size: 0.8rem;
   }
 
@@ -521,7 +533,13 @@
   }
 
   .course-row-title-wrap {
-    flex: 1 1 calc(100% - 120px);
+    flex: 1 1 calc(100% - 60px);
+    min-width: 0;
+  }
+
+  .course-row-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .course-row-progress-wrap {
@@ -540,6 +558,17 @@
 
   .course-row-menu-wrap {
     order: 5;
+  }
+}
+
+@media (max-width: 480px) {
+  .row-accordion-panel {
+    padding: 12px;
+  }
+
+  .btn-close-accordion {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 

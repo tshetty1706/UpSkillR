@@ -371,8 +371,8 @@
 /* ─── 4. Resource Cards Grid ─── */
 .library-items-grid {
   width: 100%;
-  display: grid !important;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)) !important;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   gap: 20px;
 }
 
@@ -600,9 +600,10 @@
   border-top: 1px solid var(--border-subtle);
   background-color: var(--surface-muted);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px 12px;
 }
 
 .card-date-meta {
@@ -737,6 +738,11 @@
   font-weight: 700;
   color: var(--text-primary);
   margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.folder-card-title {
+  overflow-wrap: anywhere;
 }
 
 .folder-card-desc {
@@ -749,8 +755,10 @@
 
 .folder-card-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
   font-size: 0.78rem;
   color: var(--text-muted);
   border-top: 1px solid var(--border-subtle);
@@ -1044,6 +1052,7 @@
 
 .library-modal-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 12px;
@@ -1248,9 +1257,37 @@
   }
 
   .library-items-grid {
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
     gap: 18px;
   }
+}
+
+/* Horizontal Folder Grid & Action Buttons */
+.folders-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+  width: 100%;
+}
+
+.folder-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.folder-action-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.18s ease;
 }
 
 @media (max-width: 767px) {
@@ -1269,6 +1306,7 @@
   }
 
   .library-category-chips {
+    flex-wrap: nowrap;
     overflow-x: auto;
     padding-bottom: 4px;
     width: 100%;
@@ -1277,44 +1315,54 @@
 
   .lib-tab-chip {
     flex-shrink: 0;
+    min-height: 44px;
   }
 
-  .library-items-grid {
-    grid-template-columns: 1fr;
-  }
-
+  .library-items-grid,
   .folders-grid {
     grid-template-columns: 1fr;
   }
+
+  .btn-card-icon,
+  .btn-folder-action,
+  .folder-action-btn,
+  .btn-primary-open,
+  .btn-open-folder-contents,
+  .btn-modal-close {
+    min-height: 44px;
+  }
+
+  .btn-card-icon,
+  .btn-folder-action,
+  .folder-action-btn,
+  .btn-modal-close {
+    min-width: 44px;
+  }
 }
 
+@media (max-width: 480px) {
+  .library-modal-overlay {
+    padding: 12px;
+  }
 
-/* Horizontal Folder Grid & Action Buttons */
-.folders-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 16px;
-  width: 100%;
-}
+  .library-modal-header {
+    padding: 14px 16px;
+  }
 
-.folder-actions-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
+  .library-modal-body {
+    padding: 16px;
+  }
 
-.folder-action-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.04);
-  color: #cbd5e1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.18s ease;
+  .library-modal-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .library-modal-footer button {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
 }
 
 .folder-action-btn:hover {

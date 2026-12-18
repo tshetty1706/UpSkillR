@@ -8,8 +8,7 @@
 
 /* Top Back & Breadcrumbs Bar */
 .course-overview-top-nav {
-  position: sticky;
-  top: 70px;
+  position: relative;
   z-index: 40;
   background-color: var(--surface, #ffffff);
   border-bottom: 1px solid var(--border, #c6d3cb);
@@ -31,6 +30,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
+  min-height: 44px;
   padding: 0.45rem 0.95rem;
   font-size: 0.9rem;
   font-weight: 600;
@@ -145,7 +145,8 @@
 }
 
 .skeleton-meta {
-  width: 320px;
+  width: 100%;
+  max-width: 320px;
   height: 22px;
   background-color: var(--surface-muted, #e5e7eb);
   border-radius: 6px;
@@ -157,7 +158,7 @@
   margin: 2.5rem auto 0;
   padding: 0 2rem;
   display: grid;
-  grid-template-columns: 1fr 380px;
+  grid-template-columns: minmax(0, 1fr) 380px;
   gap: 2.5rem;
 }
 
@@ -302,6 +303,17 @@
     padding: 0.6rem 1rem;
     gap: 0.75rem;
   }
+
+  .overview-breadcrumbs {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+
+  .breadcrumb-item {
+    max-width: 100%;
+  }
+
   .overview-loading-hero-skeleton {
     padding: 2rem 1rem;
   }

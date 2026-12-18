@@ -340,63 +340,55 @@ export const LearnerDashboard = ({ user }) => {
     }
   };
 
-  // Lesson Module Completion Handler
-  const handleLessonComplete = async (courseId, lessonIndex) => {
+  // Module Completion Handler (Backend-validated; never optimistically completes incomplete modules)
+  const handleLessonComplete = async (courseId, moduleId) => {
     const token = sessionStorage.getItem('upskillr_token');
-
-    // Optimistic local update
-    setEnrolments((prev) =>
-      prev.map((enrol) => {
-        const id = typeof enrol.courseId === 'object' ? enrol.courseId?._id : enrol.courseId;
-        if (id === courseId) {
-          const completed = enrol.completedLessons || [];
-          const exists = completed.includes(lessonIndex);
-          const updated = exists
-            ? completed.filter((i) => i !== lessonIndex)
-            : [...completed, lessonIndex];
-
-          const lessons = (enrol.courseId?.lessons && enrol.courseId.lessons.length > 0)
-            ? enrol.courseId.lessons
-            : (enrol.courseId?.modules && enrol.courseId.modules.length > 0)
-            ? enrol.courseId.modules
-            : [];
-          const total = Math.max(lessons.length, 1);
-          const newPct = Math.min(Math.round((updated.length / total) * 100), 100);
-
-          if (newPct === 100 && enrol.progressPercentage !== 100) {
-            toast.success('🏆 Congratulations! You completed this course! Rate & Review is unlocked.');
-          }
-
-          return {
-            ...enrol,
-            completedLessons: updated,
-            progressPercentage: newPct,
-            status: newPct === 100 ? 'completed' : updated.length > 0 ? 'in_progress' : 'active'
-          };
-        }
-        return enrol;
-      })
-    );
 
     try {
       const headers = { 'Content-Type': 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
-      const res = await fetch(`${API_BASE}/courses/progress`, {
+      const res = await fetch(`${API_BASE}/courses/${courseId}/modules/${moduleId}/complete`, {
         method: 'POST',
         headers,
         credentials: 'include',
-        body: JSON.stringify({ courseId, lessonIndex })
+        body: JSON.stringify({ targetType: 'module' })
       });
-      const data = await res.json();
-      if (data.success) {
-        if (data.pointsAwarded > 0) {
-          toast.success(`⭐ +${data.pointsAwarded} Points awarded!`);
-        }
-        window.dispatchEvent(new Event('upskillr_points_updated'));
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || !data.success) {
+        toast.warning(data.message || 'Complete all required lessons and content items in this module first.');
+        return;
       }
+
+      if (data.enrolment) {
+        setEnrolments((prev) =>
+          prev.map((enrol) => {
+            const id = typeof enrol.courseId === 'object' ? enrol.courseId?._id : enrol.courseId;
+            if (String(id) === String(courseId)) {
+              return {
+                ...enrol,
+                ...data.enrolment,
+                courseId: enrol.courseId,
+                modulesProgress: data.modulesProgress || enrol.modulesProgress
+              };
+            }
+            return enrol;
+          })
+        );
+      }
+
+      toast.success(data.message || 'Module completed!');
+      if (data.pointsAwarded > 0) {
+        toast.success(`⭐ +${data.pointsAwarded} Points awarded!`);
+      }
+      if (data.isCourseCompleted || data.enrolment?.progressPercentage === 100) {
+        toast.success('🏆 Congratulations! You completed this course! Rate & Review is unlocked.');
+      }
+      window.dispatchEvent(new Event('upskillr_points_updated'));
     } catch (err) {
-      console.error('Error completing lesson:', err);
+      console.error('Error completing module:', err);
+      toast.error('Network error while completing module. Please try again.');
     }
   };
 

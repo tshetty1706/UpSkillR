@@ -31,7 +31,8 @@
 .course-card-thumb-wrap {
   position: relative;
   width: 100%;
-  height: 155px;
+  aspect-ratio: 16 / 9;
+  min-height: 155px;
   overflow: hidden;
   background-color: var(--surface-muted);
   transition: background-color var(--theme-transition-duration, 200ms) var(--theme-transition-timing, ease);
@@ -242,6 +243,7 @@
 
 .course-instructor-social-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
@@ -354,8 +356,10 @@
 
 .course-card-action-row--split .course-view-btn {
   width: 100%;
-  padding: 0 10px !important;
-  white-space: nowrap;
+  padding: 6px 10px !important;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.2;
 }
 
 .course-view-btn--secondary {
@@ -391,8 +395,27 @@
 }
 
 /* Responsive Handling */
-@media (max-width: 768px) {
+@media (max-width: 1023px) {
+  .course-view-btn {
+    min-height: 44px !important;
+    height: auto !important;
+    padding: 8px 12px !important;
+  }
+
+  .course-bookmark-btn {
+    width: 38px;
+    height: 38px;
+  }
+}
+
+@media (max-width: 767px) {
   .course-stats-row {
     gap: 5px;
+  }
+}
+
+@media (max-width: 374px) {
+  .course-card-action-row--split {
+    grid-template-columns: 1fr;
   }
 }

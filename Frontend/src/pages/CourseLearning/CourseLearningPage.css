@@ -64,7 +64,7 @@
 /* Main Banner Grid */
 .banner-main-grid {
   display: grid;
-  grid-template-columns: 1.35fr 1fr;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   gap: 36px;
   align-items: center;
 }
@@ -74,6 +74,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
 }
 
 .banner-course-title {
@@ -381,7 +382,7 @@
   background-color: var(--surface);
   border-bottom: 1px solid var(--border-subtle);
   position: sticky;
-  top: 0;
+  top: 60px;
   z-index: 20;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
@@ -546,7 +547,7 @@
 /* Two-Column GFG Grid */
 .gfg-curriculum-layout-grid {
   display: grid;
-  grid-template-columns: 1fr 340px;
+  grid-template-columns: minmax(0, 1fr) 340px;
   gap: 28px;
   align-items: start;
 }
@@ -555,6 +556,7 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
+  min-width: 0;
 }
 
 /* ── Quick Resume Card (Inspired by GFG Reference Image 2) ── */
@@ -1622,7 +1624,9 @@
 
 .cert-footer-meta {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-around;
+  gap: 12px;
   border-top: 1px solid #d1d5db;
   padding-top: 14px;
   margin-top: 18px;
@@ -1639,10 +1643,12 @@
   font-size: 0.85rem;
   font-weight: 700;
   color: #111827;
+  word-break: break-word;
 }
 
 .cert-modal-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
@@ -1841,8 +1847,22 @@
     grid-template-columns: 1fr;
   }
 
-  .assessments-card-grid {
+  .assessments-card-grid,
+  .reviews-card-grid {
     grid-template-columns: 1fr;
+  }
+
+  .cert-modal-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    padding: 14px 16px;
+  }
+
+  .cert-modal-actions button,
+  .cert-modal-actions a {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
   }
 }
 
@@ -2042,7 +2062,8 @@
 }
 
 .skl-m-title {
-  width: 220px;
+  width: 100%;
+  max-width: 220px;
   height: 18px;
   margin-bottom: 6px;
 }
@@ -2220,7 +2241,7 @@
 
 .reviews-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   gap: 16px;
 }
 
@@ -2233,6 +2254,8 @@
   flex-direction: column;
   gap: 10px;
   transition: border-color 0.15s ease;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .review-card-item:hover {
@@ -2241,6 +2264,7 @@
 
 .review-card-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -2482,6 +2506,7 @@
 
 .qa-card-top-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -2642,6 +2667,7 @@
 
 .qa-name-and-badge {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
@@ -2927,16 +2953,20 @@
 
   .curriculum-module-actions {
     width: 100%;
+    flex-wrap: wrap;
     justify-content: space-between;
+    gap: 10px;
     padding-top: 10px;
     border-top: 1px solid var(--border-subtle);
   }
 
   .curriculum-module-actions .gfg-module-mini-progress {
     align-items: flex-start;
+    min-width: 0;
   }
 
   .btn-gfg-module-action {
-    min-width: 120px;
+    min-width: 110px;
+    min-height: 44px;
   }
 }

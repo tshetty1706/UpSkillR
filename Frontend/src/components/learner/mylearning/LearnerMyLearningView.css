@@ -482,7 +482,12 @@
 }
 
 /* Responsiveness */
-@media (max-width: 900px) {
+@media (max-width: 1023px) {
+  .mylearning-course-row {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
   .course-progress-box {
     width: 180px;
   }
@@ -496,13 +501,17 @@
 
   .mylearning-tabs-container {
     width: 100%;
-    justify-content: space-between;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+    border-radius: var(--radius-md);
   }
 
   .mylearning-tab-btn {
-    flex: 1;
+    flex: 1 1 auto;
+    min-height: 44px;
     justify-content: center;
-    padding: 6px 8px;
+    padding: 6px 10px;
     font-size: 0.8rem;
   }
 
@@ -518,7 +527,13 @@
   }
 
   .course-info-box {
-    flex: 1 1 calc(100% - 120px);
+    flex: 1 1 calc(100% - 60px);
+    min-width: 0;
+  }
+
+  .course-title-text {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .course-progress-box {
@@ -537,6 +552,22 @@
 
   .course-menu-box {
     order: 5;
+  }
+
+  .module-accordion-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .module-row-title {
+    min-width: 0;
+    flex: 1 1 180px;
+    overflow-wrap: anywhere;
+  }
+
+  .btn-module-status {
+    min-height: 44px;
+    flex-shrink: 0;
   }
 }
 

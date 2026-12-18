@@ -2,8 +2,8 @@
 
 .course-learning-workspace {
   width: 100%;
-  height: 100vh;
-  max-height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1262,6 +1262,7 @@
   gap: 6px;
   font-size: 0.82rem;
   color: var(--text-secondary);
+  max-width: 100%;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1688,6 +1689,7 @@
 /* Primary Mark as Complete Button Container & 80% Lock Styles */
 .complete-btn-container {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -1861,6 +1863,9 @@
   line-height: 1.8;
   color: var(--text-primary);
   flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .article-markdown-body p {
@@ -1904,9 +1909,10 @@
 
 .pdf-header-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
 }
 
 .pdf-doc-sub {
@@ -2104,6 +2110,7 @@
   padding: 18px 22px;
   border-radius: var(--radius-sm);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -2164,7 +2171,7 @@
 
 .code-editor-console-split {
   display: grid;
-  grid-template-columns: 3fr 2fr;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: 16px;
   flex: 1;
   min-height: 480px;
@@ -2177,12 +2184,15 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .editor-pane-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 10px 14px;
   background-color: #13221D;
   color: #A7B3AD;
@@ -2327,6 +2337,20 @@
   border: 1px solid var(--stats-border);
 }
 
+.bottom-nav-module-hint {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.btn-nav-next.is-module-already-done:disabled {
+  opacity: 0.85;
+  background-color: var(--color-success-bg);
+  color: var(--color-success);
+  border: 1px solid var(--stats-border);
+  cursor: default;
+}
+
 /* ─── SECONDARY VIEWS (RESOURCES, ASSESSMENTS, NOTICES) ─── */
 .secondary-view-container {
   padding: 32px;
@@ -2375,8 +2399,9 @@
 
 .resource-item-card {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 12px 16px;
   padding: 16px 20px;
   background-color: var(--surface);
   border: 1px solid var(--border-subtle);
@@ -2439,8 +2464,9 @@
 
 .assessment-item-card {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 20px;
+  gap: 14px 20px;
   padding: 22px 24px;
   background-color: var(--surface);
   border: 1px solid var(--border-subtle);
@@ -2557,29 +2583,90 @@
 
 /* ─── RESPONSIVE BREAKPOINTS (AGENTS.md) ─── */
 
+/* Compact Laptops (1024px - 1180px) */
+@media (max-width: 1180px) and (min-width: 1024px) {
+  .workspace-sidebar-modules {
+    width: 200px;
+    min-width: 200px;
+    max-width: 200px;
+    flex: 0 0 200px;
+  }
+
+  .workspace-sidebar-lessons {
+    width: 235px;
+    min-width: 235px;
+    max-width: 235px;
+    flex: 0 0 235px;
+  }
+
+  .code-editor-console-split {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Tablets (< 1024px) */
 @media (max-width: 1023px) {
+  .course-learning-workspace {
+    height: auto;
+    min-height: 100dvh;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .workspace-main-body {
+    overflow: visible;
+  }
+
+  .workspace-top-header {
+    position: sticky;
+    top: 0;
+  }
+
+  .workspace-header-row-1 {
+    height: auto;
+    min-height: 56px;
+    flex-wrap: wrap;
+    padding: 8px 16px;
+    gap: 10px 12px;
+  }
+
   .mobile-drawer-triggers {
     display: flex;
   }
 
   .header-row1-center {
-    max-width: 280px;
+    order: 3;
+    flex: 1 1 100%;
+    max-width: 100%;
+    justify-content: flex-start;
+  }
+
+  .header-course-title,
+  .header-module-title {
+    text-align: left;
+  }
+
+  .btn-back-overview,
+  .btn-mobile-drawer-trigger,
+  .btn-workspace-theme-toggle,
+  .btn-feedback-action {
+    min-height: 44px;
+    min-width: 44px;
   }
 
   .workspace-sidebar-modules,
   .workspace-sidebar-lessons {
     position: fixed;
-    top: 56px;
+    top: 0;
     bottom: 0;
     left: 0;
-    width: 280px !important;
-    min-width: 280px !important;
-    max-width: 280px !important;
-    flex: 0 0 280px !important;
-    z-index: 100;
+    width: min(290px, calc(100vw - 24px)) !important;
+    min-width: 0 !important;
+    max-width: calc(100vw - 24px) !important;
+    flex: none !important;
+    z-index: 120;
     background-color: var(--surface);
-    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
     transform: translateX(-100%);
     transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   }
@@ -2591,13 +2678,10 @@
 
   .workspace-mobile-overlay {
     position: fixed;
-    top: 56px;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    inset: 0;
     background-color: rgba(0, 0, 0, 0.5);
     backdrop-filter: blur(2px);
-    z-index: 95;
+    z-index: 110;
   }
 
   .content-lesson-header-bar {
@@ -2616,7 +2700,7 @@
 /* Mobile (< 768px) */
 @media (max-width: 767px) {
   .workspace-header-row-1 {
-    padding: 0 12px;
+    padding: 8px 12px;
     gap: 8px;
   }
 
@@ -2629,12 +2713,20 @@
     display: none;
   }
 
-  .header-row1-center {
-    max-width: 160px;
+  .header-row1-right {
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-left: auto;
+  }
+
+  .btn-mobile-drawer-trigger {
+    padding: 6px 10px;
+    font-size: 0.78rem;
   }
 
   .header-progress-wrap {
     padding: 4px 8px;
+    min-height: 44px;
   }
 
   .progress-mini-bar-track {
@@ -2650,6 +2742,7 @@
     padding: 6px 12px;
     font-size: 0.8rem;
     white-space: nowrap;
+    min-height: 40px;
   }
 
   .content-lesson-header-bar {
@@ -2659,7 +2752,13 @@
     padding: 12px 16px;
   }
 
-  .content-lesson-header-right {
+  .content-breadcrumb-trail {
+    white-space: normal;
+    flex-wrap: wrap;
+  }
+
+  .content-lesson-header-right,
+  .complete-btn-container {
     width: 100%;
   }
 
@@ -2671,6 +2770,7 @@
 
   .btn-action-complete {
     width: 100%;
+    min-height: 44px;
     justify-content: center;
   }
 
@@ -2679,7 +2779,28 @@
   }
 
   .content-type-article-view {
-    padding: 20px 18px;
+    padding: 18px 16px;
+    min-height: auto;
+  }
+
+  .content-type-quiz-view {
+    padding: 18px 16px;
+    min-height: auto;
+  }
+
+  .pdf-viewer-embed-wrap {
+    height: 60dvh;
+    min-height: 360px;
+  }
+
+  .btn-download-pdf-direct,
+  .btn-download-resource {
+    min-height: 44px;
+  }
+
+  .resource-item-card,
+  .assessment-item-card {
+    padding: 14px 16px;
   }
 
   .workspace-bottom-nav-footer {
@@ -2699,7 +2820,8 @@
 
   .btn-nav-prev,
   .btn-nav-next {
-    flex: 1;
+    flex: 1 1 130px;
+    min-height: 44px;
     justify-content: center;
     font-size: 0.82rem;
     padding: 8px 12px;

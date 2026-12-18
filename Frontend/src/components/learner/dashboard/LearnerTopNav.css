@@ -241,3 +241,46 @@
   }
 }
 
+@media (max-width: 480px) {
+  .learner-topnav-container {
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .learner-topnav-left {
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .learner-brand-link {
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .brand-logo-badge {
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+  }
+
+  .brand-title-text {
+    font-size: 1.08rem;
+  }
+
+  .learner-topnav-right {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 359px) {
+  .learner-topnav-container {
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  .brand-title-text {
+    font-size: 0.98rem;
+  }
+}
+

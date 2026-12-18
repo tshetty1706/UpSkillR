@@ -3,8 +3,6 @@ import {
   Trophy,
   Medal,
   Users,
-  Info,
-  Sparkles,
   RefreshCw,
   AlertCircle,
   ChevronLeft,
@@ -165,8 +163,6 @@ export const CourseLeaderboardView = ({ courseId, courseTitle }) => {
     courseTitle: titleFromApi,
     totalLearners = 0,
     totalEligibleParticipants = totalLearners,
-    totalCourseQuizzes = 0,
-    totalCourseAssessments = 0,
     methodology,
     pagination = {
       currentPage: page,
@@ -209,13 +205,6 @@ export const CourseLeaderboardView = ({ courseId, courseTitle }) => {
                 {eligibleCount} {eligibleCount === 1 ? 'Participant' : 'Participants'}
               </span>
             </span>
-
-            <span className="leaderboard-meta-chip quizzes-chip" title="Quizzes & Assessments Evaluated">
-              <Sparkles size={14} />
-              <span>
-                {totalCourseQuizzes} {totalCourseQuizzes === 1 ? 'Quiz' : 'Quizzes'} &bull; {totalCourseAssessments} {totalCourseAssessments === 1 ? 'Assessment' : 'Assessments'}
-              </span>
-            </span>
           </div>
         </div>
 
@@ -243,6 +232,45 @@ export const CourseLeaderboardView = ({ courseId, courseTitle }) => {
                   <span>Go to Page {currentUserRank.page}</span>
                 </button>
               )}
+            </div>
+
+            <div className="user-standing-metrics-grid">
+              <div className="standing-metric-cell">
+                <span className="metric-cell-label">Overall Score</span>
+                <span className="metric-cell-val text-brand font-mono">
+                  {formatScoreWithPercent(
+                    currentUserRank.overallEarnedMarks,
+                    currentUserRank.overallPossibleMarks,
+                    currentUserRank.overallPerformance
+                  )}
+                </span>
+              </div>
+
+              <div className="standing-metric-cell">
+                <span className="metric-cell-label">Quiz Score</span>
+                <span className={`metric-cell-val font-mono ${currentUserRank.hasAttemptedQuiz ? '' : 'text-muted'}`}>
+                  {currentUserRank.hasAttemptedQuiz
+                    ? formatScoreWithPercent(
+                        currentUserRank.quizMarks,
+                        currentUserRank.quizTotalPossibleMarks,
+                        currentUserRank.quizPercentage
+                      )
+                    : 'Not attempted'}
+                </span>
+              </div>
+
+              <div className="standing-metric-cell">
+                <span className="metric-cell-label">Assessment Score</span>
+                <span className={`metric-cell-val font-mono ${currentUserRank.hasAttemptedAssessment ? '' : 'text-muted'}`}>
+                  {currentUserRank.hasAttemptedAssessment
+                    ? formatScoreWithPercent(
+                        currentUserRank.assessmentMarks,
+                        currentUserRank.assessmentTotalPossibleMarks,
+                        currentUserRank.assessmentPercentage
+                      )
+                    : 'Not attempted'}
+                </span>
+              </div>
             </div>
           </div>
         ) : (
@@ -277,9 +305,9 @@ export const CourseLeaderboardView = ({ courseId, courseTitle }) => {
                 <tr>
                   <th className="col-rank">Rank</th>
                   <th className="col-student">Learner</th>
-                  <th className="col-quizzes-attempted text-center">Quizzes Attempted</th>
                   <th className="col-quiz-marks text-right">Quiz Score</th>
                   <th className="col-assessment-marks text-right">Assessment Score</th>
+                  <th className="col-overall-score text-right">Overall Score</th>
                 </tr>
               </thead>
               <tbody>
@@ -332,13 +360,6 @@ export const CourseLeaderboardView = ({ courseId, courseTitle }) => {
                         </div>
                       </td>
 
-                      {/* Quizzes Attempted */}
-                      <td className="col-quizzes-attempted text-center font-mono" data-label="Quizzes Attempted">
-                        <span className="participation-fraction-pill">
-                          {student.quizzesAttempted}/{student.totalCourseQuizzes ?? totalCourseQuizzes}
-                        </span>
-                      </td>
-
                       {/* Quiz Score */}
                       <td className="col-quiz-marks text-right font-mono" data-label="Quiz Score">
                         {quizDisplay ? (
@@ -355,6 +376,17 @@ export const CourseLeaderboardView = ({ courseId, courseTitle }) => {
                         ) : (
                           <span className="status-not-attempted">Not attempted</span>
                         )}
+                      </td>
+
+                      {/* Overall Combined Score */}
+                      <td className="col-overall-score text-right font-mono" data-label="Overall Score">
+                        <span className="overall-score-pill">
+                          {formatScoreWithPercent(
+                            student.overallEarnedMarks,
+                            student.overallPossibleMarks,
+                            student.overallPerformance
+                          )}
+                        </span>
                       </td>
                     </tr>
                   );
@@ -402,7 +434,8 @@ export const CourseLeaderboardView = ({ courseId, courseTitle }) => {
 
       <footer className="course-leaderboard-footer">
         <p className="footer-rules-note">
-          Rankings compare normalized percentage performance across attempted components only. Practice retakes never overwrite official first-attempt scores or add duplicate quiz attempts.
+          {methodology ||
+            'Course rankings are determined by combined percentage performance across official first attempts of attempted quizzes and assessments: (Quiz Marks + Assessment Marks) / (Attempted Quiz Max Marks + Attempted Assessment Max Marks) × 100. Practice retakes never overwrite official scores or add duplicate attempts.'}
         </p>
       </footer>
     </div>

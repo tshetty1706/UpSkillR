@@ -2294,6 +2294,7 @@ const calculateEnrolmentProgress = (course, enrolment) => {
   const sanitized = sanitizeCourseForLearner(course);
   const pubModules = sanitized?.modules || [];
   const completedList = (enrolment.completedLessons || []).map(k => String(k));
+  const completedModulesSet = new Set((enrolment.completedModules || []).map(k => String(k)));
 
   let totalRequiredItems = 0;
   let completedRequiredItems = 0;
@@ -2347,7 +2348,8 @@ const calculateEnrolmentProgress = (course, enrolment) => {
       totalItems: modTotal,
       completedItems: modDone,
       progressPercentage: modPct,
-      isCompleted: modIsCompleted
+      isCompleted: modIsCompleted,
+      isConfirmedCompleted: completedModulesSet.has(String(m._id))
     });
   });
 
@@ -2968,6 +2970,346 @@ exports.getLearnerEnrolments = async (req, res) => {
   }
 };
 
+/**
+ * Evaluates whether a learner has satisfied every lesson, content item,
+ * >=80% video watch threshold, and submitted quiz requirement inside a module.
+ */
+const evaluateModuleCompletionEligibility = async (course, enrolment, moduleIdentifier, learnerId) => {
+  if (!course || !enrolment || moduleIdentifier === undefined || moduleIdentifier === null) {
+    return {
+      found: false,
+      eligible: false,
+      alreadyCompleted: false,
+      reason: 'Course, enrolment, and module identifier are required.'
+    };
+  }
+
+  const sanitized = sanitizeCourseForLearner(course);
+  const pubModules = sanitized?.modules || [];
+  const targetStr = String(moduleIdentifier).trim();
+
+  let modIndex = pubModules.findIndex((m) => m._id && String(m._id) === targetStr);
+  if (modIndex === -1) {
+    const parsedIdx = parseInt(targetStr, 10);
+    if (!isNaN(parsedIdx) && String(parsedIdx) === targetStr && parsedIdx >= 0 && parsedIdx < pubModules.length) {
+      modIndex = parsedIdx;
+    }
+  }
+
+  if (modIndex === -1 || !pubModules[modIndex]) {
+    return {
+      found: false,
+      eligible: false,
+      alreadyCompleted: false,
+      reason: 'Module not found or unavailable in this course.'
+    };
+  }
+
+  const mod = pubModules[modIndex];
+  const modIdStr = String(mod._id);
+  const completedModulesList = Array.isArray(enrolment.completedModules)
+    ? enrolment.completedModules.map(String)
+    : [];
+  const alreadyCompleted = completedModulesList.includes(modIdStr);
+
+  const lessons = Array.isArray(mod.lessons) ? mod.lessons : [];
+  if (lessons.length === 0) {
+    return {
+      found: true,
+      module: mod,
+      moduleIndex: modIndex,
+      eligible: false,
+      alreadyCompleted,
+      totalItems: 0,
+      completedItems: 0,
+      incompleteLessonsCount: 0,
+      incompleteItemsCount: 0,
+      missingItems: [],
+      reason: 'This module has no published lessons to complete.'
+    };
+  }
+
+  const completedSet = new Set((enrolment.completedLessons || []).map(String));
+  const submittedQuizDocs = await QuizAttempt.find({
+    courseId: course._id,
+    learnerId,
+    status: { $in: ['submitted', 'graded'] }
+  }).distinct('quizId');
+  const submittedQuizIds = new Set(submittedQuizDocs.map(String));
+
+  const getWatchRecordForKeys = (keys) => {
+    if (!enrolment.videoWatchData) return null;
+    for (const k of keys) {
+      if (!k) continue;
+      const rec = typeof enrolment.videoWatchData.get === 'function'
+        ? enrolment.videoWatchData.get(String(k))
+        : enrolment.videoWatchData[String(k)];
+      if (rec) return rec;
+    }
+    return null;
+  };
+
+  let totalItems = 0;
+  let completedItems = 0;
+  let incompleteLessonsCount = 0;
+  let incompleteItemsCount = 0;
+  const missingItems = [];
+
+  for (let lIdx = 0; lIdx < lessons.length; lIdx++) {
+    const les = lessons[lIdx];
+    const lesIdStr = String(les._id);
+    const lesItems = Array.isArray(les.items) && les.items.length > 0
+      ? les.items
+      : (Array.isArray(les.contentItems) && les.contentItems.length > 0 ? les.contentItems : []);
+
+    let lessonAllDone = true;
+
+    if (lesItems.length > 0) {
+      for (const item of lesItems) {
+        totalItems += 1;
+        const itemIdStr = String(item._id);
+        const quizDetails = getQuizDetailsForLesson(course, itemIdStr, lesIdStr);
+        const isQuiz = quizDetails.isQuiz && quizDetails.quizzes.length > 0;
+
+        let itemSatisfied = isQuiz
+          ? completedSet.has(itemIdStr)
+          : (completedSet.has(itemIdStr) || completedSet.has(lesIdStr));
+
+        if (isQuiz) {
+          const allSubmitted = quizDetails.quizzes.every((q) => submittedQuizIds.has(String(q.assessmentId)));
+          if (!allSubmitted) itemSatisfied = false;
+        }
+
+        if (itemSatisfied) {
+          const videoDetails = getVideoDetailsForLesson(course, itemIdStr, lesIdStr);
+          if (videoDetails.isVideo && videoDetails.hasPlayableVideo && videoDetails.duration > 0) {
+            const watchRec = getWatchRecordForKeys([
+              itemIdStr,
+              lesIdStr,
+              videoDetails.contentItemId ? String(videoDetails.contentItemId) : null
+            ]);
+            if (!watchRec || (!watchRec.isEligible && Number(watchRec.watchPercentage || 0) < 80)) {
+              itemSatisfied = false;
+            }
+          }
+        }
+
+        if (itemSatisfied) {
+          completedItems += 1;
+        } else {
+          lessonAllDone = false;
+          incompleteItemsCount += 1;
+          missingItems.push({
+            lessonId: lesIdStr,
+            lessonTitle: les.title || `Lesson ${lIdx + 1}`,
+            itemId: itemIdStr,
+            itemTitle: item.title || les.title || 'Content Item',
+            type: item.type || 'lesson'
+          });
+        }
+      }
+    } else {
+      totalItems += 1;
+      let lesSatisfied = completedSet.has(lesIdStr);
+
+      const quizDetails = getQuizDetailsForLesson(course, lesIdStr, lesIdStr);
+      if (quizDetails.isQuiz && quizDetails.quizzes.length > 0) {
+        const allSubmitted = quizDetails.quizzes.every((q) => submittedQuizIds.has(String(q.assessmentId)));
+        if (!allSubmitted) lesSatisfied = false;
+      }
+
+      if (lesSatisfied) {
+        const videoDetails = getVideoDetailsForLesson(course, lesIdStr, lesIdStr);
+        if (videoDetails.isVideo && videoDetails.hasPlayableVideo && videoDetails.duration > 0) {
+          const watchRec = getWatchRecordForKeys([
+            lesIdStr,
+            videoDetails.contentItemId ? String(videoDetails.contentItemId) : null
+          ]);
+          if (!watchRec || (!watchRec.isEligible && Number(watchRec.watchPercentage || 0) < 80)) {
+            lesSatisfied = false;
+          }
+        }
+      }
+
+      if (lesSatisfied) {
+        completedItems += 1;
+      } else {
+        lessonAllDone = false;
+        incompleteItemsCount += 1;
+        missingItems.push({
+          lessonId: lesIdStr,
+          lessonTitle: les.title || `Lesson ${lIdx + 1}`,
+          itemId: lesIdStr,
+          itemTitle: les.title || `Lesson ${lIdx + 1}`,
+          type: les.type || 'lesson'
+        });
+      }
+    }
+
+    if (!lessonAllDone) {
+      incompleteLessonsCount += 1;
+    }
+  }
+
+  const eligible = totalItems > 0 && incompleteItemsCount === 0 && incompleteLessonsCount === 0;
+
+  return {
+    found: true,
+    module: mod,
+    moduleIndex: modIndex,
+    eligible,
+    alreadyCompleted,
+    totalItems,
+    completedItems,
+    incompleteLessonsCount,
+    incompleteItemsCount,
+    missingItems,
+    reason: eligible
+      ? null
+      : `Complete all required lessons and content items in "${mod.title || `Module ${modIndex + 1}`}" before marking it as complete (${completedItems}/${totalItems} completed).`
+  };
+};
+exports.evaluateModuleCompletionEligibility = evaluateModuleCompletionEligibility;
+
+exports.completeModule = async (req, res) => {
+  try {
+    // Preserve legacy quiz/lesson payload compatibility if lessonId or quizId was explicitly sent
+    if (
+      (req.params?.lessonId || req.body?.lessonId || req.body?.quizId) &&
+      req.body?.targetType !== 'module'
+    ) {
+      return exports.updateLessonProgress(req, res);
+    }
+
+    const courseId = req.params.courseId || req.body?.courseId || req.params.id;
+    const moduleIdentifier = req.params.moduleId ?? req.body?.moduleId ?? req.body?.lessonIndex;
+
+    if (!courseId || moduleIdentifier === undefined || moduleIdentifier === null) {
+      return res.status(400).json({ success: false, message: 'Course ID and module identifier are required.' });
+    }
+
+    if (req.body?.completed === false) {
+      return res.status(400).json({
+        success: false,
+        message: 'Completed modules cannot be marked as incomplete.'
+      });
+    }
+
+    const enrolment = await Enrolment.findOne({ learnerId: req.user.id, courseId });
+    if (!enrolment) {
+      return res.status(404).json({ success: false, message: 'Enrolment record not found.' });
+    }
+
+    const course = await Course.findById(courseId);
+    if (!course) {
+      return res.status(404).json({ success: false, message: 'Course not found.' });
+    }
+
+    const eligibility = await evaluateModuleCompletionEligibility(course, enrolment, moduleIdentifier, req.user.id);
+    if (!eligibility.found) {
+      return res.status(404).json({ success: false, message: eligibility.reason });
+    }
+
+    if (eligibility.alreadyCompleted) {
+      return res.status(400).json({
+        success: false,
+        alreadyCompleted: true,
+        eligible: true,
+        message: 'This module is already completed.'
+      });
+    }
+
+    if (!eligibility.eligible) {
+      return res.status(400).json({
+        success: false,
+        eligible: false,
+        alreadyCompleted: false,
+        message: eligibility.reason,
+        incompleteLessonsCount: eligibility.incompleteLessonsCount,
+        incompleteItemsCount: eligibility.incompleteItemsCount,
+        missingItems: eligibility.missingItems
+      });
+    }
+
+    const modIdStr = String(eligibility.module._id);
+
+    // Atomic conditional update prevents concurrent duplicate module completions
+    const updatedEnrolment = await Enrolment.findOneAndUpdate(
+      { _id: enrolment._id, completedModules: { $ne: modIdStr } },
+      {
+        $addToSet: { completedModules: modIdStr },
+        $set: {
+          lastAccessedAt: Date.now(),
+          lastAccessedModuleId: modIdStr
+        }
+      },
+      { returnDocument: 'after' }
+    );
+
+    if (!updatedEnrolment) {
+      return res.status(400).json({
+        success: false,
+        alreadyCompleted: true,
+        message: 'This module is already completed.'
+      });
+    }
+
+    const progressResult = calculateEnrolmentProgress(course, updatedEnrolment);
+    updatedEnrolment.progressPercentage = progressResult.progressPercentage;
+    updatedEnrolment.status = progressResult.status;
+    if (progressResult.progressPercentage === 100 && !updatedEnrolment.completedAt) {
+      updatedEnrolment.completedAt = Date.now();
+    }
+    await updatedEnrolment.save();
+
+    let pointsAwarded = 0;
+    let awardedBadges = [];
+    if (req.user && req.user.role === 'learner') {
+      const { checkAndAwardLearningProgressPoints } = require('../services/pointsService');
+      const pointRewardResult = await checkAndAwardLearningProgressPoints(course, updatedEnrolment, req.user.id);
+      pointsAwarded = pointRewardResult.totalPointsAwarded || 0;
+      awardedBadges = pointRewardResult.rewards || [];
+    }
+
+    let issuedCertificate = null;
+    if (progressResult.progressPercentage === 100 && req.user && req.user.role === 'learner') {
+      try {
+        const { issueCourseCertificate } = require('../services/certificateService');
+        issuedCertificate = await issueCourseCertificate({
+          course,
+          enrolment: updatedEnrolment,
+          learnerId: req.user.id,
+          learnerUser: req.user
+        });
+      } catch (certErr) {
+        console.error('Certificate issuance error on module completion:', certErr);
+      }
+    }
+
+    courseCache.invalidateCourse(courseId);
+
+    return res.status(200).json({
+      success: true,
+      message: `Module "${eligibility.module.title || `Module ${eligibility.moduleIndex + 1}`}" completed!`,
+      enrolment: updatedEnrolment,
+      moduleId: modIdStr,
+      modulesProgress: progressResult.modulesProgress,
+      pointsAwarded,
+      awardedBadges,
+      issuedCertificate: issuedCertificate ? {
+        certificateId: issuedCertificate.certificateId,
+        certificateImageUrl: issuedCertificate.certificateImageUrl,
+        verificationUrl: issuedCertificate.verificationUrl
+      } : null,
+      isCompleted: true,
+      isCourseCompleted: progressResult.progressPercentage === 100
+    });
+  } catch (error) {
+    console.error('Complete Module Error:', error);
+    return res.status(500).json({ success: false, message: 'Server error completing module.' });
+  }
+};
+
 exports.updateLessonProgress = async (req, res) => {
   try {
     const courseId = req.params.courseId || req.body.courseId || req.params.id;
@@ -2977,7 +3319,7 @@ exports.updateLessonProgress = async (req, res) => {
         ? req.params.targetIdentifier
         : (req.body.lessonIndex !== undefined
           ? req.body.lessonIndex
-          : (req.body.lessonId || req.body.targetIdentifier || req.params.moduleId)));
+          : (req.body.lessonId || req.body.targetIdentifier || req.params.moduleId || req.body.moduleId)));
 
     if (!courseId || rawTarget === undefined || rawTarget === null) {
       return res.status(400).json({ success: false, message: 'Course ID and lesson/module identifier are required.' });
@@ -2993,6 +3335,18 @@ exports.updateLessonProgress = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Course not found.' });
     }
 
+    // Reject / route any direct module completion request (module _id without lessonId/quizId, or explicit targetType === 'module')
+    const rawTargetStr = String(rawTarget).trim();
+    const isExplicitModuleTarget =
+      req.body?.targetType === 'module' ||
+      (!req.params.lessonId && !req.body?.lessonId && !req.body?.quizId &&
+        (course.modules || []).some(m => m._id && String(m._id) === rawTargetStr));
+
+    if (isExplicitModuleTarget) {
+      req.params = { ...(req.params || {}), courseId, moduleId: rawTargetStr };
+      return exports.completeModule(req, res);
+    }
+
     // Determine published items and lessons across modules
     const isCoursePublished = (course.status === 'published' || course.state === 'published');
     const pubModules = (course.modules || []).filter(m => isCoursePublished || m.state === 'published' || m.status === 'published');
@@ -3003,7 +3357,7 @@ exports.updateLessonProgress = async (req, res) => {
     const allCourseItemIds = new Set();
     let publishedLessonsCount = 0;
 
-    pubModules.forEach((m, mIdx) => {
+    pubModules.forEach((m) => {
       const modLessons = (m.lessons || []).filter(l => isCoursePublished || l.state === 'published' || l.status === 'published');
       modLessons.forEach((l) => {
         publishedLessonsCount++;
@@ -3012,7 +3366,6 @@ exports.updateLessonProgress = async (req, res) => {
         const lItems = (l.items || l.contentItems || []).filter(i => isCoursePublished || i.state === 'published' || i.status === 'published');
         const itemIds = lItems.map(i => String(i._id));
         lessonToItemsMap.set(lIdStr, itemIds);
-        lessonToItemsMap.set(String(mIdx), itemIds); // Also support numeric module index
         itemIds.forEach(id => {
           pubItemIds.add(id);
           itemToLessonMap.set(id, lIdStr);
@@ -3281,6 +3634,16 @@ exports.updateLessonProgress = async (req, res) => {
     const progressResult = calculateEnrolmentProgress(course, enrolment);
     const newPercentage = progressResult.progressPercentage;
     const newStatus = progressResult.status;
+
+    // Sync completedModules if any item in a previously completed module was unmarked
+    if (Array.isArray(enrolment.completedModules) && enrolment.completedModules.length > 0) {
+      const completedModIds = new Set(
+        (progressResult.modulesProgress || [])
+          .filter(mp => mp.isCompleted)
+          .map(mp => String(mp._id))
+      );
+      enrolment.completedModules = enrolment.completedModules.filter(mId => completedModIds.has(String(mId)));
+    }
 
     enrolment.progressPercentage = newPercentage;
     enrolment.status = newStatus;

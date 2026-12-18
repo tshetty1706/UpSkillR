@@ -162,8 +162,9 @@
 /* View Mode Banner Indicator */
 .view-mode-banner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 10px 12px;
   padding: 10px 16px;
   background-color: var(--surface-muted);
   border: 1px solid var(--border-subtle);
@@ -218,6 +219,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 
 .photo-user-name {
@@ -225,18 +227,21 @@
   font-weight: 700;
   color: var(--text-primary);
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .photo-username-handle {
   font-size: 0.86rem;
   font-weight: 600;
   color: var(--brand-primary);
+  overflow-wrap: anywhere;
 }
 
 .photo-email-display {
   font-size: 0.85rem;
   color: var(--text-muted);
   margin-bottom: 6px;
+  word-break: break-all;
 }
 
 .photo-readonly-hint {
@@ -267,7 +272,7 @@
   font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
-  min-height: 38px;
+  min-height: 44px;
 }
 
 .btn-photo-upload:hover:not(:disabled) {
@@ -291,7 +296,7 @@
   font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
-  min-height: 38px;
+  min-height: 44px;
 }
 
 .btn-photo-remove:hover:not(:disabled) {
@@ -334,8 +339,10 @@
 
 .label-with-policy {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
 }
 
 .policy-pill {
@@ -1287,6 +1294,7 @@
   font-size: 0.82rem;
   font-weight: 600;
   width: fit-content;
+  max-width: 100%;
 }
 
 .security-notice-icon {
@@ -1308,6 +1316,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: 44px;
+  padding: 6px 10px;
   background: transparent;
   border: none;
   color: var(--brand-primary);
@@ -1407,13 +1417,18 @@
 /* ─── Responsiveness per AGENTS.md ─── */
 @media (max-width: 1023px) {
   .learner-settings-page {
-    padding: 20px 24px 50px;
+    padding: 0 0 40px;
   }
 }
 
 @media (max-width: 767px) {
   .learner-settings-page {
-    padding: 16px 16px 40px;
+    padding: 0 0 32px;
+  }
+
+  .settings-card-panel,
+  .danger-zone-panel {
+    padding: 18px 16px;
   }
 
   .settings-page-header {
@@ -1443,6 +1458,7 @@
 
   .photo-btn-group {
     justify-content: center;
+    flex-wrap: wrap;
   }
 
   .settings-form-grid {
@@ -1479,6 +1495,7 @@
 
   .btn-edit-username-trigger {
     width: 100%;
+    min-height: 44px;
     justify-content: center;
   }
 
@@ -1507,10 +1524,17 @@
     justify-content: center;
   }
 
+  .otp-digit-boxes-row {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+
   .otp-digit-box {
-    width: 40px;
+    width: 100%;
     height: 46px;
-    font-size: 1.25rem;
+    font-size: 1.2rem;
   }
 
   .otp-meta-status-row {
@@ -1522,5 +1546,28 @@
   .registered-email-pill {
     width: 100%;
     word-break: break-all;
+  }
+}
+
+@media (max-width: 480px) {
+  .delete-modal-overlay,
+  .settings-modal-overlay {
+    padding: 12px;
+  }
+
+  .delete-modal-header,
+  .delete-modal-body,
+  .settings-modal-header,
+  .settings-modal-body {
+    padding: 16px;
+  }
+
+  .otp-digit-boxes-row {
+    gap: 6px;
+  }
+
+  .otp-digit-box {
+    height: 44px;
+    font-size: 1.1rem;
   }
 }

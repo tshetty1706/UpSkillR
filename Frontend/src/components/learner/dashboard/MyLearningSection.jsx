@@ -202,10 +202,12 @@ export const MyLearningSection = ({
       ) : (
         <div className="course-list-container" role="list">
           {displayedCourses.map((enrolment) => {
-            const { course, progressPct, category, completedCount, totalLessons, lessons, validDone } = enrolment.computed;
+            const { course, progressPct, category, completedCount, totalLessons, modulesProgress = [] } = enrolment.computed;
             const courseId = course._id || enrolment._id;
             const isMenuOpen = openMenuCourseId === courseId;
             const isExpanded = expandedCourseId === courseId;
+            const completedModulesSet = new Set((enrolment.completedModules || []).map(String));
+            const completedModsCount = modulesProgress.filter((m) => m.isCompleted).length;
 
             // Determine button label
             let buttonLabel = 'Continue';
@@ -347,7 +349,7 @@ export const MyLearningSection = ({
                   <div className="row-accordion-panel">
                     <div className="accordion-panel-header">
                       <span className="accordion-panel-title">
-                        Modules Breakdown ({completedCount}/{totalLessons})
+                        Modules Breakdown ({modulesProgress.length > 0 ? `${completedModsCount}/${modulesProgress.length}` : `${completedCount}/${totalLessons}`})
                       </span>
                       <button
                         type="button"
@@ -360,23 +362,49 @@ export const MyLearningSection = ({
                     </div>
 
                     <div className="accordion-lessons-list">
-                      {lessons.map((lesson, idx) => {
-                        const isDone = validDone.has(idx) || (enrolment.completedLessons || []).includes(idx);
+                      {modulesProgress.map((mod, idx) => {
+                        const isEligible = Boolean(mod.isCompleted);
+                        const isConfirmedDone = Boolean(mod._id && completedModulesSet.has(String(mod._id)));
                         return (
-                          <div key={idx} className="accordion-lesson-item">
-                            <span className={`lesson-item-title ${isDone ? 'done' : ''}`}>
-                              {lesson.title || `Module ${idx + 1}`}
+                          <div key={mod._id || idx} className="accordion-lesson-item">
+                            <span className={`lesson-item-title ${isEligible ? 'done' : ''}`}>
+                              {mod.title || `Module ${idx + 1}`} ({mod.completedItems}/{mod.totalItems})
                             </span>
-                            {onLessonComplete && (
-                              <button
-                                type="button"
-                                className={`btn-lesson-status ${isDone ? 'done' : ''}`}
-                                onClick={() => onLessonComplete(course._id, idx)}
-                                aria-label={isDone ? 'Module completed' : 'Mark module as completed'}
+                            {isEligible ? (
+                              isConfirmedDone ? (
+                                <button
+                                  type="button"
+                                  className="btn-lesson-status done"
+                                  disabled
+                                  aria-label="Module completed"
+                                  title="Module already completed"
+                                >
+                                  <CheckCircle2 size={14} />
+                                  <span>Done (+5 pts)</span>
+                                </button>
+                              ) : onLessonComplete ? (
+                                <button
+                                  type="button"
+                                  className="btn-lesson-status"
+                                  onClick={() => onLessonComplete(course._id, String(mod._id))}
+                                  aria-label={`Mark ${mod.title || `Module ${idx + 1}`} as complete`}
+                                >
+                                  <CheckCircle2 size={14} />
+                                  <span>Mark Module Complete</span>
+                                </button>
+                              ) : (
+                                <span className="btn-lesson-status done" aria-label="Module completed">
+                                  <CheckCircle2 size={14} />
+                                  <span>100%</span>
+                                </span>
+                              )
+                            ) : (
+                              <span
+                                className="lesson-progress-status-pill"
+                                style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)' }}
                               >
-                                <CheckCircle2 size={14} />
-                                <span>{isDone ? 'Done (+5 pts)' : 'Mark Done'}</span>
-                              </button>
+                                {mod.progressPercentage}%
+                              </span>
                             )}
                           </div>
                         );

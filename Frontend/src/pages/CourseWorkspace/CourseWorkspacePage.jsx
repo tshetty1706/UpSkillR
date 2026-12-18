@@ -20,6 +20,7 @@ import {
   getContentTypeIcon
 } from './utils/contentTypeHelper.jsx';
 import { LessonContentRenderer } from './components/LessonContentRenderer.jsx';
+import '../../components/learner/bookmarks/LearnerBookmarksView.css';
 import './CourseWorkspacePage.css';
 
 /**
@@ -124,6 +125,7 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
 
   // Modals state
   const [isRatingOpen, setIsRatingOpen] = useState(false);
+  const [completingModule, setCompletingModule] = useState(false);
 
   // ─── Workspace Bookmarks & Personal Notes State ───
   const [isCurrentBookmarked, setIsCurrentBookmarked] = useState(false);
@@ -1178,6 +1180,81 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
   const hasLessonNextInModule = selectedLessonIdx < modLessons.length - 1;
   const isLastItemInModule = !hasItemNext && !hasLessonNextInModule;
 
+  const isActiveModuleEligible = isModuleCompleted(selectedModuleIdx);
+  const isActiveModuleConfirmed = Boolean(
+    activeModule?._id &&
+    Array.isArray(enrolment?.completedModules) &&
+    enrolment.completedModules.some((id) => String(id) === String(activeModule._id))
+  );
+
+  const handleMarkModuleComplete = async () => {
+    if (!activeModule?._id || completingModule) return;
+
+    if (isActiveModuleConfirmed) {
+      toast.info('This module is already completed.');
+      return;
+    }
+
+    if (!isActiveModuleEligible) {
+      toast.warning('Complete all required lessons and content items in this module before marking it complete.');
+      return;
+    }
+
+    const token = sessionStorage.getItem('upskillr_token') || localStorage.getItem('upskillr_token');
+    if (!token) {
+      toast.warning('Please log in as a learner to complete modules.');
+      return;
+    }
+
+    setCompletingModule(true);
+    try {
+      const res = await fetch(`${API_BASE}/courses/${courseId}/modules/${activeModule._id}/complete`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        credentials: 'include',
+        body: JSON.stringify({ targetType: 'module' })
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        toast.warning(data.message || 'Unable to complete module yet. Finish all required content items first.');
+        return;
+      }
+
+      if (data.enrolment) {
+        setEnrolment(data.enrolment);
+      }
+
+      toast.success(data.message || `🎉 Module ${selectedModuleIdx + 1}: ${activeModule.title || 'Module'} completed!`);
+      if (Array.isArray(data.awardedBadges) && data.awardedBadges.length > 0) {
+        data.awardedBadges.forEach((msg) => toast.success(`⭐ ${msg}`));
+      } else if (data.pointsAwarded > 0) {
+        toast.success(`⭐ +${data.pointsAwarded} Points awarded!`);
+      }
+
+      window.dispatchEvent(new CustomEvent('upskillr_points_updated'));
+      window.dispatchEvent(
+        new CustomEvent('upskillr_progress_updated', {
+          detail: {
+            courseId,
+            moduleId: String(activeModule._id),
+            isCourseCompleted: Boolean(data.isCourseCompleted || data.enrolment?.progressPercentage === 100)
+          }
+        })
+      );
+
+      handleOpenCourseDetails();
+    } catch (err) {
+      console.error('Error completing module:', err);
+      toast.error('Network error while completing module. Please try again.');
+    } finally {
+      setCompletingModule(false);
+    }
+  };
+
   const handleGoPrevious = () => {
     if (hasItemPrev) {
       handleSelectPart(selectedModuleIdx, selectedLessonIdx, selectedItemIdx - 1);
@@ -1206,9 +1283,16 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
       handleSelectPart(selectedModuleIdx, nextLIdx, 0);
       return;
     }
-    // At the end of the module
-    toast.success(`🎉 You have finished Module ${selectedModuleIdx + 1}: ${activeModule?.title || 'Module'}!`);
-    handleOpenCourseDetails();
+    // At the end of the module — only allow module completion if eligible
+    if (!isActiveModuleEligible) {
+      toast.warning('Complete all required lessons and content items in this module first.');
+      return;
+    }
+    if (isActiveModuleConfirmed) {
+      handleOpenCourseDetails();
+      return;
+    }
+    handleMarkModuleComplete();
   };
 
   // ─── Video Player Handlers ───
@@ -1501,11 +1585,17 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
             <button
               type="button"
               className="btn-collapse-sidebar"
-              onClick={() => setIsSidebar1Collapsed((p) => !p)}
-              title={isSidebar1Collapsed ? 'Expand Lessons Sidebar' : 'Collapse Lessons Sidebar'}
-              aria-label={isSidebar1Collapsed ? 'Expand lessons sidebar' : 'Collapse lessons sidebar'}
+              onClick={() => {
+                if (mobileDrawer === 'modules') {
+                  setMobileDrawer(null);
+                } else {
+                  setIsSidebar1Collapsed((p) => !p);
+                }
+              }}
+              title={mobileDrawer === 'modules' ? 'Close Lessons Drawer' : (isSidebar1Collapsed ? 'Expand Lessons Sidebar' : 'Collapse Lessons Sidebar')}
+              aria-label={mobileDrawer === 'modules' ? 'Close lessons drawer' : (isSidebar1Collapsed ? 'Expand lessons sidebar' : 'Collapse lessons sidebar')}
             >
-              {isSidebar1Collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+              {mobileDrawer === 'modules' ? <X size={16} /> : (isSidebar1Collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />)}
             </button>
           </div>
 
@@ -1608,11 +1698,17 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
             <button
               type="button"
               className="btn-collapse-sidebar"
-              onClick={() => setIsSidebar2Collapsed((p) => !p)}
-              title={isSidebar2Collapsed ? 'Expand Content Sidebar' : 'Collapse Content Sidebar'}
-              aria-label={isSidebar2Collapsed ? 'Expand content sidebar' : 'Collapse content sidebar'}
+              onClick={() => {
+                if (mobileDrawer === 'items') {
+                  setMobileDrawer(null);
+                } else {
+                  setIsSidebar2Collapsed((p) => !p);
+                }
+              }}
+              title={mobileDrawer === 'items' ? 'Close Contents Drawer' : (isSidebar2Collapsed ? 'Expand Content Sidebar' : 'Collapse Content Sidebar')}
+              aria-label={mobileDrawer === 'items' ? 'Close contents drawer' : (isSidebar2Collapsed ? 'Expand content sidebar' : 'Collapse content sidebar')}
             >
-              {isSidebar2Collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+              {mobileDrawer === 'items' ? <X size={16} /> : (isSidebar2Collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />)}
             </button>
           </div>
 
@@ -2109,6 +2205,11 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
                   {isItemCompleted(activeContentItem, activeLesson, selectedModuleIdx, selectedLessonIdx) && (
                     <span className="status-completed-pill">Completed ✓</span>
                   )}
+                  {isLastItemInModule && !isActiveModuleEligible && (
+                    <span className="bottom-nav-module-hint">
+                      Complete all module content to unlock module completion
+                    </span>
+                  )}
                 </div>
 
                 {!isLastItemInModule ? (
@@ -2121,17 +2222,35 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
                     <span>Next</span>
                     <ChevronRight size={16} />
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn-nav-next finished-course"
-                    onClick={handleGoNext}
-                    aria-label="Module Completed"
-                  >
-                    <CheckCircle2 size={16} />
-                    <span>Module Complete!</span>
-                  </button>
-                )}
+                ) : isActiveModuleEligible ? (
+                  isActiveModuleConfirmed ? (
+                    <button
+                      type="button"
+                      className="btn-nav-next finished-course is-module-already-done"
+                      disabled
+                      title="This module is already completed"
+                      aria-label="Module Completed"
+                    >
+                      <CheckCircle2 size={16} />
+                      <span>Module Completed ✓</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn-nav-next finished-course"
+                      onClick={handleMarkModuleComplete}
+                      disabled={completingModule}
+                      aria-label="Mark Module as Complete"
+                    >
+                      {completingModule ? (
+                        <Loader2 size={16} className="spin-icon" />
+                      ) : (
+                        <CheckCircle2 size={16} />
+                      )}
+                      <span>{completingModule ? 'Completing...' : 'Mark Module as Complete'}</span>
+                    </button>
+                  )
+                ) : null}
               </div>
             </footer>
           </div>

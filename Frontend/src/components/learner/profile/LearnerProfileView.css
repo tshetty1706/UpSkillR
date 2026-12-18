@@ -929,7 +929,10 @@
   border: none;
   color: var(--text-secondary);
   cursor: pointer;
-  padding: 4px;
+  padding: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -999,8 +1002,10 @@
 
 .cert-footer-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   border-top: 1px solid #e5e7eb;
   padding-top: 14px;
   font-size: 0.78rem;
@@ -1019,6 +1024,7 @@
 
 .cert-modal-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
@@ -1060,13 +1066,30 @@
 
 @media (max-width: 767px) {
   .learner-profile-overview-view {
-    padding: 16px 12px 40px;
+    padding: 0 0 32px;
   }
 
   .profile-hero-row {
     flex-direction: column;
     align-items: center;
     text-align: center;
+  }
+
+  .profile-main-meta {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .profile-full-name,
+  .profile-email-meta,
+  .profile-bio-text,
+  .cert-course-heading {
+    overflow-wrap: anywhere;
+  }
+
+  .section-title-line {
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .profile-name-row {
@@ -1087,6 +1110,32 @@
 
   .social-links-grid {
     grid-template-columns: 1fr;
+  }
+
+  .cert-modal-overlay {
+    padding: 12px;
+  }
+
+  .cert-modal-content {
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+  }
+
+  .certificate-document-canvas,
+  .cert-canvas-border {
+    padding: 16px;
+  }
+
+  .cert-modal-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .cert-modal-actions button,
+  .btn-view-cert,
+  .btn-points-page {
+    min-height: 44px;
+    justify-content: center;
   }
 }
 
@@ -1569,13 +1618,18 @@
 
 @media (max-width: 1023px) {
   .profile-earned-badges-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 767px) {
   .profile-earned-badges-grid {
     grid-template-columns: 1fr;
+  }
+
+  .heatmap-footer-row {
+    flex-wrap: wrap;
+    gap: 8px;
   }
 }
 

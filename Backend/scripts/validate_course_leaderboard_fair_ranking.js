@@ -273,8 +273,8 @@ async function run() {
       res4.leaderboard[1].quizMarks === 85 &&
       res4.leaderboard[1].quizTotalPossibleMarks === 100 &&
       res4.leaderboard[1].assessmentMarks === 40 &&
-      res4.leaderboard[1].overallPerformance === 83.3,
-      '6, 7, 9, 10. Normalized % compares 3/5 quizzes (42/50 = 84%) ahead of 5/5 + Ass (125/150 = 83.3%), unattempted never penalized as 0'
+      res4.leaderboard[1].overallPerformance === 83.33,
+      '6, 7, 9, 10. Normalized % compares 3/5 quizzes (42/50 = 84%) ahead of 5/5 + Ass (125/150 = 83.33%), unattempted never penalized as 0'
     );
 
     // Scenario 8 & 12: L4 submits Q1 with ZERO marks (0/10 = 0%) -> still eligible! Total participants updates from 4 to 5!
@@ -326,6 +326,54 @@ async function run() {
       res7.leaderboard[0].overallPerformance === 96 &&
       res7.currentUserRank.rank === 2,
       '13. Improving performance via new official quiz dynamically moves L0 to #1 and pushes L2 down to #2'
+    );
+
+    // Scenario 16: Direct Combined Quiz + Assessment weighting verification
+    // L4 had 0/10 quiz -> add 2nd quiz 10/10? Even cleaner: test L1 (0 quizzes, 40/50 ass = 80%) vs L3 (85/100 + 40/50 = 125/150 = 83.33%):
+    // L3 (83.33%) outranks L1 (80%) because combined marks 125/150 > 40/50!
+    // Also verify practice assessment RETAKE on L3 with 50/50 does NOT change L3's official 40/50 assessment score (125/150 = 83.33%)
+    await AssessmentAttempt.create({
+      learnerId: learnerIds[3],
+      learnerName: 'Leaderboard Learner 4',
+      learnerEmail: `lb_4_${suffix}@example.com`,
+      courseId,
+      assessmentId: assId,
+      attemptNumber: 2,
+      attemptType: 'RETAKE',
+      isOfficial: false,
+      isFirstAttempt: false,
+      startedAt: new Date(t0.getTime() + 15000),
+      expiresAt: new Date(t0.getTime() + 615000),
+      durationMinutes: 30,
+      obtainedMarks: 50,
+      totalMarks: 50,
+      percentage: 100,
+      resultStatus: 'PASS',
+      submissionStatus: 'submitted',
+      submittedAt: new Date(t0.getTime() + 16000)
+    });
+    const res8 = await calculateCourseLeaderboard({ courseId, currentLearnerId: learnerIds[3] });
+    assert(
+      res8.currentUserRank.overallEarnedMarks === 125 &&
+      res8.currentUserRank.overallPossibleMarks === 150 &&
+      res8.currentUserRank.overallPerformance === 83.33 &&
+      res8.currentUserRank.assessmentMarks === 40,
+      '16. Combined Quiz + Assessment score (125/150 = 83.33%) unaffected by assessment practice retake (50/50)'
+    );
+
+    // Scenario 17: Admin role receives identical combined rankings through getCourseLeaderboard controller
+    const adminRes = await callCtrl(quizController.getCourseLeaderboard, {
+      params: { courseId: String(courseId) },
+      query: { page: '1', limit: '10' },
+      user: { id: 'admin', role: 'admin' }
+    });
+    assert(
+      adminRes.statusCode === 200 &&
+      adminRes.body.leaderboard.length === res8.leaderboard.length &&
+      adminRes.body.leaderboard[0].rank === 1 &&
+      adminRes.body.leaderboard[2].overallEarnedMarks === 125 &&
+      adminRes.body.leaderboard[2].overallPerformance === 83.33,
+      '17. Admin endpoint returns identical combined Quiz + Assessment ranks'
     );
 
     console.log(`\n================================================================`);

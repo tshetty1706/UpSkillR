@@ -1,0 +1,343 @@
+/* ─── Weekly Contest Taking & Leaderboard Responsive Styles ─── */
+
+.wc-taking-page {
+  min-height: 100dvh;
+  background-color: var(--background);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+}
+
+.wc-taking-header {
+  padding: 16px 32px;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  background-color: var(--surface);
+}
+
+.wc-taking-header-title-wrap {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.wc-taking-badge {
+  font-size: 11px;
+  color: var(--brand-primary);
+  font-weight: 700;
+  text-transform: uppercase;
+  display: block;
+}
+
+.wc-taking-title {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.wc-taking-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+
+.wc-taking-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  min-height: 44px;
+  box-sizing: border-box;
+  border-radius: var(--radius-md);
+  background-color: var(--brand-soft);
+  border: 1px solid var(--stats-border);
+  color: var(--brand-primary);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.wc-taking-submit-btn {
+  min-height: 44px;
+  padding: 8px 18px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wc-taking-main {
+  flex: 1;
+  max-width: 860px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  box-sizing: border-box;
+}
+
+.wc-question-card {
+  padding: 28px;
+}
+
+.wc-question-meta {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.wc-question-text {
+  margin: 0 0 20px;
+  font-size: 18px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.wc-options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wc-option-btn {
+  text-align: left;
+  min-height: 48px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background-color: var(--surface-muted);
+  color: var(--text-primary);
+  font-size: 14.5px;
+  line-height: 1.45;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  width: 100%;
+}
+
+.wc-option-btn.selected {
+  border-color: var(--brand-primary);
+  background-color: var(--brand-soft);
+}
+
+.wc-nav-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.wc-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 18px;
+}
+
+/* ─── Weekly Contest Fullscreen Leaderboard ─── */
+
+.wc-lb-page {
+  min-height: 100dvh;
+  background-color: var(--background);
+  color: var(--text-primary);
+  padding: 32px;
+  box-sizing: border-box;
+}
+
+.wc-lb-container {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.wc-lb-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.wc-lb-title {
+  margin: 4px 0 0;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.wc-lb-close-btn {
+  min-height: 44px;
+  padding: 8px 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.wc-lb-table-card {
+  overflow-x: auto;
+}
+
+.wc-lb-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+}
+
+.wc-lb-thead-row {
+  border-bottom: 1px solid var(--border);
+  background-color: var(--surface-muted);
+  color: var(--text-secondary);
+}
+
+.wc-lb-th {
+  padding: 14px 16px;
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+.wc-lb-row {
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: transparent;
+  border-left: 3px solid transparent;
+}
+
+.wc-lb-row.current-user {
+  background-color: var(--brand-green-tint);
+  border-left-color: var(--brand-primary);
+}
+
+.wc-lb-td {
+  padding: 14px 16px;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+/* ─── Responsive Breakpoints ─── */
+
+@media (max-width: 1023px) {
+  .wc-taking-header {
+    padding: 14px 24px;
+  }
+
+  .wc-taking-main {
+    padding: 24px;
+  }
+
+  .wc-lb-page {
+    padding: 24px;
+  }
+}
+
+@media (max-width: 767px) {
+  .wc-taking-header {
+    padding: 12px 16px;
+  }
+
+  .wc-taking-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .wc-taking-main {
+    padding: 16px;
+    gap: 16px;
+  }
+
+  .wc-question-card {
+    padding: 18px 16px;
+  }
+
+  .wc-question-text {
+    font-size: 16px;
+  }
+
+  .wc-lb-page {
+    padding: 16px;
+  }
+
+  .wc-lb-title {
+    font-size: 20px;
+  }
+
+  .wc-lb-table-card {
+    overflow-x: visible;
+  }
+
+  .wc-lb-table thead {
+    display: none;
+  }
+
+  .wc-lb-table,
+  .wc-lb-table tbody,
+  .wc-lb-table tr,
+  .wc-lb-table td {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .wc-lb-row {
+    padding: 12px 14px;
+  }
+
+  .wc-lb-td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    text-align: right;
+  }
+
+  .wc-lb-td::before {
+    content: attr(data-label);
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    text-align: left;
+  }
+}
+
+@media (max-width: 480px) {
+  .wc-taking-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .wc-taking-timer {
+    justify-content: center;
+  }
+
+  .wc-taking-submit-btn {
+    width: 100%;
+  }
+
+  .wc-nav-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .wc-nav-btn {
+    width: 100%;
+  }
+}

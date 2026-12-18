@@ -7,7 +7,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  z-index: 9999;
+  z-index: 10050;
   width: 100%;
   max-width: 380px;
   pointer-events: none;
@@ -115,9 +115,9 @@
 /* Mobile Responsiveness Rules matching PROJECT-WIDE STANDARDS */
 @media (max-width: 767px) {
   .toast-container {
-    top: 16px;
-    right: 16px;
-    left: 16px;
+    top: 68px;
+    right: 12px;
+    left: 12px;
     max-width: none;
     width: auto;
   }

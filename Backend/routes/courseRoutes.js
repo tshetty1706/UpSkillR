@@ -92,7 +92,7 @@ router.post('/:courseId/progress', protect, requireLearner, courseController.upd
 router.post('/progress', protect, requireLearner, courseController.updateLessonProgress);
 router.post('/:courseId/lessons/:lessonId/progress', protect, requireLearner, courseController.updateLessonProgress);
 router.post('/:courseId/lessons/:lessonId/complete', protect, requireLearner, courseController.updateLessonProgress);
-router.post('/:courseId/modules/:moduleId/complete', protect, requireLearner, courseController.updateLessonProgress);
+router.post('/:courseId/modules/:moduleId/complete', protect, requireLearner, courseController.completeModule);
 router.post('/:courseId/modules/:moduleId/lessons/:lessonId/progress', protect, requireLearner, courseController.updateLessonProgress);
 router.post('/:courseId/modules/:moduleId/lessons/:lessonId/complete', protect, requireLearner, courseController.updateLessonProgress);
 router.post('/:courseId/lessons/:lessonId/watch-progress', protect, requireLearner, courseController.updateVideoWatchProgress);

@@ -209,8 +209,10 @@
 
 .point-history-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   margin-bottom: 1.25rem;
 }
 
@@ -236,7 +238,7 @@
 
 .point-history-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   gap: 10px;
 }
 
@@ -278,12 +280,14 @@
   display: flex;
   flex-direction: column;
   flex: 1;
+  min-width: 0;
 }
 
 .point-item-desc {
   font-size: 0.88rem;
   font-weight: 600;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 .point-item-date {
@@ -302,7 +306,7 @@
 /* ENROLLED COURSES GRID & CARDS */
 .enrolled-courses-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
   gap: 1.5rem;
 }
 
@@ -494,6 +498,25 @@
 
   .gamification-stats-group {
     width: 100%;
+    flex-wrap: wrap;
     justify-content: space-between;
+  }
+}
+
+@media (max-width: 767px) {
+  .point-history-grid,
+  .enrolled-courses-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .point-history-card {
+    padding: 1rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .gamification-stat-chip {
+    min-width: 0;
+    flex: 1 1 130px;
   }
 }

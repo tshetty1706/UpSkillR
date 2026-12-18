@@ -405,7 +405,7 @@
 /* Tablet & Mobile Responsiveness */
 @media (max-width: 1023px) {
   .learner-sidebar {
-    top: 56px;
+    top: 60px;
   }
 }
 
@@ -421,7 +421,10 @@
 
   .learner-sidebar {
     top: 0;
-    width: 260px;
+    width: min(260px, calc(100vw - 24px));
+    max-height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     transform: translateX(-100%);
     box-shadow: var(--shadow-lg);
     transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);

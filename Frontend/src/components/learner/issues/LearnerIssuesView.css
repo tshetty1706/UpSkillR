@@ -1,0 +1,309 @@
+/* Learner Issues Reported View (Theme-aware & Responsive) */
+
+.learner-issues-page {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.learner-issues-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.learner-issues-title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.learner-issues-subtitle {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+}
+
+.learner-issues-error {
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--color-error-bg, rgba(239, 68, 68, 0.12));
+  border: 1px solid var(--color-error-border, rgba(239, 68, 68, 0.35));
+  color: var(--color-error, #ef4444);
+  font-size: 0.88rem;
+}
+
+.learner-issues-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 32px 0;
+  color: var(--text-secondary);
+}
+
+.learner-issues-empty {
+  padding: 40px 24px;
+  text-align: center;
+  border-radius: 14px;
+  border: 1px dashed var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+}
+
+.learner-issues-empty h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+  color: var(--text-primary);
+}
+
+.learner-issues-empty p {
+  margin: 0;
+  font-size: 0.86rem;
+}
+
+.learner-issues-table-card {
+  border-radius: 14px;
+  border: 1px solid var(--card-border, var(--border-subtle));
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+  overflow-x: auto;
+}
+
+.learner-issues-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.88rem;
+}
+
+.learner-issues-table thead tr {
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--brand-soft, rgba(10, 79, 37, 0.08));
+}
+
+[data-theme="dark"] .learner-issues-table thead tr,
+.dark .learner-issues-table thead tr {
+  background: rgba(10, 79, 37, 0.25);
+}
+
+.learner-issues-table th {
+  padding: 14px 16px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.learner-issues-table th:last-child {
+  text-align: right;
+}
+
+.learner-issues-table tbody tr {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.learner-issues-table tbody tr:last-child {
+  border-bottom: none;
+}
+
+.learner-issues-table td {
+  padding: 16px;
+  vertical-align: middle;
+  color: var(--text-primary);
+}
+
+.issue-item-title {
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.issue-item-desc {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-top: 3px;
+  max-width: 340px;
+  overflow-wrap: anywhere;
+}
+
+.issue-course-cell {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.issue-actions-cell {
+  text-align: right;
+}
+
+.issue-confirm-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.issue-btn-confirm,
+.issue-btn-cancel,
+.issue-btn-delete {
+  min-height: 44px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.issue-btn-confirm {
+  border: none;
+  background: var(--color-error, #dc2626);
+  color: #ffffff;
+}
+
+.issue-btn-cancel {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.issue-btn-delete {
+  border: 1px solid var(--color-error-border, rgba(239, 68, 68, 0.35));
+  background: var(--color-error-bg, rgba(239, 68, 68, 0.1));
+  color: var(--color-error, #ef4444);
+}
+
+/* Status Bubbles */
+.issue-status-bubbles {
+  display: flex;
+  align-items: center;
+  min-width: 210px;
+  width: 100%;
+}
+
+.issue-step-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.issue-step-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background-color: var(--surface-muted);
+  border: 2px solid var(--border-strong, var(--border));
+  transition: all 0.2s ease;
+}
+
+.issue-step-dot.reached {
+  background-color: #22c55e;
+  border-color: #0A4F25;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25);
+}
+
+.issue-step-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.issue-step-label.reached {
+  font-weight: 700;
+  color: var(--brand-primary);
+}
+
+.issue-step-connector {
+  flex: 1;
+  height: 2px;
+  margin: 0 6px 16px;
+  background-color: var(--border);
+  transition: background-color 0.2s ease;
+}
+
+.issue-step-connector.active {
+  background-color: #22c55e;
+}
+
+@media (max-width: 767px) {
+  .learner-issues-table-card {
+    overflow: visible;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .learner-issues-table,
+  .learner-issues-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .learner-issues-table thead {
+    display: none;
+  }
+
+  .learner-issues-table tbody tr {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    margin-bottom: 12px;
+    background: var(--surface);
+    border: 1px solid var(--card-border, var(--border-subtle));
+    border-radius: 12px;
+    box-shadow: var(--card-shadow);
+  }
+
+  .learner-issues-table td {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 0;
+    border-bottom: none;
+  }
+
+  .learner-issues-table td::before {
+    content: attr(data-label);
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+  }
+
+  .issue-item-desc {
+    max-width: 100%;
+  }
+
+  .issue-status-bubbles {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .issue-actions-cell {
+    text-align: left;
+    width: 100%;
+  }
+
+  .issue-confirm-group {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .issue-btn-delete,
+  .issue-btn-confirm,
+  .issue-btn-cancel {
+    flex: 1 1 auto;
+  }
+}

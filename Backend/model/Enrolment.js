@@ -42,6 +42,9 @@ const enrolmentSchema = new mongoose.Schema({
   completedLessons: [{
     type: mongoose.Schema.Types.Mixed
   }],
+  completedModules: [{
+    type: String
+  }],
   progressPercentage: {
     type: Number,
     default: 0

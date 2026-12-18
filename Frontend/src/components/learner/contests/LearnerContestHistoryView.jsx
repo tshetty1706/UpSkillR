@@ -152,12 +152,12 @@ export function LearnerContestHistoryView() {
               <tbody>
                 {history.map((row) => (
                   <tr key={String(row.contestId)}>
-                    <td className="contest-history-rank-cell">#{row.rank}</td>
-                    <td className="contest-history-name-cell">{row.contestName}</td>
-                    <td className="contest-history-marks-cell">
+                    <td className="contest-history-rank-cell" data-label="Rank">#{row.rank}</td>
+                    <td className="contest-history-name-cell" data-label="Contest / Quiz">{row.contestName}</td>
+                    <td className="contest-history-marks-cell" data-label="Marks">
                       {row.marks}/{row.totalMarks}
                     </td>
-                    <td className="contest-history-time-cell">
+                    <td className="contest-history-time-cell" data-label="Time Taken">
                       {formatTimeTaken(row.timeTakenSeconds)}
                     </td>
                   </tr>

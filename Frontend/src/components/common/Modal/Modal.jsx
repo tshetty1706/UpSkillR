@@ -40,7 +40,7 @@ export const Modal = ({
       if (scrollbarWidth > 0) {
         document.body.style.paddingRight = `${scrollbarWidth}px`;
         // Compensate sticky elements if they exist
-        const stickyElements = document.querySelectorAll('.navbar-header, .dashboard-topbar');
+        const stickyElements = document.querySelectorAll('.navbar-header, .dashboard-topbar, .learner-topnav');
         stickyElements.forEach((el) => {
           el.style.paddingRight = `${scrollbarWidth}px`;
         });

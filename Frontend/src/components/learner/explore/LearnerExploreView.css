@@ -20,6 +20,7 @@
   color: var(--text-primary);
   margin: 0 0 4px 0;
   letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
 }
 
 .explore-page-subtitle {
@@ -51,7 +52,7 @@
 }
 
 .filter-select {
-  min-height: 40px;
+  min-height: 44px;
   padding: 6px 14px;
   background-color: var(--input-bg);
   border: 1px solid var(--input-border);
@@ -155,16 +156,44 @@
   }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1023px) {
   .learner-explore-courses-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1rem;
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 767px) {
+  .explore-header-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .explore-filters-row {
+    width: 100%;
+  }
+
+  .filter-select-wrap {
+    flex: 1 1 150px;
+  }
+
+  .filter-select {
+    width: 100%;
+  }
+
   .learner-explore-courses-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .learner-chip {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .learner-scroll-next-btn {
+    width: 44px;
+    height: 44px;
   }
 }
 

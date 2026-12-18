@@ -11,11 +11,11 @@ const {
 } = require('../utils/rankingUtils');
 
 const OFFICIAL_METHODOLOGY_TEXT =
-  'Rankings use normalized percentage performance across the official first submitted attempts of quizzes and assessments you have attempted. Unattempted quizzes or assessments are excluded from your denominator, and practice retakes never alter official standings.';
+  'Course rankings are based on combined official percentage across all attempted quizzes and assessments: (Quiz Marks + Assessment Marks) / (Attempted Quiz Max Marks + Attempted Assessment Max Marks) × 100. Unattempted components are excluded from the denominator, practice retakes never alter official scores, and ties break by lower total time taken then earliest submission.';
 
 const roundPercentage = (value) => {
   if (typeof value !== 'number' || Number.isNaN(value)) return 0;
-  return Math.round(value * 10) / 10;
+  return Math.round(value * 100) / 100;
 };
 
 /**
@@ -112,7 +112,11 @@ async function calculateCourseLeaderboard({
   const quizIdsSet = new Set(quizMetaMap.keys());
   const totalCourseQuizzes = courseQuizzes.length;
 
-  const publishedAssessments = (course.courseAssessments || []).filter(a => a.state === 'published');
+  const publishedAssessments = (course.courseAssessments || []).filter((a) => {
+    if (!a) return false;
+    const st = String(a.state || a.status || '').trim().toLowerCase();
+    return st === 'published' || st === 'completed' || a.effective_visible === true;
+  });
   const assessmentMetaMap = new Map(
     publishedAssessments.map((a) => {
       const qs = Array.isArray(a.questions) ? a.questions : [];
@@ -178,10 +182,9 @@ async function calculateCourseLeaderboard({
   // 2. Official Assessment Marks: single official submitted attempt per course assessment from assessment_attempts
   const officialAssessments = await AssessmentAttempt.find({
     courseId: course._id,
-    submissionStatus: { $in: ['submitted', 'timed_out'] },
-    $or: [{ isOfficial: true }, { attemptType: 'OFFICIAL' }]
+    submissionStatus: { $in: ['submitted', 'timed_out', 'graded'] }
   })
-    .sort({ isOfficial: -1, attemptNumber: 1, submittedAt: 1 })
+    .sort({ isOfficial: -1, attemptNumber: 1, submittedAt: 1, createdAt: 1 })
     .lean();
 
   const learnerOfficialAssessmentMap = new Map();
@@ -190,6 +193,11 @@ async function calculateCourseLeaderboard({
     const aid = String(off.assessmentId);
     if (!assessmentIdsSet.has(aid)) continue;
 
+    // Practice retakes must never overwrite official first-attempt scores
+    if (off.attemptType === 'RETAKE' && !off.isOfficial) {
+      continue;
+    }
+
     if (!learnerOfficialAssessmentMap.has(lid)) {
       learnerOfficialAssessmentMap.set(lid, new Map());
     }
@@ -197,6 +205,13 @@ async function calculateCourseLeaderboard({
     if (!aMap.has(aid)) {
       aMap.set(aid, off);
       attemptParticipantIdsSet.add(lid);
+    } else {
+      const existing = aMap.get(aid);
+      const existingIsOff = Boolean(existing.isOfficial || existing.attemptType === 'OFFICIAL');
+      const currIsOff = Boolean(off.isOfficial || off.attemptType === 'OFFICIAL');
+      if (currIsOff && !existingIsOff) {
+        aMap.set(aid, off);
+      }
     }
   }
 
@@ -330,6 +345,11 @@ async function calculateCourseLeaderboard({
       assessmentTotalPossibleMarks: hasAttemptedAssessment ? assessmentTotalPossibleMarks : 0,
       assessmentPercentage,
       totalMarks: overallEarnedMarks,
+      combinedMarks: overallEarnedMarks,
+      combinedEarnedMarks: overallEarnedMarks,
+      combinedMaxMarks: overallPossibleMarks,
+      combinedTotalPossibleMarks: overallPossibleMarks,
+      combinedPercentage: overallPerformance,
       overallEarnedMarks,
       overallPossibleMarks,
       overallPerformance,
@@ -404,6 +424,11 @@ async function calculateCourseLeaderboard({
       assessmentTotalPossibleMarks: currentUserEntry.assessmentTotalPossibleMarks,
       assessmentPercentage: currentUserEntry.assessmentPercentage,
       totalMarks: currentUserEntry.totalMarks,
+      combinedMarks: currentUserEntry.overallEarnedMarks,
+      combinedEarnedMarks: currentUserEntry.overallEarnedMarks,
+      combinedMaxMarks: currentUserEntry.overallPossibleMarks,
+      combinedTotalPossibleMarks: currentUserEntry.overallPossibleMarks,
+      combinedPercentage: currentUserEntry.overallPerformance,
       overallEarnedMarks: currentUserEntry.overallEarnedMarks,
       overallPossibleMarks: currentUserEntry.overallPossibleMarks,
       overallPerformance: currentUserEntry.overallPerformance

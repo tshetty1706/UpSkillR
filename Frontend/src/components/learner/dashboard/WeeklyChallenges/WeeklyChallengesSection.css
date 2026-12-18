@@ -36,7 +36,7 @@
 
 .weekly-challenges-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: 18px;
 }
 
@@ -45,6 +45,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
 }
 
 .weekly-challenge-card:hover {
@@ -80,6 +81,7 @@
 
 .weekly-card-header-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
@@ -101,6 +103,7 @@
   font-size: 16.5px;
   font-weight: 700;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 .weekly-card-desc {
@@ -109,6 +112,7 @@
   color: var(--text-secondary);
   line-height: 1.5;
   flex: 1;
+  overflow-wrap: anywhere;
 }
 
 .weekly-card-quiz-meta {
@@ -128,8 +132,10 @@
 
 .weekly-card-meta-line {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  min-width: 0;
 }
 
 .weekly-enter-btn {
@@ -272,8 +278,8 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 36px;
-  padding: 5px 12px;
+  min-height: 44px;
+  padding: 6px 12px;
   font-family: var(--font-family);
   font-size: 12px;
   font-weight: 600;
@@ -315,4 +321,38 @@
   margin: 0;
   font-size: 13.5px;
   color: var(--text-secondary);
+}
+
+@media (max-width: 1023px) {
+  .weekly-challenges-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+@media (max-width: 767px) {
+  .weekly-challenges-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .weekly-challenge-card {
+    padding: 16px;
+  }
+
+  .weekly-enter-btn,
+  .weekly-expand-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 480px) {
+  .weekly-live-countdown-value {
+    font-size: 14px;
+  }
+
+  .weekly-countdown-value {
+    font-size: 18px;
+  }
 }

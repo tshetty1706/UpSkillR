@@ -136,13 +136,14 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: 20px;
+  overflow-y: auto;
   text-align: center;
   background: rgba(10, 15, 20, 0.92);
   backdrop-filter: blur(4px);
   color: #ffffff;
   z-index: 10;
-  gap: 12px;
+  gap: 10px;
 }
 
 .video-error-icon {
@@ -337,17 +338,19 @@
 /* Control Buttons Row */
 .video-control-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  gap: 12px;
+  gap: 6px 12px;
 }
 
 .video-controls-left,
 .video-controls-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
 }
 
 .video-control-btn {
@@ -466,16 +469,18 @@
 
 .video-speed-dropdown {
   position: absolute;
-  bottom: 50px;
+  bottom: 46px;
   right: 0;
   background: rgba(18, 24, 32, 0.95);
   backdrop-filter: blur(10px);
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 8px;
-  padding: 6px 0;
+  padding: 4px 0;
   display: flex;
   flex-direction: column;
   min-width: 90px;
+  max-height: 150px;
+  overflow-y: auto;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
   z-index: 20;
 }
@@ -507,15 +512,25 @@
 }
 
 /* Mobile & Tablet Responsiveness */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .video-controls-bar {
-    padding: 10px 10px 8px 10px;
+    padding: 8px 8px 6px 8px;
   }
 
   .video-control-btn {
-    min-width: 40px;
-    min-height: 40px;
+    min-width: 44px;
+    min-height: 44px;
     padding: 6px;
+  }
+
+  .video-controls-left,
+  .video-controls-right {
+    gap: 2px;
+  }
+
+  .video-time-display {
+    font-size: 0.76rem;
+    margin-left: 2px;
   }
 
   .center-play-btn {
@@ -527,8 +542,50 @@
     display: none;
   }
 
-  .video-volume-group:hover .video-volume-slider-wrap {
-    width: 54px;
+  .video-volume-group:hover .video-volume-slider-wrap,
+  .video-volume-group:focus-within .video-volume-slider-wrap {
+    width: 50px;
   }
+
+  .video-error-overlay {
+    padding: 12px;
+    gap: 6px;
+    justify-content: flex-start;
+  }
+
+  .video-error-icon {
+    width: 32px;
+    height: 32px;
+    margin-bottom: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .video-volume-slider-wrap {
+    display: none;
+  }
+
+  .video-time-display {
+    font-size: 0.72rem;
+  }
+}
+
+/* Lesson Markdown Notes Safe Overflow Inside Video View */
+.video-lesson-notes-box,
+.video-lesson-notes-box * {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.video-lesson-notes-box .md-pre,
+.video-lesson-notes-box pre {
+  overflow-x: auto;
+  padding: 12px;
+  border-radius: 8px;
+}
+
+.video-lesson-notes-box .md-table-wrap {
+  overflow-x: auto;
+  width: 100%;
 }
 

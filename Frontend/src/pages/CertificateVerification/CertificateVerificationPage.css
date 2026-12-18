@@ -116,7 +116,23 @@
 .verify-main-container {
   max-width: 1100px;
   margin: -1.5rem auto 0;
-  padding: 0 1.5rem;
+  padding: 0 32px;
+}
+
+@media (max-width: 1023px) {
+  .verify-main-container {
+    padding: 0 24px;
+  }
+}
+
+@media (max-width: 767px) {
+  .verify-main-container {
+    padding: 0 16px;
+  }
+
+  .verify-card {
+    padding: 1.25rem;
+  }
 }
 
 /* Card Styling */
@@ -397,15 +413,18 @@
   font-size: 1rem;
   font-weight: 600;
   color: var(--text-primary);
+  word-break: break-word;
 }
 
 .field-val-sub {
   font-size: 0.82rem;
   color: var(--text-secondary);
+  word-break: break-word;
 }
 
 .id-copy-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   margin-top: 0.25rem;
@@ -419,13 +438,15 @@
   background: var(--brand-soft);
   padding: 0.25rem 0.5rem;
   border-radius: 4px;
+  word-break: break-all;
 }
 
 .btn-copy-id {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.3rem 0.6rem;
+  min-height: 36px;
+  padding: 0.35rem 0.7rem;
   background: transparent;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -489,6 +510,7 @@
 
 .visual-action-btns {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
 }
 
@@ -496,7 +518,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 1rem;
   background: var(--brand-primary);
   color: var(--btn-primary-text);
@@ -516,7 +538,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 1rem;
   background: transparent;
   color: var(--text-primary);

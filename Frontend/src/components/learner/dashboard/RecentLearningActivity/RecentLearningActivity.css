@@ -344,7 +344,9 @@
 
 .pagination-controls-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 0.5rem;
 }
 
@@ -385,6 +387,8 @@
 /* Number Buttons Wrap */
 .pagination-numbers-wrap {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 0.375rem;
 }
@@ -598,15 +602,30 @@
 
   .pagination-controls-group {
     width: 100%;
-    justify-content: space-between;
+    justify-content: center;
   }
 
   .pagination-numbers-wrap {
-    display: none; /* In very narrow screens, show Prev / Next and Range summary */
+    order: -1;
+    width: 100%;
+    justify-content: center;
   }
 
   .btn-pagination-nav {
-    flex: 1;
+    flex: 1 1 110px;
     justify-content: center;
+  }
+}
+
+@media (max-width: 480px) {
+  .activity-row-title,
+  .activity-lesson-context {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .activity-course-pill {
+    max-width: 100%;
+    min-width: 0;
   }
 }

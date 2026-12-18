@@ -212,6 +212,7 @@
   display: flex;
   align-items: center;
   gap: 16px;
+  min-width: 0;
 }
 
 .empty-icon-box {
@@ -235,6 +236,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .empty-main-text {
@@ -322,50 +324,6 @@
   100% { background-position: -200% 0; }
 }
 
-/* Responsiveness */
-@media (max-width: 767px) {
-  .recently-viewed-card {
-    flex-direction: column;
-    align-items: flex-start;
-    padding: 16px;
-    gap: 14px;
-  }
-
-  .recent-card-thumb-wrap {
-    width: 100%;
-    height: 160px;
-  }
-
-  .recent-card-details {
-    width: 100%;
-  }
-
-  .recent-progress-container {
-    max-width: 100%;
-  }
-
-  .recent-card-action {
-    width: 100%;
-  }
-
-  .btn-recent-continue {
-    width: 100%;
-    justify-content: center;
-  }
-
-  .recently-viewed-empty-card {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .btn-explore-empty {
-    width: 100%;
-    justify-content: center;
-  }
-}
-
-
-
 .empty-actions-row {
   display: flex;
   align-items: center;
@@ -398,4 +356,64 @@
 .btn-mylearning-empty:focus-visible {
   outline: 2px solid var(--brand-primary);
   outline-offset: 2px;
+}
+
+/* Responsiveness */
+@media (max-width: 1023px) {
+  .recently-viewed-empty-card {
+    flex-wrap: wrap;
+  }
+
+  .recent-card-thumb-wrap {
+    width: 130px;
+    height: 84px;
+  }
+}
+
+@media (max-width: 767px) {
+  .recently-viewed-card {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 16px;
+    gap: 14px;
+  }
+
+  .recent-card-thumb-wrap,
+  .skeleton-thumb {
+    width: 100%;
+    height: 160px;
+  }
+
+  .recent-card-details {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .recent-course-title,
+  .recent-current-lesson {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .recent-progress-container {
+    max-width: 100%;
+  }
+
+  .recent-card-action,
+  .empty-actions-row {
+    width: 100%;
+  }
+
+  .btn-recent-continue,
+  .btn-explore-empty,
+  .btn-mylearning-empty {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .recently-viewed-empty-card {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 16px;
+  }
 }

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Trophy, X } from 'lucide-react';
 import { API_BASE } from '../../config/api';
+import './WeeklyContest.css';
 
 export function WeeklyContestLeaderboardPage({ contestId }) {
   const [contestTitle, setContestTitle] = useState('');
@@ -41,20 +42,19 @@ export function WeeklyContestLeaderboardPage({ contestId }) {
   };
 
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: 'var(--background)', color: 'var(--text-primary)', padding: '32px' }}>
-      <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', gap: '16px', flexWrap: 'wrap' }}>
+    <div className="wc-lb-page">
+      <div className="wc-lb-container">
+        <div className="wc-lb-header">
           <div>
             <span style={{ fontSize: '11.5px', color: 'var(--brand-primary)', fontWeight: 700, textTransform: 'uppercase' }}>
               Weekly Contest Leaderboard
             </span>
-            <h1 style={{ margin: '4px 0 0', fontSize: '24px', fontWeight: 700, color: 'var(--text-primary)' }}>{contestTitle}</h1>
+            <h1 className="wc-lb-title">{contestTitle}</h1>
           </div>
           <button
             type="button"
-            className="btn btn-outline"
+            className="btn btn-outline wc-lb-close-btn"
             onClick={handleClose}
-            style={{ minHeight: '40px', padding: '8px 16px' }}
           >
             <X size={16} />
             <span>Close</span>
@@ -78,32 +78,28 @@ export function WeeklyContestLeaderboardPage({ contestId }) {
             </p>
           </div>
         ) : (
-          <div className="upskillr-surface-card" style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '14px' }}>
+          <div className="upskillr-surface-card wc-lb-table-card">
+            <table className="wc-lb-table">
               <thead>
-                <tr style={{ borderBottom: '1px solid var(--border)', backgroundColor: 'var(--surface-muted)', color: 'var(--text-secondary)' }}>
-                  <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Rank</th>
-                  <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Username</th>
-                  <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Student Name</th>
-                  <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Marks</th>
-                  <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase' }}>Time</th>
+                <tr className="wc-lb-thead-row">
+                  <th className="wc-lb-th">Rank</th>
+                  <th className="wc-lb-th">Username</th>
+                  <th className="wc-lb-th">Student Name</th>
+                  <th className="wc-lb-th">Marks</th>
+                  <th className="wc-lb-th">Time</th>
                 </tr>
               </thead>
               <tbody>
                 {leaderboard.map((row, idx) => (
                   <tr
                     key={row._id || `${row.rank}-${row.username}-${idx}`}
-                    style={{
-                      borderBottom: '1px solid var(--border-subtle)',
-                      backgroundColor: row.isCurrentUser ? 'var(--brand-green-tint)' : 'transparent',
-                      borderLeft: row.isCurrentUser ? '3px solid var(--brand-primary)' : '3px solid transparent'
-                    }}
+                    className={`wc-lb-row${row.isCurrentUser ? ' current-user' : ''}`}
                   >
-                    <td style={{ padding: '14px 16px', fontWeight: 700, color: 'var(--brand-primary)' }}>#{row.rank}</td>
-                    <td style={{ padding: '14px 16px', color: 'var(--text-primary)' }}>{row.username}</td>
-                    <td style={{ padding: '14px 16px', fontWeight: row.isCurrentUser ? 700 : 400, color: 'var(--text-primary)' }}>{row.studentName}</td>
-                    <td style={{ padding: '14px 16px', fontWeight: 600, color: 'var(--text-primary)' }}>{row.marks}</td>
-                    <td style={{ padding: '14px 16px', color: 'var(--text-secondary)' }}>{Math.floor(row.timeTakenSeconds / 60)}m {row.timeTakenSeconds % 60}s</td>
+                    <td className="wc-lb-td" data-label="Rank" style={{ fontWeight: 700, color: 'var(--brand-primary)' }}>#{row.rank}</td>
+                    <td className="wc-lb-td" data-label="Username">{row.username}</td>
+                    <td className="wc-lb-td" data-label="Student Name" style={{ fontWeight: row.isCurrentUser ? 700 : 400 }}>{row.studentName}</td>
+                    <td className="wc-lb-td" data-label="Marks" style={{ fontWeight: 600 }}>{row.marks}</td>
+                    <td className="wc-lb-td" data-label="Time" style={{ color: 'var(--text-secondary)' }}>{Math.floor(row.timeTakenSeconds / 60)}m {row.timeTakenSeconds % 60}s</td>
                   </tr>
                 ))}
               </tbody>

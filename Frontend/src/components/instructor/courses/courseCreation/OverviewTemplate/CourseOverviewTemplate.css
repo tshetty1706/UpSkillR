@@ -36,7 +36,7 @@
   max-width: var(--max-width, 1440px);
   margin: 0 auto;
   display: grid;
-  grid-template-columns: 1fr 440px;
+  grid-template-columns: minmax(0, 1fr) 440px;
   gap: 3rem;
   align-items: center;
 }
@@ -46,6 +46,7 @@
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+  min-width: 0;
   z-index: 2;
 }
 
@@ -347,12 +348,20 @@
    ───────────────────────────────────────────────────────────────────────── */
 .overview-section-tabs-bar {
   position: sticky;
-  top: 70px;
+  top: 60px;
   z-index: 35;
   background-color: var(--surface, #ffffff);
   border-bottom: 1px solid var(--border, #c6d3cb);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
   transition: var(--theme-transition);
+}
+
+.app-main:has(.navbar-header) .overview-section-tabs-bar {
+  top: 72px;
+}
+
+.app-main:has(.learner-topnav) .overview-section-tabs-bar {
+  top: 60px;
 }
 
 .overview-tabs-container {
@@ -428,6 +437,7 @@
 .btn-tab-quick-enroll {
   display: inline-flex;
   align-items: center;
+  min-height: 44px;
   padding: 0.5rem 1.25rem;
   font-size: 0.88rem;
   font-weight: 700;
@@ -453,6 +463,7 @@
 .btn-tab-quick-enrolled {
   display: inline-flex;
   align-items: center;
+  min-height: 44px;
   padding: 0.5rem 1.25rem;
   font-size: 0.88rem;
   font-weight: 700;
@@ -1041,9 +1052,10 @@
 
 .curriculum-lesson-leaf {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.65rem 1rem;
   padding: 0.75rem 1rem;
   border-radius: var(--radius-sm, 8px);
   background-color: var(--surface, #ffffff);
@@ -1059,6 +1071,8 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  min-width: 0;
+  flex: 1 1 200px;
 }
 
 .lesson-play-glyph {
@@ -1389,14 +1403,17 @@
 
 .qa-reply-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.65rem;
 }
 
 .reply-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+  min-width: 0;
 }
 
 .reply-instructor-name {
@@ -1576,8 +1593,30 @@
     display: none;
   }
 
+  .overview-hero-section {
+    padding: 2rem 1rem;
+  }
+
+  .overview-main-wrapper {
+    padding: 1.75rem 1rem 3rem 1rem;
+  }
+
+  .curriculum-module-bar {
+    padding: 0.9rem 1rem;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+  }
+
   .overview-card-block {
     padding: 1.25rem;
+  }
+
+  .qa-question-content,
+  .qa-reply-text,
+  .desc-paragraph,
+  .outcome-text,
+  .faq-question-label {
+    overflow-wrap: anywhere;
   }
 
   .outcomes-grid {

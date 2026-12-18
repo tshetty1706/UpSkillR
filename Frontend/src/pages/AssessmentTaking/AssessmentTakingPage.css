@@ -211,6 +211,7 @@
 .ass-top-right {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   flex-shrink: 0;
 }
@@ -888,10 +889,14 @@
 .ass-option-text {
   font-size: 0.96rem;
   line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .ass-option-img {
+  width: 100%;
   max-width: 260px;
+  height: auto;
   border-radius: 8px;
   object-fit: contain;
 }
@@ -1339,7 +1344,9 @@
 
 .ass-confirm-stats {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  gap: 8px 16px;
   padding: 10px 14px;
   border-radius: 8px;
   background: var(--surface-muted, #0f172a);
@@ -1348,6 +1355,7 @@
 
 .ass-confirm-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
   margin-top: 6px;
@@ -1652,5 +1660,19 @@
   .ass-prestart-actions button,
   .ass-result-actions-row button {
     width: 100%;
+  }
+
+  .ass-confirm-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .ass-confirm-actions button {
+    width: 100%;
+  }
+
+  .ass-top-right {
+    width: 100%;
+    justify-content: space-between;
   }
 }

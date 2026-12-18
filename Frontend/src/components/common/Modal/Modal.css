@@ -13,6 +13,7 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
+  overflow-y: auto;
   animation: modal-fade-in 0.15s ease-out;
 }
 
@@ -27,6 +28,7 @@
   border: 1px solid var(--border, #c6d3cb);
   border-radius: var(--radius-md, 12px);
   width: 100%;
+  max-height: calc(100dvh - 32px);
   box-shadow: var(--shadow-lg, 0 10px 25px rgba(17, 104, 48, 0.08));
   overflow: hidden;
   display: flex;
@@ -79,10 +81,13 @@
   color: var(--text-muted, #56675d);
   cursor: pointer;
   padding: 6px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: var(--radius-sm, 8px);
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   transition: all 0.2s ease;
 }
 
@@ -96,10 +101,13 @@
   font-size: 0.95rem;
   color: var(--text-secondary);
   line-height: 1.5;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .modal-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 12px;
@@ -123,33 +131,65 @@
 }
 
 /* Dark theme refinements using existing tokens */
-.dark .modal-card {
+.dark .modal-card,
+[data-theme="dark"] .modal-card {
   background-color: var(--surface, #101b18);
   border-color: var(--border, #1d3329);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
 }
 
-.dark .modal-header {
+.dark .modal-header,
+[data-theme="dark"] .modal-header {
   border-bottom-color: var(--border-subtle, #142820);
 }
 
-.dark .modal-close-btn:hover {
+.dark .modal-close-btn:hover,
+[data-theme="dark"] .modal-close-btn:hover {
   background-color: var(--brand-light, #12351f);
   color: var(--brand-accent-text, #39d95f);
 }
 
-.dark .modal-actions {
+.dark .modal-actions,
+[data-theme="dark"] .modal-actions {
   background-color: var(--surface-muted, #0d1715);
   border-top-color: var(--border-subtle, #142820);
 }
 
-.dark .btn-destructive {
+.dark .btn-destructive,
+[data-theme="dark"] .btn-destructive {
   background-color: var(--color-error, #ef4444) !important;
   color: #ffffff !important;
   border-color: var(--color-error, #ef4444) !important;
 }
 
-.dark .btn-destructive:hover {
-  background-color: #fca5a5 !important;
-  border-color: #fca5a5 !important;
+.dark .btn-destructive:hover,
+[data-theme="dark"] .btn-destructive:hover {
+  background-color: #dc2626 !important;
+  border-color: #dc2626 !important;
+  color: #ffffff !important;
+}
+
+@media (max-width: 480px) {
+  .modal-backdrop {
+    padding: 12px;
+  }
+
+  .modal-header {
+    padding: 14px 16px;
+  }
+
+  .modal-body {
+    padding: 16px;
+  }
+
+  .modal-actions {
+    padding: 12px 16px;
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .modal-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
 }

@@ -38,7 +38,7 @@
 /* ─── 2. Stats Grid ─── */
 .achievements-stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 16px;
 }
 
@@ -115,17 +115,17 @@
   font-size: 0.82rem;
   font-weight: 500;
   color: var(--text-secondary, #94a3b8);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .stat-card-badge {
   position: absolute;
-  top: 12px;
-  right: 14px;
-  font-size: 0.68rem;
+  top: 10px;
+  right: 12px;
+  font-size: 0.65rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.4px;
   padding: 0.15rem 0.5rem;
   border-radius: 9999px;
 }
@@ -1080,6 +1080,10 @@
 
 .cert-meta-row.id-row {
   margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 
 .cert-id-tag {
@@ -1091,6 +1095,7 @@
   padding: 0.15rem 0.45rem;
   border-radius: 4px;
   border: 1px solid rgba(16, 185, 129, 0.2);
+  word-break: break-all;
 }
 
 .btn-copy-tag {
@@ -1116,6 +1121,7 @@
 /* Card Actions */
 .cert-card-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-top: auto;
@@ -1125,7 +1131,7 @@
 
 .btn-action-view {
   flex: 1 1 auto;
-  min-height: 38px;
+  min-height: 44px;
   padding: 0 0.85rem;
   background: var(--brand-primary);
   color: var(--btn-primary-text);
@@ -1146,7 +1152,7 @@
 }
 
 .btn-action-download {
-  min-height: 38px;
+  min-height: 44px;
   padding: 0 0.85rem;
   background: var(--surface-muted);
   color: var(--text-primary);
@@ -1184,7 +1190,7 @@
 }
 
 .btn-action-verify {
-  min-height: 38px;
+  min-height: 44px;
   padding: 0 0.85rem;
   background: var(--brand-soft);
   color: var(--brand-accent-text);
@@ -1661,9 +1667,7 @@
   font-size: 1.15rem;
   font-weight: 700;
   color: var(--text-primary, #f0fdf4);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .cert-viewer-id {
@@ -1678,6 +1682,9 @@
   color: #94a3b8;
   cursor: pointer;
   padding: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
   border-radius: 8px;
   display: flex;
   align-items: center;
