@@ -1,5 +1,6 @@
 import React, { lazy, Suspense } from 'react';
 import { UnsupportedContent } from './UnsupportedContent.jsx';
+import { ErrorBoundary } from '../../../components/common/ErrorBoundary/ErrorBoundary.jsx';
 
 const VideoLesson = lazy(() => import('./VideoLesson.jsx'));
 const ArticleLesson = lazy(() => import('./ArticleLesson.jsx'));
@@ -118,7 +119,18 @@ export const LessonContentRenderer = ({
       );
   }
 
-  return <Suspense fallback={<LessonPaneFallback />}>{body}</Suspense>;
+  const resetKey = `${course?._id || ''}:${lesson?._id || ''}:${contentItem?._id || ''}:${contentType || ''}`;
+
+  return (
+    <ErrorBoundary
+      variant="inline"
+      resetKey={resetKey}
+      title="Unable to load this lesson"
+      message="Something went wrong while displaying this lesson. Please reload the page or try another item."
+    >
+      <Suspense fallback={<LessonPaneFallback />}>{body}</Suspense>
+    </ErrorBoundary>
+  );
 };
 
 export default LessonContentRenderer;

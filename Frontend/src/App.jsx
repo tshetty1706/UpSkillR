@@ -667,11 +667,15 @@ function AppContent() {
 
     if (path === '/admin' || path.startsWith('/admin/')) {
       if (!currentUser || currentUser.role !== 'admin') {
+        const navigateTo = (target) => {
+          window.history.pushState({}, '', target);
+          window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: target } }));
+        };
         window.history.replaceState({}, '', '/login');
         return <Login onLoginSuccess={(user) => {
           setCurrentUser(user);
-          navigate(user?.role === 'admin' ? '/admin' : '/learner/dashboard');
-        }} navigate={navigate} />;
+          navigateTo(user?.role === 'admin' ? '/admin' : '/learner/dashboard');
+        }} navigate={navigateTo} />;
       }
       return <AdminDashboard user={currentUser} onLogout={handleLogout} />;
     }

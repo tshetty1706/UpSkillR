@@ -739,6 +739,19 @@ export const DedicatedVideoEditor = ({
     };
   }, [activeVideoSrc, apiBase, backendOrigin, courseId, activeLesson?._id, itemId, getAuthHeader]);
 
+  const handleQualityChange = (quality) => {
+    setSelectedQuality(quality);
+    setShowSettingsMenu(false);
+  };
+
+  const handleSpeedChange = (speed) => {
+    setPlaybackSpeed(speed);
+    if (videoRef.current) {
+      videoRef.current.playbackRate = speed;
+    }
+    setShowSettingsMenu(false);
+  };
+
   // Ruler tick intervals
   const totalDuration = duration || 564;
   const tickCount = 10;

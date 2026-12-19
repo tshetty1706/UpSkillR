@@ -1272,8 +1272,11 @@ export const VideoLesson = ({
             </div>
 
             <div className="video-controls-right">
-              {/* Stream Provider Badge */}
-              <div className="video-badge-pill" title={`Streaming via ${provider.toUpperCase()}`}>
+              {/* Stream Quality Mode Badge */}
+              <div
+                className="video-badge-pill"
+                title={usingFallbackMp4 ? 'Direct MP4 stream' : 'Adaptive HD stream'}
+              >
                 <Sparkles size={12} />
                 <span>{usingFallbackMp4 ? '1080p MP4' : 'HD Adaptive'}</span>
               </div>

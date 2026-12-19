@@ -742,7 +742,7 @@ export const LearnerSettingsView = ({ user }) => {
 
       const data = await res.json();
       if (res.ok && data.success) {
-        setShowDeleteModal(false);
+        setDeleteStep(null);
         setDeleteLoading(false);
         clearAuthSession({ accountDeleted: true });
         toast.success('Your UpSkillR account has been permanently deleted.');

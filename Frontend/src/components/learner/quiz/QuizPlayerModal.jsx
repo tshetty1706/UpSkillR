@@ -4,6 +4,7 @@ import {
   HelpCircle,
   Award,
   CheckCircle2,
+  XCircle,
   RotateCcw,
   Sparkles,
   Check,

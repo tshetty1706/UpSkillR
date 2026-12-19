@@ -24,6 +24,7 @@ import {
 import { CourseRatingModal } from './CourseRatingModal';
 import { CourseThumbnail } from '../../../common/CourseThumbnail';
 import { LearnerNotificationBanner } from '../LearnerNotificationBanner/LearnerNotificationBanner';
+import { WeeklyChallengesSection } from '../WeeklyChallenges/WeeklyChallengesSection';
 import { useToast } from '../../../../context/ToastContext';
 import { API_BASE } from '../../../../config/api';
 import { calculateCourseProgress } from '../../../../utils/courseProgress';
