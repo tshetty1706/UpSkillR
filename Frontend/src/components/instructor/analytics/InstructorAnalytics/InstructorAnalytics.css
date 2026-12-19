@@ -39,6 +39,8 @@
   position: relative;
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .course-selector-dropdown {
@@ -52,6 +54,8 @@
   color: var(--brand-primary);
   cursor: pointer;
   min-height: 44px;
+  max-width: 100%;
+  text-overflow: ellipsis;
   box-shadow: var(--shadow-sm);
   transition: all 0.2s ease;
 }
@@ -694,10 +698,13 @@
 
 .analytics-table-wrap {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
 }
 
 .analytics-table {
   width: 100%;
+  min-width: 560px;
   border-collapse: collapse;
   text-align: left;
   font-size: 0.88rem;
@@ -744,6 +751,29 @@
 
 /* Mobile View (< 768px) */
 @media (max-width: 767px) {
+  .analytics-card {
+    padding: 1rem;
+  }
+
+  .course-select-wrapper,
+  .course-selector-dropdown {
+    width: 100%;
+  }
+
+  .analytics-filter-btn {
+    min-height: 40px;
+  }
+
+  .chart-type-dropdown {
+    min-height: 40px;
+  }
+
+  .bar-chart-bars-container {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    justify-content: flex-start;
+  }
+
   .analytics-summary-cards-grid {
     grid-template-columns: 1fr;
   }
@@ -894,4 +924,15 @@
   font-size: 0.75rem;
   color: var(--text-muted);
   margin-top: 0.25rem;
+}
+
+@media (max-width: 767px) {
+  .instructor-analytics-page,
+  .instructor-analytics-page > *,
+  .instructor-analytics-page .analytics-card,
+  .instructor-analytics-page .analytics-grid > * {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
 }

@@ -38,6 +38,8 @@
   position: relative;
   display: flex;
   align-items: center;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .filter-select-icon {
@@ -58,6 +60,8 @@
   font-weight: 600;
   cursor: pointer;
   min-height: 44px;
+  max-width: 100%;
+  text-overflow: ellipsis;
   transition: all 0.2s;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2356675d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
@@ -210,6 +214,7 @@
 .inquiry-user-meta {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.65rem;
   font-size: 0.82rem;
   color: var(--text-muted, #56675d);
@@ -250,6 +255,8 @@
   font-weight: 500;
   color: var(--text-primary, #0f1a13);
   line-height: 1.5;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .inquiry-existing-reply {
@@ -299,6 +306,8 @@
   font-size: 0.92rem;
   color: var(--text-secondary, #35443b);
   line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .btn-open-reply {
@@ -350,6 +359,7 @@
 .reply-actions-row {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 0.6rem;
 }
 
@@ -465,7 +475,17 @@
     justify-content: center;
   }
 
+  .inquiry-card {
+    padding: 1rem;
+  }
+
   .inquiry-course-title-text {
-    max-width: 200px;
+    max-width: 100%;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .status-tag {
+    margin-left: 0;
   }
 }

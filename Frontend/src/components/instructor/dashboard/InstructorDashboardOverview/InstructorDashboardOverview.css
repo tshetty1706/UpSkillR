@@ -443,10 +443,31 @@
   .dashboard-welcome-card {
     flex-direction: column;
     align-items: flex-start;
+    padding: 1.25rem;
+    gap: 1.25rem;
+  }
+
+  .welcome-content {
+    padding-right: 48px;
+    width: 100%;
+  }
+
+  .welcome-actions {
+    width: 100%;
+  }
+
+  .welcome-actions .btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+    justify-content: center;
   }
   
   .dashboard-metrics-grid {
     grid-template-columns: 1fr;
+  }
+
+  .section-card {
+    padding: 1rem;
   }
 }
 
@@ -483,6 +504,7 @@
 .instructor-admin-msg-badges {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -511,6 +533,8 @@
   font-size: 0.95rem;
   font-weight: 700;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .instructor-admin-msg-body {
@@ -519,11 +543,15 @@
   line-height: 1.55;
   color: var(--text-secondary);
   white-space: pre-line;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .instructor-admin-msg-footer {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: 4px;
 }
 
@@ -653,6 +681,25 @@
 
   .course-row-thumb {
     width: 100%;
-    height: 140px;
+    min-width: 0;
+    max-width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+
+  .course-row-title {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+  }
+
+  .course-row-actions {
+    width: 100%;
+  }
+
+  .course-row-actions .btn {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
   }
 }

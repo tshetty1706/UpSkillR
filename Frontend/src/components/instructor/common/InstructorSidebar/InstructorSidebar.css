@@ -302,28 +302,101 @@ button.sidebar-user-card .sidebar-user-name,
   color: var(--color-error);
 }
 
-@media (max-width: 1023px) {
-  .instructor-sidebar {
-    width: 220px;
-  }
+.instructor-mobile-topbar {
+  display: none;
 }
 
-@media (max-width: 767px) {
-  .instructor-sidebar {
-    width: 100%;
-    height: auto;
-    position: relative;
-    border-right: none;
+.instructor-sidebar-close-btn {
+  display: none;
+}
+
+.instructor-sidebar-backdrop {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .instructor-mobile-topbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    background-color: var(--surface);
     border-bottom: 1px solid var(--border);
-  }
-  
-  .sidebar-nav {
-    flex-direction: row;
-    overflow-x: auto;
-    gap: 1rem;
+    position: sticky;
+    top: 0;
+    z-index: 35;
+    width: 100%;
   }
 
-  .sidebar-section {
-    min-width: 140px;
+  .instructor-mobile-menu-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background-color: var(--surface);
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+
+  .instructor-mobile-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--text-primary);
+  }
+
+  .instructor-sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background-color: rgba(0, 0, 0, 0.5);
+    z-index: 45;
+  }
+
+  .instructor-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 260px;
+    max-width: 85vw;
+    height: 100vh;
+    z-index: 50;
+    transform: translateX(-100%);
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform 0.25s ease, visibility 0.25s ease, background-color 0.25s ease, border-color 0.25s ease;
+  }
+
+  .instructor-sidebar.open {
+    transform: translateX(0);
+    visibility: visible;
+    pointer-events: auto;
+    box-shadow: var(--shadow-lg);
+  }
+
+  .sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .instructor-sidebar-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
+    min-height: 40px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    flex-shrink: 0;
   }
 }

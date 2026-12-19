@@ -1,5 +1,25 @@
 /* Explore Instructors Page Styling */
 
+.explore-toolbar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.explore-toolbar-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.explore-toolbar-sort {
+  display: flex;
+  align-items: center;
+}
+
 .explore-instructors-page {
   padding-top: 60px;
   padding-bottom: 80px;

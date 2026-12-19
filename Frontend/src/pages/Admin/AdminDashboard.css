@@ -798,7 +798,14 @@
   box-shadow: var(--shadow-sm);
   padding: 20px;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   transition: var(--theme-transition);
+}
+
+.admin-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .admin-table {
@@ -1101,6 +1108,7 @@
   position: fixed;
   inset: 0;
   background: rgba(9, 15, 19, 0.52);
+  -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
@@ -1112,6 +1120,9 @@
 .admin-modal-card {
   width: 100%;
   max-width: 580px;
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
   background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -1159,6 +1170,9 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
 }
 
 .admin-back-link {
@@ -1922,11 +1936,39 @@
 
 @media (max-width: 1200px) {
   .admin-stats-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
+.admin-sidebar-backdrop,
+.admin-sidebar-close-btn {
+  display: none;
+}
+
 @media (max-width: 1023px) {
+  .admin-sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background-color: rgba(0, 0, 0, 0.5);
+    z-index: 35;
+  }
+
+  .admin-sidebar-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: auto;
+    min-width: 40px;
+    min-height: 40px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
   .admin-content {
     padding: 24px;
   }
@@ -1939,6 +1981,7 @@
     position: fixed;
     left: 0;
     top: 0;
+    max-width: 85vw;
     transform: translateX(-100%);
   }
 
@@ -1953,6 +1996,16 @@
   .admin-stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .admin-search-box {
+    max-width: 220px;
+    width: 100%;
+  }
+
+  .admin-cd-rating-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
 }
 
 @media (max-width: 767px) {
@@ -1961,19 +2014,121 @@
   }
 
   .admin-topbar {
-    padding: 0 16px;
+    padding: 8px 12px;
+    gap: 8px;
+    height: auto;
+    min-height: 60px;
+    flex-wrap: wrap;
+  }
+
+  .admin-topbar-title {
+    font-size: 16px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .admin-search-box {
-    display: none;
+    flex: 1 1 160px;
+    max-width: 100%;
+    min-width: 0;
   }
 
   .admin-stats-grid {
     grid-template-columns: 1fr;
   }
 
+  .admin-table-card {
+    padding: 12px;
+    max-width: 100%;
+  }
+
+  .admin-modal-overlay {
+    padding: 12px;
+  }
+
+  .admin-modal-header {
+    padding: 14px 16px;
+  }
+
+  .admin-modal-body {
+    padding: 16px;
+  }
+
   .admin-welcome-banner {
     padding: 20px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  .admin-banner-title {
+    font-size: clamp(1.25rem, 4.5vw, 1.625rem);
+  }
+
+  .admin-analytics-card {
+    padding: 16px;
+  }
+
+  .admin-timeframe-group {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .admin-timeframe-btn {
+    min-height: 44px;
+    padding: 0 10px;
+  }
+
+  .admin-x-axis {
+    padding-left: 28px;
+    font-size: 10.5px;
+    gap: 4px;
+  }
+
+  .admin-modal-meta-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .admin-main {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .admin-pagination-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .admin-table th,
+  .admin-table td {
+    padding: 10px 12px;
+  }
+
+  .admin-table th {
+    white-space: nowrap;
+  }
+
+  .admin-filter-tabs {
+    gap: 6px;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+  }
+
+  .admin-filter-tab {
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+
+  .admin-page-btn {
+    min-width: 40px;
+    min-height: 40px;
   }
 }
 

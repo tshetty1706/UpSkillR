@@ -1426,7 +1426,7 @@
 /* Module Cards Grid (Full width without right summary panel) */
 .as-module-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
   gap: 14px;
   width: 100%;
   box-sizing: border-box;
@@ -1717,7 +1717,7 @@
 
 .as-selected-modules-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   gap: 12px;
   width: 100%;
 }
@@ -3002,12 +3002,36 @@
 
   .as-wizard-topbar-center {
     order: 3;
+    flex: 0 0 100%;
     width: 100%;
     max-width: 100%;
+    min-width: 0;
     margin: 2px 0 0 0;
     padding-top: 8px;
     border-top: 1px solid var(--border, #e2e8f0);
     justify-content: center;
+  }
+
+  .as-stepper-nav {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .as-stepper-item {
+    min-width: 0;
+  }
+
+  .as-stepper-btn {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .as-stepper-item.active .as-stepper-label {
+    min-width: 0;
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .as-stepper-item:not(.active) .as-stepper-label {
