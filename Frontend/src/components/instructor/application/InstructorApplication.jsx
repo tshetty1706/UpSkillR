@@ -35,6 +35,12 @@ import { SearchableSelect } from '../../common/SearchableSelect/SearchableSelect
 import { LogoutModal } from '../../common/LogoutModal/LogoutModal';
 import { ALL_COUNTRIES, DEFAULT_COUNTRY, findCountryByNameOrCode } from '../../../utils/countryData';
 import { API_BASE, BACKEND_URL } from '../../../config/api';
+import {
+  MAX_SAMPLE_VIDEO_LINKS,
+  getSampleVideoHostLabel,
+  resolveSampleVideoLinks,
+  validateSampleVideoLinksClient
+} from '../../../utils/sampleVideoLinks';
 
 const API_BASE_URL = `${API_BASE}/instructor/application`;
 
@@ -370,6 +376,16 @@ const getSectionMissingDetails = (formData) => {
   if (primaryStyles.length === 0 || (primaryStyles.includes('Other') && !teachInfo.primaryTeachingStyleOther?.trim())) {
     missing.teachingExperience.push('Teaching Style');
   }
+  const rawSampleLinks =
+    Array.isArray(teachInfo.sampleVideoLinks) && teachInfo.sampleVideoLinks.length > 0
+      ? teachInfo.sampleVideoLinks
+      : resolveSampleVideoLinks(teachInfo);
+  const sampleVideoCheck = validateSampleVideoLinksClient(rawSampleLinks);
+  if (!sampleVideoCheck.ok) {
+    missing.teachingExperience.push(
+      sampleVideoCheck.validLinks.length === 0 ? 'Sample Video Link' : 'Valid Sample Video Links'
+    );
+  }
 
   // 5. Courses & Expertise
   if (!courseInfo.primaryCategory?.trim() || (courseInfo.primaryCategory === 'Other' && !courseInfo.primaryCategoryOther?.trim())) {
@@ -406,6 +422,10 @@ export const InstructorApplication = ({ user, onLogout }) => {
   const [submitting, setSubmitting] = useState(false);
   const [autoSaveStatus, setAutoSaveStatus] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [sampleVideoErrors, setSampleVideoErrors] = useState({});
+  const [sampleVideoTouched, setSampleVideoTouched] = useState(false);
+  const sampleVideoInputRefs = useRef([]);
+  const pendingSampleVideoFocusRef = useRef(null);
   const [appStatus, setAppStatus] = useState(user?.applicationStatus || 'not_started');
   const [accountStatus, setAccountStatus] = useState(user?.accountStatus || 'active');
   const [adminFeedback, setAdminFeedback] = useState({
@@ -497,6 +517,7 @@ export const InstructorApplication = ({ user, onLogout }) => {
       targetStudentLevel: 'Beginner to Intermediate',
       primaryTeachingStyles: [],
       primaryTeachingStyleOther: '',
+      sampleVideoLinks: [''],
       sampleVideoUrl: ''
     },
     coursesExpertise: {
@@ -590,6 +611,8 @@ export const InstructorApplication = ({ user, onLogout }) => {
           primStyles = [app.teachingExperience.primaryTeachingStyle];
         }
 
+        const hydratedSampleLinks = resolveSampleVideoLinks(app.teachingExperience);
+
         setFormData({
           personalInfo: {
             fullName: app.personalInfo?.fullName || user?.fullName || '',
@@ -623,7 +646,8 @@ export const InstructorApplication = ({ user, onLogout }) => {
             targetStudentLevel: app.teachingExperience?.targetStudentLevel,
             primaryTeachingStyles: primStyles,
             primaryTeachingStyleOther: app.teachingExperience?.primaryTeachingStyleOther || '',
-            sampleVideoUrl: app.teachingExperience?.sampleVideoUrl || ''
+            sampleVideoLinks: hydratedSampleLinks.length > 0 ? hydratedSampleLinks : [''],
+            sampleVideoUrl: hydratedSampleLinks[0] || ''
           },
           coursesExpertise: {
             primaryCategory: app.coursesExpertise?.primaryCategory,
@@ -656,11 +680,54 @@ export const InstructorApplication = ({ user, onLogout }) => {
     }
   };
 
+  // Build safe payload (trim sampleVideoLinks, drop empty extra rows, avoid failing silent draft save on mid-typing URLs)
+  const buildDraftPayload = (dataObj) => {
+    const teach = dataObj?.teachingExperience || {};
+    const rawLinks = Array.isArray(teach.sampleVideoLinks) ? teach.sampleVideoLinks : [];
+    const nonEmptyTrimmed = rawLinks
+      .filter((v) => typeof v === 'string')
+      .map((v) => v.trim())
+      .filter(Boolean);
+
+    const nextTeach = { ...teach };
+    delete nextTeach.sampleVideoLinks;
+    delete nextTeach.sampleVideoUrl;
+
+    if (nonEmptyTrimmed.length === 0) {
+      nextTeach.sampleVideoLinks = [];
+      nextTeach.sampleVideoUrl = '';
+    } else {
+      const check = validateSampleVideoLinksClient(nonEmptyTrimmed);
+      if (check.ok) {
+        nextTeach.sampleVideoLinks = check.validLinks;
+        nextTeach.sampleVideoUrl = check.validLinks[0] || '';
+      }
+    }
+
+    return {
+      ...dataObj,
+      teachingExperience: nextTeach
+    };
+  };
+
+  // Focus newly added sample video row after render
+  useEffect(() => {
+    if (pendingSampleVideoFocusRef.current !== null) {
+      const targetIdx = pendingSampleVideoFocusRef.current;
+      pendingSampleVideoFocusRef.current = null;
+      const el = sampleVideoInputRefs.current[targetIdx];
+      if (el && typeof el.focus === 'function') {
+        el.focus();
+      }
+    }
+  }, [formData.teachingExperience.sampleVideoLinks]);
+
   // Continuous Auto-Save Function
   const saveToServer = async (updatedData, stepToSave) => {
     setAutoSaveStatus('saving');
     try {
       const token = sessionStorage.getItem('upskillr_token');
+      const payload = buildDraftPayload(updatedData);
       const response = await fetch(API_BASE_URL, {
         method: 'PUT',
         headers: {
@@ -668,13 +735,13 @@ export const InstructorApplication = ({ user, onLogout }) => {
           Authorization: `Bearer ${token}`
         },
         body: JSON.stringify({
-          ...updatedData,
+          ...payload,
           currentSection: stepToSave || activeStep
         })
       });
 
       const data = await response.json();
-      if (data.success) {
+      if (response.ok && data.success) {
         if (data.user) {
           const storedUser = sessionStorage.getItem('upskillr_user');
           if (storedUser) {
@@ -812,7 +879,99 @@ export const InstructorApplication = ({ user, onLogout }) => {
     }, 800);
   };
 
-  // Profile Photo Native Device File Upload Handler
+  // Dynamic Sample Video Links Handlers (min 1, max 10)
+  const syncSampleVideoErrors = (nextLinks, { forceAll = false, editedIndex = null } = {}) => {
+    const check = validateSampleVideoLinksClient(nextLinks);
+    if (forceAll || sampleVideoTouched) {
+      setSampleVideoErrors(check.rowErrors);
+      return check;
+    }
+
+    setSampleVideoErrors((prev) => {
+      const nextErrs = {};
+      nextLinks.forEach((val, idx) => {
+        const trimmed = String(val || '').trim();
+        if (check.rowErrors[idx] && (trimmed.length > 0 || idx === editedIndex || prev[idx])) {
+          // Only show empty-row-0 error after interaction/blur/submit, not before typing
+          if (idx === 0 && !trimmed && !prev[idx] && editedIndex !== 0) return;
+          nextErrs[idx] = check.rowErrors[idx];
+        }
+      });
+      return nextErrs;
+    });
+    return check;
+  };
+
+  const handleSampleVideoChange = (index, value) => {
+    const currentLinks = Array.isArray(formData.teachingExperience.sampleVideoLinks) && formData.teachingExperience.sampleVideoLinks.length > 0
+      ? [...formData.teachingExperience.sampleVideoLinks]
+      : [''];
+    currentLinks[index] = value;
+
+    const firstNonEmpty = currentLinks.map((v) => v.trim()).find(Boolean) || '';
+    const updated = {
+      ...formData,
+      teachingExperience: {
+        ...formData.teachingExperience,
+        sampleVideoLinks: currentLinks,
+        sampleVideoUrl: firstNonEmpty
+      }
+    };
+    setFormData(updated);
+    syncSampleVideoErrors(currentLinks, { editedIndex: index });
+
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = setTimeout(() => {
+      saveToServer(updated, activeStep);
+    }, 900);
+  };
+
+  const handleSampleVideoBlur = (index) => {
+    const currentLinks = Array.isArray(formData.teachingExperience.sampleVideoLinks) && formData.teachingExperience.sampleVideoLinks.length > 0
+      ? formData.teachingExperience.sampleVideoLinks
+      : [''];
+    syncSampleVideoErrors(currentLinks, { editedIndex: index });
+  };
+
+  const handleAddSampleVideo = () => {
+    const currentLinks = Array.isArray(formData.teachingExperience.sampleVideoLinks) && formData.teachingExperience.sampleVideoLinks.length > 0
+      ? [...formData.teachingExperience.sampleVideoLinks]
+      : [''];
+    if (currentLinks.length >= MAX_SAMPLE_VIDEO_LINKS) return;
+
+    const nextLinks = [...currentLinks, ''];
+    pendingSampleVideoFocusRef.current = nextLinks.length - 1;
+    setFormData({
+      ...formData,
+      teachingExperience: {
+        ...formData.teachingExperience,
+        sampleVideoLinks: nextLinks
+      }
+    });
+  };
+
+  const handleRemoveSampleVideo = (index) => {
+    const currentLinks = Array.isArray(formData.teachingExperience.sampleVideoLinks) && formData.teachingExperience.sampleVideoLinks.length > 0
+      ? [...formData.teachingExperience.sampleVideoLinks]
+      : [''];
+    if (currentLinks.length <= 1) return;
+
+    const nextLinks = currentLinks.filter((_, i) => i !== index);
+    const firstNonEmpty = nextLinks.map((v) => v.trim()).find(Boolean) || '';
+    const updated = {
+      ...formData,
+      teachingExperience: {
+        ...formData.teachingExperience,
+        sampleVideoLinks: nextLinks,
+        sampleVideoUrl: firstNonEmpty
+      }
+    };
+    setFormData(updated);
+    syncSampleVideoErrors(nextLinks, { forceAll: sampleVideoTouched });
+
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    saveToServer(updated, activeStep);
+  };
   const handlePhotoUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -1391,10 +1550,63 @@ export const InstructorApplication = ({ user, onLogout }) => {
 
   // Step Navigation Handlers
   const handleSaveAndContinue = () => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+
+    if (activeStep === 4) {
+      setSampleVideoTouched(true);
+      const currentLinks = Array.isArray(formData.teachingExperience.sampleVideoLinks) && formData.teachingExperience.sampleVideoLinks.length > 0
+        ? formData.teachingExperience.sampleVideoLinks
+        : [''];
+      const validation = validateSampleVideoLinksClient(currentLinks);
+
+      if (!validation.ok) {
+        setSampleVideoErrors(validation.rowErrors);
+        const focusIdx = validation.firstInvalidIndex >= 0 ? validation.firstInvalidIndex : 0;
+        const targetInput = sampleVideoInputRefs.current[focusIdx];
+        if (targetInput) {
+          targetInput.focus();
+          if (typeof targetInput.scrollIntoView === 'function') {
+            targetInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }
+        toast.error(validation.summaryErrors[0] || 'Please fix the sample video links before continuing.');
+        return;
+      }
+
+      // Trim whitespace and drop completely empty extra rows on save
+      const cleanedLinks = validation.validLinks;
+      const cleanedData = {
+        ...formData,
+        teachingExperience: {
+          ...formData.teachingExperience,
+          sampleVideoLinks: cleanedLinks,
+          sampleVideoUrl: cleanedLinks[0] || ''
+        }
+      };
+      setFormData(cleanedData);
+      setSampleVideoErrors({});
+
+      const next = Math.min(activeStep + 1, 7);
+      setActiveStep(next);
+      saveToServer(cleanedData, next);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     const next = Math.min(activeStep + 1, 7);
     setActiveStep(next);
     saveToServer(formData, next);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSaveAndExitConfirm = async () => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    await saveToServer(formData, activeStep);
+    onLogout();
   };
 
   const handleBack = () => {
@@ -1409,6 +1621,23 @@ export const InstructorApplication = ({ user, onLogout }) => {
     const sectionErrors = getSectionValidationErrors(formData);
     const hasSectionErrors = Object.values(sectionErrors).some(Boolean);
 
+    const currentLinks = Array.isArray(formData.teachingExperience.sampleVideoLinks) && formData.teachingExperience.sampleVideoLinks.length > 0
+      ? formData.teachingExperience.sampleVideoLinks
+      : resolveSampleVideoLinks(formData.teachingExperience);
+    const linkCheck = validateSampleVideoLinksClient(currentLinks);
+
+    if (!linkCheck.ok) {
+      setSampleVideoTouched(true);
+      setSampleVideoErrors(linkCheck.rowErrors);
+      setActiveStep(4);
+      setTimeout(() => {
+        const focusIdx = linkCheck.firstInvalidIndex >= 0 ? linkCheck.firstInvalidIndex : 0;
+        sampleVideoInputRefs.current[focusIdx]?.focus();
+      }, 60);
+      toast.error(linkCheck.summaryErrors[0] || 'Please add at least 1 valid sample video link before submitting.');
+      return;
+    }
+
     if (hasSectionErrors) {
       toast.error('Please complete all missing required fields before submitting.');
       return;
@@ -1417,16 +1646,31 @@ export const InstructorApplication = ({ user, onLogout }) => {
     setSubmitting(true);
     try {
       const token = sessionStorage.getItem('upskillr_token');
+      const cleanedLinks = linkCheck.validLinks;
+      const finalFormData = {
+        ...formData,
+        teachingExperience: {
+          ...formData.teachingExperience,
+          sampleVideoLinks: cleanedLinks,
+          sampleVideoUrl: cleanedLinks[0] || ''
+        }
+      };
 
       // Save final data state first
-      await fetch(API_BASE_URL, {
+      const putRes = await fetch(API_BASE_URL, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ ...formData, currentSection: 7 })
+        body: JSON.stringify({ ...finalFormData, currentSection: 7 })
       });
+      const putData = await putRes.json();
+      if (!putRes.ok || !putData.success) {
+        toast.error(putData.message || 'Failed to save application before submitting.');
+        setSubmitting(false);
+        return;
+      }
 
       // Submit application
       const response = await fetch(`${API_BASE_URL}/submit`, {
@@ -2330,17 +2574,99 @@ export const InstructorApplication = ({ user, onLogout }) => {
                 </div>
               )}
 
-              <div className="form-group-field" style={{ marginTop: '1rem' }}>
-                <label className="field-label">Sample Video / Demo Teaching Link (YouTube/Vimeo/Drive)</label>
-                <input
-                  type="url"
-                  className="field-input"
-                  placeholder="https://youtube.com/watch?v=example"
-                  value={formData.teachingExperience.sampleVideoUrl}
-                  onChange={(e) => handleInputChange('teachingExperience', 'sampleVideoUrl', e.target.value)}
-                />
-                <span className="field-hint">Optional, but helps speed up application review.</span>
-              </div>
+              {(() => {
+                const sampleLinks =
+                  Array.isArray(formData.teachingExperience.sampleVideoLinks) &&
+                  formData.teachingExperience.sampleVideoLinks.length > 0
+                    ? formData.teachingExperience.sampleVideoLinks
+                    : [''];
+                const atMaxLimit = sampleLinks.length >= MAX_SAMPLE_VIDEO_LINKS;
+
+                return (
+                  <div className="form-group-field sample-video-section">
+                    <div className="sample-video-header">
+                      <label className="field-label" htmlFor="sample-video-input-0">
+                        Sample Video / Demo Teaching Links (YouTube/Vimeo/Drive) <span className="required-star">*</span>
+                      </label>
+                      <span className="sample-video-counter" aria-live="polite">
+                        {sampleLinks.length} / {MAX_SAMPLE_VIDEO_LINKS}
+                      </span>
+                    </div>
+
+                    <div className="sample-video-list">
+                      {sampleLinks.map((linkValue, idx) => {
+                        const rowError = sampleVideoErrors[idx] || '';
+                        const canRemove = sampleLinks.length > 1;
+                        return (
+                          <div key={idx} className="sample-video-item">
+                            <div className="sample-video-row">
+                              <input
+                                ref={(el) => {
+                                  sampleVideoInputRefs.current[idx] = el;
+                                }}
+                                id={`sample-video-input-${idx}`}
+                                type="url"
+                                className={`field-input sample-video-input${rowError ? ' sample-video-input-invalid' : ''}`}
+                                placeholder={
+                                  idx === 0
+                                    ? 'https://youtube.com/watch?v=example'
+                                    : 'https://vimeo.com/123456789 or Google Drive link'
+                                }
+                                value={linkValue}
+                                aria-label={`Sample video link ${idx + 1}`}
+                                aria-invalid={Boolean(rowError)}
+                                aria-describedby={rowError ? `sample-video-error-${idx}` : undefined}
+                                onChange={(e) => handleSampleVideoChange(idx, e.target.value)}
+                                onBlur={() => handleSampleVideoBlur(idx)}
+                              />
+                              {canRemove && (
+                                <button
+                                  type="button"
+                                  className="sample-video-remove-btn"
+                                  onClick={() => handleRemoveSampleVideo(idx)}
+                                  aria-label={`Remove sample video link ${idx + 1}`}
+                                  title="Remove video link"
+                                >
+                                  <Trash2 size={16} />
+                                </button>
+                              )}
+                            </div>
+                            {rowError && (
+                              <span
+                                id={`sample-video-error-${idx}`}
+                                className="sample-video-error"
+                                role="alert"
+                              >
+                                <AlertCircle size={14} />
+                                <span>{rowError}</span>
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="sample-video-actions">
+                      <button
+                        type="button"
+                        className="btn-add-cert sample-video-add-btn"
+                        onClick={handleAddSampleVideo}
+                        disabled={atMaxLimit}
+                      >
+                        <Plus size={16} />
+                        <span>Add another video</span>
+                      </button>
+                      {atMaxLimit && (
+                        <span className="sample-video-max-hint">Maximum {MAX_SAMPLE_VIDEO_LINKS} videos</span>
+                      )}
+                    </div>
+
+                    <span className="field-hint">
+                      Add 1 to 10 sample videos. This helps speed up review. Allowed hosts: YouTube, Vimeo, Google Drive.
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
           )}
 
@@ -2793,6 +3119,33 @@ export const InstructorApplication = ({ user, onLogout }) => {
                           ? ` (${formData.teachingExperience.primaryTeachingStyleOther})`
                           : ''}
                       </span>
+                    </div>
+                    <div className="review-field-item" style={{ gridColumn: '1 / -1' }}>
+                      <span className="review-field-label">Sample Video Links</span>
+                      {(() => {
+                        const reviewLinks = resolveSampleVideoLinks(formData.teachingExperience);
+                        if (reviewLinks.length === 0) {
+                          return <span className="review-field-val">Not provided</span>;
+                        }
+                        return (
+                          <ol className="review-sample-video-list">
+                            {reviewLinks.map((url, idx) => (
+                              <li key={`${url}-${idx}`} className="review-sample-video-item">
+                                <a
+                                  href={url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="review-sample-video-link"
+                                >
+                                  <span className="review-sample-video-url">{url}</span>
+                                  <span className="review-sample-video-host">{getSampleVideoHostLabel(url)}</span>
+                                  <ExternalLink size={14} className="review-sample-video-icon" />
+                                </a>
+                              </li>
+                            ))}
+                          </ol>
+                        );
+                      })()}
                     </div>
                   </div>
                   {sectionErrors.teachingExperience && (
@@ -3297,7 +3650,7 @@ export const InstructorApplication = ({ user, onLogout }) => {
       <LogoutModal
         isOpen={showLogoutModal}
         onClose={() => setShowLogoutModal(false)}
-        onConfirm={onLogout}
+        onConfirm={handleSaveAndExitConfirm}
       />
     </div>
   );

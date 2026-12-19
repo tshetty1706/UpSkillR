@@ -1101,11 +1101,11 @@ exports.getAssessmentLeaderboard = async (req, res) => {
     }));
 
     const currentUserIdStr = String(req.user.id);
+    const { toAssessmentLeaderboardRow } = require('../utils/serializers');
     const allRows = ranked.map((item) => {
       const learner = item.learnerId || {};
       const lid = learner._id ? String(learner._id) : String(item.learnerId || '');
-      return {
-        attemptId: item._id,
+      return toAssessmentLeaderboardRow({
         rank: item.rank,
         name: learner.fullName || learner.name || learner.username || item.learnerName || 'Learner',
         avatar: learner.avatar || learner.profilePicture || '',
@@ -1114,9 +1114,8 @@ exports.getAssessmentLeaderboard = async (req, res) => {
         percentage: item.percentage ?? 0,
         resultStatus: item.resultStatus,
         timeTakenSeconds: item.timeTakenSeconds,
-        submittedAt: item.submittedAt,
         isCurrentUser: lid === currentUserIdStr
-      };
+      });
     });
 
     const userEntry = allRows.find((r) => r.isCurrentUser) || null;

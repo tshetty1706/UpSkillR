@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 import { Avatar } from '../../components/common/Avatar/Avatar';
+import { getSampleVideoHostLabel, resolveSampleVideoLinks } from '../../utils/sampleVideoLinks';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -1092,53 +1093,74 @@ export function InstructorReviewDetail({
                     <GraduationCap size={16} className="admin-info-icon" />
                     <span>Teaching Experience</span>
                   </div>
-                  {teach.priorExperience || teach.targetStudentLevel || teachingStyles.length > 0 || teach.sampleVideoUrl ? (
-                    <div className="admin-kv-grid">
-                      {teach.priorExperience && (
-                        <div className="admin-kv-item">
-                          <span className="admin-kv-label">Prior Teaching Experience</span>
-                          <span className="admin-kv-value">{teach.priorExperience}</span>
-                        </div>
-                      )}
-                      {teach.targetStudentLevel && (
-                        <div className="admin-kv-item">
-                          <span className="admin-kv-label">Target Student Level</span>
-                          <span className="admin-kv-value">{teach.targetStudentLevel}</span>
-                        </div>
-                      )}
-                      {teachingStyles.length > 0 && (
-                        <div className="admin-kv-item full">
-                          <span className="admin-kv-label">Teaching Styles</span>
-                          <div className="admin-skill-chips" style={{ marginTop: '4px' }}>
-                            {teachingStyles.map((st, idx) => (
-                              <span key={`${st}-${idx}`} className="admin-skill-chip">
-                                {st}
+                  {(() => {
+                    const sampleVideoLinks = resolveSampleVideoLinks(teach);
+                    if (
+                      teach.priorExperience ||
+                      teach.targetStudentLevel ||
+                      teachingStyles.length > 0 ||
+                      sampleVideoLinks.length > 0
+                    ) {
+                      return (
+                        <div className="admin-kv-grid">
+                          {teach.priorExperience && (
+                            <div className="admin-kv-item">
+                              <span className="admin-kv-label">Prior Teaching Experience</span>
+                              <span className="admin-kv-value">{teach.priorExperience}</span>
+                            </div>
+                          )}
+                          {teach.targetStudentLevel && (
+                            <div className="admin-kv-item">
+                              <span className="admin-kv-label">Target Student Level</span>
+                              <span className="admin-kv-value">{teach.targetStudentLevel}</span>
+                            </div>
+                          )}
+                          {teachingStyles.length > 0 && (
+                            <div className="admin-kv-item full">
+                              <span className="admin-kv-label">Teaching Styles</span>
+                              <div className="admin-skill-chips" style={{ marginTop: '4px' }}>
+                                {teachingStyles.map((st, idx) => (
+                                  <span key={`${st}-${idx}`} className="admin-skill-chip">
+                                    {st}
+                                  </span>
+                                ))}
+                                {teach.primaryTeachingStyleOther && (
+                                  <span className="admin-skill-chip">{teach.primaryTeachingStyleOther}</span>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                          {sampleVideoLinks.length > 0 && (
+                            <div className="admin-kv-item full">
+                              <span className="admin-kv-label">
+                                Sample Teaching Videos ({sampleVideoLinks.length})
                               </span>
-                            ))}
-                            {teach.primaryTeachingStyleOther && (
-                              <span className="admin-skill-chip">{teach.primaryTeachingStyleOther}</span>
-                            )}
-                          </div>
+                              <ol className="admin-sample-video-list">
+                                {sampleVideoLinks.map((videoUrl, idx) => (
+                                  <li key={`${videoUrl}-${idx}`} className="admin-sample-video-item">
+                                    <a
+                                      href={videoUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="admin-inline-ext-link admin-sample-video-link"
+                                    >
+                                      <Video size={14} className="admin-sample-video-icon" />
+                                      <span className="admin-sample-video-url">{videoUrl}</span>
+                                      <span className="admin-sample-video-host">
+                                        {getSampleVideoHostLabel(videoUrl)}
+                                      </span>
+                                      <ExternalLink size={13} className="admin-sample-video-icon" />
+                                    </a>
+                                  </li>
+                                ))}
+                              </ol>
+                            </div>
+                          )}
                         </div>
-                      )}
-                      {teach.sampleVideoUrl && (
-                        <div className="admin-kv-item full">
-                          <span className="admin-kv-label">Sample Teaching Video</span>
-                          <a
-                            href={teach.sampleVideoUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="admin-inline-ext-link"
-                          >
-                            <Video size={14} />
-                            <span>Open Sample Video</span>
-                          </a>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="admin-muted-empty">No teaching experience details submitted.</p>
-                  )}
+                      );
+                    }
+                    return <p className="admin-muted-empty">No teaching experience details submitted.</p>;
+                  })()}
                 </div>
               </div>
 

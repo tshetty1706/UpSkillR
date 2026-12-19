@@ -826,9 +826,9 @@ exports.getLearnerContestLeaderboard = async (req, res) => {
     const rankedAll = rankContestResults(results);
     const { items: pageRows, pagination } = paginateRankedResults(rankedAll, req.query);
 
+    const { toContestLeaderboardRow } = require('../utils/serializers');
     const currentUserId = String(req.user?.id || '');
-    const leaderboard = pageRows.map((r) => ({
-      _id: r._id,
+    const leaderboard = pageRows.map((r) => toContestLeaderboardRow({
       rank: r.rank,
       quizName: contest.title,
       username: r.learnerId?.username || '-',
@@ -839,7 +839,7 @@ exports.getLearnerContestLeaderboard = async (req, res) => {
       submittedDueToViolation: Boolean(r.submittedDueToViolation),
       violationReason: r.violationReason || null,
       isCurrentUser: String(r.learnerId?._id || r.learnerId || '') === currentUserId
-    }));
+    }, contest.title));
 
     return res.status(200).json({
       success: true,

@@ -133,6 +133,49 @@ function AppContent() {
         return;
       }
 
+      const oauthCode = urlParams.get('oauth_code');
+      if (oauthCode) {
+        try {
+          if (!window.__upskillrOAuthExchanges) window.__upskillrOAuthExchanges = new Map();
+          let exchangePromise = window.__upskillrOAuthExchanges.get(oauthCode);
+          if (!exchangePromise) {
+            exchangePromise = fetch(`${API_BASE}/auth/oauth/exchange`, {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ code: oauthCode })
+            })
+              .then((r) => r.json().then((d) => ({ ok: r.ok, data: d })))
+              .finally(() => {
+                setTimeout(() => window.__upskillrOAuthExchanges?.delete(oauthCode), 5000);
+              });
+            window.__upskillrOAuthExchanges.set(oauthCode, exchangePromise);
+          }
+
+          const { ok, data } = await exchangePromise;
+          if (ok && data?.success && data?.user && data?.token) {
+            suppressRedirectSaveRef.current = false;
+            sessionStorage.setItem('upskillr_token', data.token);
+            sessionStorage.setItem('upskillr_user', JSON.stringify(data.user));
+            setCurrentUser(data.user);
+            showDailyLoginToastOnce(data.user, toastRef.current);
+            const redirectPath = sessionStorage.getItem('upskillr_redirect_after_login');
+            sessionStorage.removeItem('upskillr_redirect_after_login');
+            const targetPath = redirectPath || getRoleDashboardPath(data.user);
+            window.history.replaceState({}, document.title, targetPath);
+            setCurrentPath(targetPath);
+            setAuthChecking(false);
+            return;
+          }
+        } catch (e) {
+          console.error('OAuth code exchange failed', e);
+        }
+        // Strip consumed/expired oauth_code from URL and continue checking cookie session
+        urlParams.delete('oauth_code');
+        const cleanedSearch = urlParams.toString();
+        window.history.replaceState({}, document.title, window.location.pathname + (cleanedSearch ? `?${cleanedSearch}` : ''));
+      }
+
       const token = urlParams.get('token');
       const userParam = urlParams.get('user');
 
@@ -161,8 +204,22 @@ function AppContent() {
         }
       }
 
-      // 2. Validate session via backend /api/auth/me (sends HttpOnly session cookie + checks MongoDB existence)
+      // 2. Skip unnecessary /api/auth/me probe on auth entry pages when no local session exists
+      //    (prevents expected 401 console errors in Incognito/logged-out tabs)
       const sessionToken = sessionStorage.getItem('upskillr_token');
+      const sessionUser = sessionStorage.getItem('upskillr_user');
+      const currentLowerPath = (window.location.pathname || '').toLowerCase();
+      const isAuthEntryPage =
+        currentLowerPath === '/login' ||
+        currentLowerPath === '/signup' ||
+        currentLowerPath === '/forgot-password';
+      if (isAuthEntryPage && !sessionToken && !sessionUser) {
+        setCurrentUser(null);
+        setAuthChecking(false);
+        return;
+      }
+
+      // 3. Validate session via backend /api/auth/me (sends HttpOnly session cookie + checks MongoDB existence)
       try {
         const headers = {};
         if (sessionToken) {

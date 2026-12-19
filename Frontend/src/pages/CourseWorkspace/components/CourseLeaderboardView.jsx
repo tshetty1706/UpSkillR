@@ -239,9 +239,9 @@ export const CourseLeaderboardView = ({ courseId, courseTitle }) => {
                 <span className="metric-cell-label">Overall Score</span>
                 <span className="metric-cell-val text-brand font-mono">
                   {formatScoreWithPercent(
-                    currentUserRank.overallEarnedMarks,
-                    currentUserRank.overallPossibleMarks,
-                    currentUserRank.overallPerformance
+                    currentUserRank.overallMarks,
+                    currentUserRank.overallTotalPossibleMarks,
+                    currentUserRank.overallPercentage
                   )}
                 </span>
               </div>
@@ -330,7 +330,7 @@ export const CourseLeaderboardView = ({ courseId, courseTitle }) => {
 
                   return (
                     <tr
-                      key={student.learnerId}
+                      key={`${student.rank}-${student.displayName}`}
                       className={`leaderboard-student-row ${isCurrent ? 'current-student-row' : ''}`}
                     >
                       {/* Rank */}
@@ -382,9 +382,9 @@ export const CourseLeaderboardView = ({ courseId, courseTitle }) => {
                       <td className="col-overall-score text-right font-mono" data-label="Overall Score">
                         <span className="overall-score-pill">
                           {formatScoreWithPercent(
-                            student.overallEarnedMarks,
-                            student.overallPossibleMarks,
-                            student.overallPerformance
+                            student.overallMarks,
+                            student.overallTotalPossibleMarks,
+                            student.overallPercentage
                           )}
                         </span>
                       </td>

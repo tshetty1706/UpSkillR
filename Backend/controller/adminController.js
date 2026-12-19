@@ -255,10 +255,14 @@ exports.getUsers = async (req, res) => {
       }
     }
 
-    const enrichedLearners = learners.map((l) => ({
-      ...l,
-      enrolledCourses: coursesByLearner.get(String(l._id)) || []
-    }));
+    const enrichedLearners = learners.map((l) => {
+      const { deletionStatus, ...safeLearner } = l;
+      return {
+        ...safeLearner,
+        accountStatus: deletionStatus === 'pending_deletion' ? 'pending_deletion' : 'active',
+        enrolledCourses: coursesByLearner.get(String(l._id)) || []
+      };
+    });
 
     return res.status(200).json({
       success: true,
@@ -441,6 +445,18 @@ exports.getCourseDetails = async (req, res) => {
     const { normalizeCourseVideosForPreview } = require('./courseController');
     const reqBaseUrl = `${req.headers['x-forwarded-proto'] || req.protocol || 'http'}://${req.headers['x-forwarded-host'] || req.get('host') || 'localhost:5000'}`;
     normalizeCourseVideosForPreview(hydratedCourse, { reqBaseUrl, stripInternalIds: false });
+    delete hydratedCourse.thumbnail_public_id;
+
+    const sanitizedLatestReviews = (latestReviews || []).map((rev) => ({
+      _id: rev._id,
+      rating: rev.rating,
+      feedback: rev.feedback || '',
+      tags: rev.tags || [],
+      createdAt: rev.createdAt,
+      learnerName: rev.learnerId?.fullName || 'Learner',
+      learnerAvatar: rev.learnerId?.avatar || '',
+      learnerId: rev.learnerId ? { fullName: rev.learnerId.fullName || 'Learner', avatar: rev.learnerId.avatar || '' } : null
+    }));
 
     return res.status(200).json({
       success: true,
@@ -452,7 +468,7 @@ exports.getCourseDetails = async (req, res) => {
         totalReviews,
         distribution
       },
-      latestReviews
+      latestReviews: sanitizedLatestReviews
     });
   } catch (error) {
     console.error('Admin getCourseDetails error:', error);

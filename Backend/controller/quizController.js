@@ -9,6 +9,7 @@ const {
   rankEntriesSequentially,
   paginateRankedEntries
 } = require('../utils/rankingUtils');
+const { toQuizLeaderboardRow } = require('../utils/serializers');
 
 /**
  * Helper to locate quiz inside Course schema:
@@ -999,8 +1000,7 @@ exports.getQuizLeaderboard = async (req, res) => {
       const avatar = learner.profilePicture || learner.avatar || '';
       const isCurrentUser = (learner._id ? String(learner._id) : String(item.learnerId)) === currentUserIdStr;
 
-      return {
-        attemptId: item._id,
+      return toQuizLeaderboardRow({
         rank: item.rank,
         name: displayName,
         avatar,
@@ -1010,9 +1010,8 @@ exports.getQuizLeaderboard = async (req, res) => {
         correctCount: item.correctCount || 0,
         incorrectCount: item.incorrectCount || 0,
         timeTakenSeconds: item.timeTakenSeconds || 0,
-        submittedAt: item.submittedAt,
         isCurrentUser
-      };
+      });
     });
 
     const userEntry = allLeaderboardRows.find((l) => l.isCurrentUser);

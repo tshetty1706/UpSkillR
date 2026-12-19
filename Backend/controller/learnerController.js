@@ -1031,7 +1031,7 @@ exports.requestDeleteAccountOtp = async (req, res) => {
     }
 
     const learnerId = req.user.id;
-    const learner = await Learner.findById(learnerId);
+    const learner = await Learner.findById(learnerId).select('+password +deleteAccountOtp +deleteAccountOtpExpires +deleteAccountOtpAttempts +deleteAccountOtpCooldown +deleteAccountOtpPurpose +deleteAccountAuthToken +deleteAccountAuthExpires +deleteAccountAuthUsed +deletionStatus');
     if (!learner) {
       return res.status(404).json({ success: false, message: 'Learner account not found.' });
     }
@@ -1124,7 +1124,7 @@ exports.resendDeleteAccountOtp = async (req, res) => {
     }
 
     const learnerId = req.user.id;
-    const learner = await Learner.findById(learnerId);
+    const learner = await Learner.findById(learnerId).select('+password +deleteAccountOtp +deleteAccountOtpExpires +deleteAccountOtpAttempts +deleteAccountOtpCooldown +deleteAccountOtpPurpose +deleteAccountAuthToken +deleteAccountAuthExpires +deleteAccountAuthUsed +deletionStatus');
     if (!learner) {
       return res.status(404).json({ success: false, message: 'Learner account not found.' });
     }
@@ -1217,7 +1217,7 @@ exports.verifyDeleteAccountOtp = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Please enter the 6-digit verification code.' });
     }
 
-    const learner = await Learner.findById(learnerId);
+    const learner = await Learner.findById(learnerId).select('+deleteAccountOtp +deleteAccountOtpExpires +deleteAccountOtpAttempts +deleteAccountOtpCooldown +deleteAccountOtpPurpose +deleteAccountAuthToken +deleteAccountAuthExpires +deleteAccountAuthUsed +deletionStatus');
     if (!learner) {
       return res.status(404).json({ success: false, message: 'Learner account not found.' });
     }
@@ -1304,7 +1304,7 @@ exports.confirmDeleteAccount = async (req, res) => {
       });
     }
 
-    const learner = await Learner.findById(learnerId);
+    const learner = await Learner.findById(learnerId).select('+deleteAccountAuthToken +deleteAccountAuthExpires +deleteAccountAuthUsed +deletionStatus');
     if (!learner) {
       return res.status(404).json({ success: false, message: 'Learner account not found.' });
     }

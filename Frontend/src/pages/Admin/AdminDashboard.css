@@ -2861,6 +2861,52 @@
   text-decoration: underline;
 }
 
+.admin-sample-video-list {
+  margin: 6px 0 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.admin-sample-video-item {
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+}
+
+.admin-sample-video-link {
+  flex-wrap: wrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  align-items: center;
+}
+
+.admin-sample-video-url {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.admin-sample-video-host {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.admin-sample-video-icon {
+  flex-shrink: 0;
+}
+
 .admin-muted-empty {
   margin: 0;
   font-size: 13.5px;

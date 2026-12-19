@@ -92,13 +92,20 @@ const buildActivityLogList = (application, instructor) => {
 };
 
 const formatHydratedDetail = async (application, instructor) => {
+  const { resolveEffectiveSampleVideoLinks } = require('../utils/sampleVideoLinks');
   const appObj = application.toObject ? application.toObject() : { ...application };
   const instObj = instructor ? (instructor.toObject ? instructor.toObject() : { ...instructor }) : {};
   const safeAvatar = await resolveSafeAvatarUrl(appObj.avatar || instObj.avatar || '');
+  const effectiveSampleVideoLinks = resolveEffectiveSampleVideoLinks(appObj.teachingExperience);
 
   return {
     application: {
       ...appObj,
+      teachingExperience: {
+        ...(appObj.teachingExperience || {}),
+        sampleVideoLinks: effectiveSampleVideoLinks,
+        sampleVideoUrl: effectiveSampleVideoLinks[0] || ''
+      },
       normalizedStatus: normalizePendingStatus(appObj.applicationStatus),
       activityLog: buildActivityLogList(appObj, instObj),
       emailNotifications: Array.isArray(appObj.emailNotifications)

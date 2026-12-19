@@ -75,4 +75,7 @@ const instructorSchema = new mongoose.Schema({
 instructorSchema.index({ isApproved: 1, createdAt: -1 });
 instructorSchema.index({ accountStatus: 1 });
 
+const { stripInternalSchemaFields } = require('../utils/serializers');
+instructorSchema.set('toJSON', { transform: stripInternalSchemaFields });
+
 module.exports = mongoose.model('Instructor', instructorSchema, 'instructors');

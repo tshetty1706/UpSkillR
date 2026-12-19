@@ -9,6 +9,7 @@ const {
   rankEntriesSequentially,
   paginateRankedEntries
 } = require('../utils/rankingUtils');
+const { toCourseLeaderboardRow, toCourseLeaderboardUserRank } = require('../utils/serializers');
 
 const OFFICIAL_METHODOLOGY_TEXT =
   'Course rankings are based on combined official marks obtained across all attempted quizzes and assessments (Quiz Marks + Assessment Marks). Practice retakes never alter official scores, unattempted components are excluded, and equal total marks break by lower total time taken, then earliest submission.';
@@ -399,40 +400,16 @@ async function calculateCourseLeaderboard({
     methodology: OFFICIAL_METHODOLOGY_TEXT,
     assessmentStatus: 'active',
     pagination,
-    leaderboard: paginatedRows,
+    leaderboard: paginatedRows.map(toCourseLeaderboardRow),
     currentLearnerStatus: {
       isEnrolled: isCurrentUserEnrolled,
       isEligible: Boolean(currentUserEntry),
       totalEligibleParticipants
     },
-    currentUserRank: currentUserEntry ? {
-      rank: currentUserEntry.rank,
+    currentUserRank: toCourseLeaderboardUserRank(currentUserEntry, {
       page: currentUserPage,
-      totalLearners: totalEligibleParticipants,
-      totalEligibleParticipants,
-      displayName: currentUserEntry.displayName,
-      hasAttemptedQuiz: currentUserEntry.hasAttemptedQuiz,
-      quizzesAttempted: currentUserEntry.quizzesAttempted,
-      totalCourseQuizzes,
-      quizMarks: currentUserEntry.quizMarks,
-      quizTotalPossibleMarks: currentUserEntry.quizTotalPossibleMarks,
-      quizPercentage: currentUserEntry.quizPercentage,
-      hasAttemptedAssessment: currentUserEntry.hasAttemptedAssessment,
-      assessmentsAttempted: currentUserEntry.assessmentsAttempted,
-      totalCourseAssessments,
-      assessmentMarks: currentUserEntry.assessmentMarks,
-      assessmentTotalPossibleMarks: currentUserEntry.assessmentTotalPossibleMarks,
-      assessmentPercentage: currentUserEntry.assessmentPercentage,
-      totalMarks: currentUserEntry.totalMarks,
-      combinedMarks: currentUserEntry.overallEarnedMarks,
-      combinedEarnedMarks: currentUserEntry.overallEarnedMarks,
-      combinedMaxMarks: currentUserEntry.overallPossibleMarks,
-      combinedTotalPossibleMarks: currentUserEntry.overallPossibleMarks,
-      combinedPercentage: currentUserEntry.overallPerformance,
-      overallEarnedMarks: currentUserEntry.overallEarnedMarks,
-      overallPossibleMarks: currentUserEntry.overallPossibleMarks,
-      overallPerformance: currentUserEntry.overallPerformance
-    } : null
+      totalEligibleParticipants
+    })
   };
 }
 

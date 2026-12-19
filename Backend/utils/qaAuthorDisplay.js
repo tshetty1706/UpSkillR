@@ -17,17 +17,21 @@ const resolveAuthorEntry = (entry, activeLearnerMap) => {
   const activeLearner = uid ? activeLearnerMap.get(uid) : null;
   const isDeleted = !uid || !activeLearner || isDeletedQaAuthorName(entry.userName);
 
+  const cleaned = { ...entry };
+  // Never expose another user's ID in Q&A responses (question _id is kept for replies)
+  delete cleaned.userId;
+  delete cleaned.instructorId;
+
   if (isDeleted) {
     return {
-      ...entry,
-      userId: null,
+      ...cleaned,
       userName: 'Learner',
       userAvatar: ''
     };
   }
 
   return {
-    ...entry,
+    ...cleaned,
     userName: activeLearner.fullName || activeLearner.name || entry.userName || 'Learner',
     userAvatar: activeLearner.avatar || activeLearner.profilePhoto || entry.userAvatar || ''
   };

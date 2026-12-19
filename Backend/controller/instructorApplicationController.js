@@ -6,6 +6,7 @@ const Instructor = require('../model/Instructor');
 const InstructorMessage = require('../model/InstructorMessage');
 const { uploadBufferToCloudinary, deleteCloudinaryAsset } = require('./mediaController');
 const { streamDocumentToResponse } = require('../utils/documentProxyHelper');
+const { resolveEffectiveSampleVideoLinks, validateSampleVideoLinks } = require('../utils/sampleVideoLinks');
 
 /**
  * Helper to hydrate an application document with canonical instructor identity fields.
@@ -24,6 +25,12 @@ function hydrateApplicationWithInstructor(application, instructor) {
   appObj.professionalInfo = {
     ...(appObj.professionalInfo || {}),
     keySkills: source.keySkills || []
+  };
+  const effectiveLinks = resolveEffectiveSampleVideoLinks(appObj.teachingExperience);
+  appObj.teachingExperience = {
+    ...(appObj.teachingExperience || {}),
+    sampleVideoLinks: effectiveLinks,
+    sampleVideoUrl: effectiveLinks[0] || ''
   };
   return appObj;
 }
@@ -209,9 +216,40 @@ exports.updateApplication = async (req, res) => {
       application.markModified('education');
     }
 
-    // 4. Teaching Experience
+    // 4. Teaching Experience (strict server-side validation for sampleVideoLinks)
     if (teachingExperience) {
-      application.teachingExperience = { ...application.teachingExperience.toObject(), ...teachingExperience };
+      const currentTeach = application.teachingExperience ? application.teachingExperience.toObject() : {};
+      const nextTeach = { ...currentTeach, ...teachingExperience };
+
+      // Resolve incoming links: prefer sampleVideoLinks array; fall back to legacy sampleVideoUrl string
+      let rawLinks;
+      if (teachingExperience.sampleVideoLinks !== undefined) {
+        rawLinks = teachingExperience.sampleVideoLinks;
+      } else if (teachingExperience.sampleVideoUrl !== undefined) {
+        if (typeof teachingExperience.sampleVideoUrl !== 'string') {
+          return res.status(400).json({
+            success: false,
+            message: 'sampleVideoUrl must be a string URL.'
+          });
+        }
+        rawLinks = teachingExperience.sampleVideoUrl.trim() ? [teachingExperience.sampleVideoUrl] : [];
+      }
+
+      if (rawLinks !== undefined) {
+        const validation = validateSampleVideoLinks(rawLinks, { allowEmpty: true });
+        if (!validation.ok) {
+          return res.status(400).json({
+            success: false,
+            message: validation.message,
+            errors: validation.errors,
+            itemErrors: validation.itemErrors
+          });
+        }
+        nextTeach.sampleVideoLinks = validation.links;
+        nextTeach.sampleVideoUrl = validation.links[0] || '';
+      }
+
+      application.teachingExperience = nextTeach;
       application.markModified('teachingExperience');
     }
 
@@ -649,6 +687,19 @@ exports.submitApplication = async (req, res) => {
         message: 'Please complete Teaching Experience details before submitting.'
       });
     }
+
+    const effectiveLinks = resolveEffectiveSampleVideoLinks(teachInfo);
+    const linkValidation = validateSampleVideoLinks(effectiveLinks, { allowEmpty: false });
+    if (!linkValidation.ok) {
+      return res.status(400).json({
+        success: false,
+        message: linkValidation.message,
+        errors: linkValidation.errors,
+        itemErrors: linkValidation.itemErrors
+      });
+    }
+    application.teachingExperience.sampleVideoLinks = linkValidation.links;
+    application.teachingExperience.sampleVideoUrl = linkValidation.links[0] || '';
 
     const courseInfo = application.coursesExpertise || {};
     if (!courseInfo.primaryCategory?.trim()) {

@@ -2144,7 +2144,7 @@ export function AdminDashboard({ user, onLogout }) {
                   <div className="admin-modal-user-email">{selectedUser.email}</div>
                   <span className="admin-modal-status-pill">
                     <span className="admin-modal-status-dot" />
-                    {selectedUser.deletionStatus === 'pending_deletion' ? 'Pending deletion' : 'Active'}
+                    {selectedUser.accountStatus === 'pending_deletion' ? 'Pending deletion' : 'Active'}
                   </span>
                 </div>
               </div>

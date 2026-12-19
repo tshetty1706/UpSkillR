@@ -79,6 +79,16 @@ const normalizeVideoContentItem = (item, options = {}) => {
   const { courseId = '', lessonId = '' } = options;
   const itemObj = item.toObject ? item.toObject() : { ...item };
   if (String(itemObj.type || '').toLowerCase() !== 'video') {
+    // Strip empty Mongoose default video subdocument & provider IDs from non-video items (articles, quizzes, PDFs)
+    delete itemObj.video;
+    delete itemObj.videoDetails;
+    delete itemObj.muxAssetId;
+    delete itemObj.muxPlaybackId;
+    delete itemObj.muxSignedPlaybackId;
+    delete itemObj.muxPublicPlaybackId;
+    delete itemObj.uploadId;
+    delete itemObj.cloudinaryPublicId;
+    delete itemObj.cloudinaryUrl;
     return itemObj;
   }
 
@@ -379,6 +389,8 @@ const sanitizeCourseForLearner = (course, { includeMarkdown = true, includeQuizQ
   }
 
   syncCourseCertificateFields(courseObj, isCourseCertificateEnabled(courseObj));
+  delete courseObj.thumbnail_public_id;
+  delete courseObj.__v;
 
   return courseObj;
 };
@@ -811,6 +823,7 @@ exports.getCourseById = async (req, res) => {
     courseObj.moduleCount = (courseObj.modules || []).length;
     courseObj.modulesCount = (courseObj.modules || []).length;
     await attachResolvedInstructorToCourses([courseObj]);
+    delete courseObj.thumbnail_public_id;
 
     return res.status(200).json({ success: true, course: courseObj });
   } catch (error) {
@@ -840,8 +853,13 @@ exports.getPublicCourseById = async (req, res) => {
 
     const courseObj = await resolveInstructorAvatarForCourse(sanitizeCourseForPublicOverview(course));
     courseObj.learnersCount = enrolCount;
-  await attachResolvedInstructorToCourses([courseObj]);
     await attachResolvedInstructorToCourses([courseObj]);
+    delete courseObj.thumbnail_public_id;
+    delete courseObj.instructorId;
+    if (courseObj.instructor && typeof courseObj.instructor === 'object') {
+      delete courseObj.instructor._id;
+      delete courseObj.instructor.email;
+    }
 
     res.set('Cache-Control', 'public, max-age=45, stale-while-revalidate=90');
     return res.status(200).json({ success: true, course: courseObj });
@@ -2360,6 +2378,16 @@ exports.getPublishedCourses = async (req, res) => {
 
     await attachResolvedInstructorToCourses(courseList);
 
+    // Never expose internal/peer instructor IDs, emails, or Cloudinary public IDs in public catalog
+    for (const c of courseList) {
+      delete c.thumbnail_public_id;
+      delete c.instructorId;
+      if (c.instructor && typeof c.instructor === 'object') {
+        delete c.instructor._id;
+        delete c.instructor.email;
+      }
+    }
+
     if (isDefaultCatalog) {
       courseCache.published = courseList;
       courseCache.publishedExpiry = Date.now() + 45000;
@@ -3131,12 +3159,23 @@ async function buildEnrolledCourseLearningPayload(courseId, learnerId, { include
   );
   courseObj.learnersCount = enrolCount;
   await attachResolvedInstructorToCourses([courseObj]);
+  // Strip peer/internal IDs and instructor email from learner learning payload
+  delete courseObj.thumbnail_public_id;
+  delete courseObj.instructorId;
+  if (courseObj.instructor && typeof courseObj.instructor === 'object') {
+    delete courseObj.instructor._id;
+    delete courseObj.instructor.email;
+  }
+
+  const enrolmentObj = enrolment?.toObject ? enrolment.toObject() : { ...enrolment };
+  delete enrolmentObj.learnerId;
+  delete enrolmentObj.__v;
 
   const certEnabled = isCourseCertificateEnabled(course);
 
   return {
     course: courseObj,
-    enrolment,
+    enrolment: enrolmentObj,
     totalModules: totalContentsCount,
     completedModules: completedContentsCount,
     totalContentsCount,
@@ -3490,12 +3529,18 @@ async function buildLearnerEnrolmentsPayload(learnerId, { page, limit } = {}) {
 
   const sanitisedEnrolments = sliced.map(enrolment => {
     const eObj = enrolment;
+    delete eObj.learnerId;
+    delete eObj.__v;
     if (eObj.courseId) {
       const { progressPercentage, status, isCompleted, completedContentsCount, totalContentsCount, modulesProgress } = calculateEnrolmentProgress(eObj.courseId, eObj);
       eObj.courseId = sanitizeCourseForLearner(eObj.courseId, {
         includeMarkdown: false,
         includeQuizQuestions: false
       });
+      if (eObj.courseId && typeof eObj.courseId === 'object') {
+        delete eObj.courseId.instructorId;
+        delete eObj.courseId.thumbnail_public_id;
+      }
       eObj.certificateEnabled = isCourseCertificateEnabled(eObj.courseId);
       eObj.progressPercentage = progressPercentage;
       eObj.status = status;
@@ -4918,6 +4963,23 @@ exports.getPublicCourseOverview = async (req, res) => {
       }
     }
 
+    // Strip internal/peer IDs & instructor email from public overview response
+    delete courseObj.thumbnail_public_id;
+    delete courseObj.instructorId;
+    delete courseObj.__v;
+    if (courseObj.instructor && typeof courseObj.instructor === 'object') {
+      delete courseObj.instructor._id;
+      delete courseObj.instructor.email;
+    }
+    if (overview && typeof overview === 'object') {
+      delete overview._id;
+      delete overview.__v;
+    }
+    if (instructorProfile && typeof instructorProfile === 'object') {
+      delete instructorProfile._id;
+      delete instructorProfile.email;
+    }
+
     const responsePayload = {
       success: true,
       course: courseObj,
@@ -4980,6 +5042,7 @@ exports.getCourseOverview = async (req, res) => {
     const reqBaseUrl = `${req.headers['x-forwarded-proto'] || req.protocol || 'http'}://${req.headers['x-forwarded-host'] || req.get('host') || 'localhost:5000'}`;
     normalizeCourseVideosForPreview(courseObj, { reqBaseUrl, stripInternalIds: false });
     await attachResolvedInstructorToCourses([courseObj]);
+    delete courseObj.thumbnail_public_id;
 
     return res.status(200).json({ success: true, course: courseObj, overview, reviews });
   } catch (error) {

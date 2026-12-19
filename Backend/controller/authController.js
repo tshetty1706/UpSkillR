@@ -10,30 +10,50 @@ const {
   clearAuthCookies,
   getPostLoginRedirectPath
 } = require('../utils/authCookie');
+const { toSessionUser } = require('../utils/serializers');
 
-// Helper to find a user by email across both collections
-const findUserByEmail = async (email) => {
-  const normalizedEmail = email.toLowerCase().trim();
-  let user = await Learner.findOne({ email: normalizedEmail });
-  if (user) return user;
-  return await InstructorApplication.findOne({ email: normalizedEmail });
+// Short-lived single-use opaque codes so OAuth callbacks hydrate sessionStorage without putting JWTs in URLs or /api/auth/me
+const oauthExchangeCodes = new Map();
+const createOAuthExchangeCode = (user, token, applicationStatus, accountStatus) => {
+  const code = crypto.randomBytes(24).toString('base64url');
+  const expiresAt = Date.now() + 60 * 1000; // 60 seconds, single-use
+  oauthExchangeCodes.set(code, {
+    token,
+    user: toSessionUser(user, { applicationStatus, accountStatus }),
+    expiresAt
+  });
+  const timer = setTimeout(() => oauthExchangeCodes.delete(code), 65 * 1000);
+  if (timer.unref) timer.unref();
+  return code;
 };
 
-// Helper to find a user by ID across both collections
+// Internal explicit select for auth/OTP/reset/OAuth verification queries
+// (these fields are select: false on schemas so they never leak by default)
+const AUTH_INTERNAL_SELECT = '+password +googleId +githubId +verificationOtp +otpExpiresAt +otpPurpose +otpAttempts +otpChallengeId +otpResendCooldownUntil +resetPasswordOtp +resetPasswordExpires +resetPasswordAttempts +resetPasswordCooldown +deletionStatus +passwordChangedAt';
+
+// Helper to find a user by email across both collections (internal auth use only)
+const findUserByEmail = async (email) => {
+  const normalizedEmail = email.toLowerCase().trim();
+  let user = await Learner.findOne({ email: normalizedEmail }).select(AUTH_INTERNAL_SELECT);
+  if (user) return user;
+  return await InstructorApplication.findOne({ email: normalizedEmail }).select(AUTH_INTERNAL_SELECT);
+};
+
+// Helper to find a user by ID across both collections (internal auth use only)
 const findUserById = async (id) => {
-  let user = await Learner.findById(id);
+  let user = await Learner.findById(id).select(AUTH_INTERNAL_SELECT);
   if (user) return user;
-  user = await InstructorApplication.findById(id);
+  user = await InstructorApplication.findById(id).select(AUTH_INTERNAL_SELECT);
   if (user) return user;
-  const instructor = await Instructor.findById(id).populate('applicationId');
+  const instructor = await Instructor.findById(id).populate({ path: 'applicationId', select: AUTH_INTERNAL_SELECT });
   return instructor?.applicationId || instructor;
 };
 
-// Helper to find a user by OAuth provider ID or email across both collections
+// Helper to find a user by OAuth provider ID or email across both collections (internal auth use only)
 const findUserByOAuth = async (query) => {
-  let user = await Learner.findOne(query);
+  let user = await Learner.findOne(query).select(AUTH_INTERNAL_SELECT);
   if (user) return user;
-  return await InstructorApplication.findOne(query);
+  return await InstructorApplication.findOne(query).select(AUTH_INTERNAL_SELECT);
 };
 
 // Helper to get Model based on role
@@ -759,19 +779,7 @@ exports.verifyOtp = async (req, res) => {
       message: 'Account verified and created successfully!',
       token,
       dailyReward,
-      user: {
-        id: newUser._id,
-        fullName: newUser.fullName,
-        email: newUser.email,
-        role: newUser.role,
-        isVerified: newUser.isVerified,
-        avatar: newUser.avatar,
-        username: newUser.username || '',
-        points: newUser.role === 'learner' ? (newUser.points || 0) : undefined,
-        currentStreak: newUser.role === 'learner' ? (newUser.currentStreak || 0) : undefined,
-        longestStreak: newUser.role === 'learner' ? (newUser.longestStreak || 0) : undefined,
-        applicationStatus
-      }
+      user: toSessionUser(newUser, { applicationStatus })
     });
   } catch (error) {
     console.error('Verify OTP Error:', error.message || error);
@@ -899,20 +907,10 @@ exports.manualLogin = async (req, res) => {
       message: 'Logged in successfully!',
       token,
       dailyReward,
-      user: {
-        id: user._id,
-        fullName: user.fullName,
-        email: user.email,
-        role: user.role,
-        isVerified: user.isVerified,
-        avatar: user.avatar,
-        username: user.username || '',
-        points: user.role === 'learner' ? (user.points || 0) : undefined,
-        currentStreak: user.role === 'learner' ? (user.currentStreak || 0) : undefined,
-        longestStreak: user.role === 'learner' ? (user.longestStreak || 0) : undefined,
+      user: toSessionUser(user, {
         applicationStatus,
         accountStatus: user.role === 'instructor' ? (user.accountStatus || 'active') : undefined
-      }
+      })
     });
   } catch (error) {
     console.error('Manual Login Error:', error);
@@ -1061,20 +1059,10 @@ exports.verifyLoginOtp = async (req, res) => {
       message: 'Logged in successfully!',
       token,
       dailyReward,
-      user: {
-        id: user._id,
-        fullName: user.fullName,
-        email: user.email,
-        role: user.role,
-        isVerified: user.isVerified,
-        avatar: user.avatar,
-        username: user.username || '',
-        points: user.role === 'learner' ? (user.points || 0) : undefined,
-        currentStreak: user.role === 'learner' ? (user.currentStreak || 0) : undefined,
-        longestStreak: user.role === 'learner' ? (user.longestStreak || 0) : undefined,
+      user: toSessionUser(user, {
         applicationStatus,
         accountStatus: user.role === 'instructor' ? (user.accountStatus || 'active') : undefined
-      }
+      })
     });
   } catch (error) {
     console.error('Verify Login OTP Error:', error);
@@ -1659,7 +1647,9 @@ exports.googleOAuthCallback = async (req, res) => {
       applicationStatus,
       accountStatus: instructorAccountStatus
     });
-    const redirectUrl = buildClientUrl(redirectPath);
+    const exchangeCode = createOAuthExchangeCode(user, token, applicationStatus, instructorAccountStatus);
+    const sep = redirectPath.includes('?') ? '&' : '?';
+    const redirectUrl = buildClientUrl(`${redirectPath}${sep}oauth_code=${encodeURIComponent(exchangeCode)}`);
 
     processedOAuthCodes.set(cleanCode, redirectUrl);
     inflightOAuthExchanges.delete(cleanCode);
@@ -1867,7 +1857,9 @@ exports.githubOAuthCallback = async (req, res) => {
       applicationStatus,
       accountStatus: instructorAccountStatus
     });
-    return res.redirect(buildClientUrl(redirectPath));
+    const exchangeCode = createOAuthExchangeCode(user, token, applicationStatus, instructorAccountStatus);
+    const sep = redirectPath.includes('?') ? '&' : '?';
+    return res.redirect(buildClientUrl(`${redirectPath}${sep}oauth_code=${encodeURIComponent(exchangeCode)}`));
   } catch (error) {
     console.error('GitHub OAuth Callback Error:', error?.response?.data || error.message);
     clearAuthCookies(res);
@@ -1875,69 +1867,108 @@ exports.githubOAuthCallback = async (req, res) => {
   }
 };
 
-// 9. Get Current User Profile (Protected by AuthN middleware)
+// 8b. Single-use OAuth exchange endpoint (completes OAuth login for sessionStorage Bearer auth)
+exports.exchangeOAuthCode = (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+  if (!code) {
+    return res.status(400).json({ success: false, message: 'Missing OAuth exchange code.' });
+  }
+
+  const entry = oauthExchangeCodes.get(code);
+  if (!entry) {
+    return res.status(401).json({ success: false, message: 'Invalid or expired OAuth exchange code.' });
+  }
+  oauthExchangeCodes.delete(code);
+
+  if (Date.now() > entry.expiresAt) {
+    return res.status(401).json({ success: false, message: 'OAuth exchange code expired.' });
+  }
+
+  return res.status(200).json({
+    success: true,
+    token: entry.token,
+    user: entry.user
+  });
+};
+
+// 9. Get Current User Session (strict allow-list serializer, never returns secrets, heavy arrays, or JWT token)
 exports.getCurrentUser = async (req, res) => {
   try {
     if (req.user && req.user.role === 'admin') {
       return res.status(200).json({
         success: true,
-        user: req.user,
-        token: req.token
+        user: toSessionUser(req.user)
       });
     }
 
     const userId = req.user.id;
-
     let user = null;
+    const extra = {};
+
     if (req.user.role === 'learner') {
       user = await Learner.findById(userId)
-        .select('-password -verificationOtp -otpExpiresAt -otpAttempts -otpChallengeId -resetPasswordOtp -resetPasswordExpires -resetPasswordAttempts -deleteAccountOtp -deleteAccountOtpExpires -deleteAccountAuthToken')
+        .select('fullName email role authProvider avatar username isVerified points currentStreak longestStreak createdAt')
         .lean();
     } else if (req.user.role === 'instructor') {
-      user = await Instructor.findById(userId).select('-password').lean();
-      if (!user) {
-        user = await InstructorApplication.findById(userId)
-          .select('-password -verificationOtp -otpExpiresAt -otpAttempts -otpChallengeId -resetPasswordOtp -resetPasswordExpires -resetPasswordAttempts -activityLog -emailNotifications')
+      const instDoc = await Instructor.findById(userId)
+        .select('role isVerified avatar isApproved accountStatus pauseReason applicationId')
+        .lean();
+      if (instDoc) {
+        const appDoc = instDoc.applicationId
+          ? await InstructorApplication.findById(instDoc.applicationId)
+              .select('fullName email role authProvider avatar designation isVerified applicationStatus changesRequestedReason rejectionReason')
+              .lean()
+          : null;
+        user = {
+          _id: instDoc._id,
+          role: 'instructor',
+          fullName: appDoc?.fullName || req.user.fullName || '',
+          email: appDoc?.email || req.user.email || '',
+          authProvider: appDoc?.authProvider,
+          avatar: instDoc.avatar || appDoc?.avatar || '',
+          designation: appDoc?.designation || '',
+          isVerified: instDoc.isVerified ?? appDoc?.isVerified ?? true
+        };
+        extra.applicationStatus = appDoc?.applicationStatus || (instDoc.isApproved ? 'approved' : 'not_started');
+        extra.accountStatus = instDoc.accountStatus || 'active';
+        extra.pauseReason = instDoc.pauseReason || '';
+        extra.changesRequestedReason = appDoc?.changesRequestedReason || '';
+        extra.rejectionReason = appDoc?.rejectionReason || '';
+      } else {
+        const appDoc = await InstructorApplication.findById(userId)
+          .select('fullName email role authProvider avatar designation isVerified applicationStatus changesRequestedReason rejectionReason instructorId')
           .lean();
+        if (appDoc) {
+          const linkedInst = appDoc.instructorId
+            ? await Instructor.findById(appDoc.instructorId).select('accountStatus pauseReason isApproved').lean()
+            : null;
+          user = appDoc;
+          extra.applicationStatus = appDoc.applicationStatus || 'not_started';
+          extra.accountStatus = linkedInst?.accountStatus || 'active';
+          extra.pauseReason = linkedInst?.pauseReason || '';
+          extra.changesRequestedReason = appDoc.changesRequestedReason || '';
+          extra.rejectionReason = appDoc.rejectionReason || '';
+        }
       }
     } else {
-      user = await Learner.findById(userId).select('-password').lean();
-      if (!user) user = await Instructor.findById(userId).select('-password').lean();
-      if (!user) user = await InstructorApplication.findById(userId).select('-password -activityLog -emailNotifications').lean();
+      user = await Learner.findById(userId)
+        .select('fullName email role authProvider avatar username isVerified points currentStreak longestStreak createdAt')
+        .lean();
+      if (!user) {
+        user = await InstructorApplication.findById(userId)
+          .select('fullName email role authProvider avatar designation isVerified applicationStatus')
+          .lean();
+      }
     }
+
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found.' });
     }
 
-    const userObj = { ...user };
-    delete userObj.password;
-
-    if (userObj.role === 'instructor' || req.user.role === 'instructor') {
-      delete userObj.points;
-      delete userObj.currentStreak;
-      delete userObj.longestStreak;
-      delete userObj.lastCheckInDate;
-      const application = userObj.applicationStatus !== undefined
-        ? userObj
-        : (req._authContext?.applicationDoc || await InstructorApplication.findOne({ instructorId: userObj._id }).select('applicationStatus changesRequestedReason rejectionReason').lean());
-      const instructorDoc = userObj.instructorId
-        ? (req._authContext?.instructorDoc || await Instructor.findById(userObj.instructorId).select('accountStatus pauseReason isApproved').lean())
-        : (userObj.isApproved !== undefined ? userObj : null);
-      userObj.applicationStatus = application ? application.applicationStatus : 'not_started';
-      userObj.accountStatus = instructorDoc?.accountStatus || 'active';
-      userObj.pauseReason = instructorDoc?.pauseReason || '';
-      userObj.changesRequestedReason = application?.changesRequestedReason || '';
-      userObj.rejectionReason = application?.rejectionReason || '';
-      userObj.designation = userObj.designation || '';
-      userObj.specialization = userObj.designation; // maintain backward compatibility
-      userObj.bio = userObj.bio || '';
-      userObj.keySkills = userObj.keySkills || [];
-    }
-
     return res.status(200).json({
       success: true,
-      user: userObj,
-      token: req.token || generateToken(userObj, userObj.applicationStatus)
+      user: toSessionUser(user, extra)
     });
   } catch (error) {
     console.error('getCurrentUser error:', error);
@@ -2508,6 +2539,7 @@ exports.getInstructorProfileAndApplication = async (req, res) => {
           preferredTeachingStyles: application.teachingExperience?.preferredTeachingStyles || [],
           primaryTeachingStyle: application.teachingExperience?.primaryTeachingStyle || '',
           primaryTeachingStyles: application.teachingExperience?.primaryTeachingStyles || [],
+          sampleVideoLinks: require('../utils/sampleVideoLinks').resolveEffectiveSampleVideoLinks(application.teachingExperience),
           sampleVideoUrl: application.teachingExperience?.sampleVideoUrl || ''
         },
         coursesExpertise: {

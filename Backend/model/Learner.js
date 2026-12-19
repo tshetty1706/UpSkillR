@@ -15,6 +15,7 @@ const learnerSchema = new mongoose.Schema({
   },
   password: {
     type: String,
+    select: false,
     required: function () {
       return this.authProvider === 'local';
     }
@@ -31,10 +32,12 @@ const learnerSchema = new mongoose.Schema({
   },
   googleId: {
     type: String,
+    select: false,
     default: null
   },
   githubId: {
     type: String,
+    select: false,
     default: null
   },
   avatar: {
@@ -181,84 +184,104 @@ const learnerSchema = new mongoose.Schema({
   },
   verificationOtp: {
     type: String,
+    select: false,
     default: null
   },
   otpExpiresAt: {
     type: Date,
+    select: false,
     default: null
   },
   otpPurpose: {
     type: String,
     enum: ['signup', 'login', null],
+    select: false,
     default: null
   },
   otpAttempts: {
     type: Number,
+    select: false,
     default: 0
   },
   otpChallengeId: {
     type: String,
+    select: false,
     default: null
   },
   otpResendCooldownUntil: {
     type: Date,
+    select: false,
     default: null
   },
   resetPasswordOtp: {
     type: String,
+    select: false,
     default: null
   },
   resetPasswordExpires: {
     type: Date,
+    select: false,
     default: null
   },
   resetPasswordAttempts: {
     type: Number,
+    select: false,
     default: 0
   },
   resetPasswordCooldown: {
     type: Date,
+    select: false,
     default: null
   },
   deleteAccountOtp: {
     type: String,
+    select: false,
     default: null
   },
   deleteAccountOtpExpires: {
     type: Date,
+    select: false,
     default: null
   },
   deleteAccountOtpAttempts: {
     type: Number,
+    select: false,
     default: 0
   },
   deleteAccountOtpCooldown: {
     type: Date,
+    select: false,
     default: null
   },
   deleteAccountOtpPurpose: {
     type: String,
+    select: false,
     default: 'ACCOUNT_DELETION'
   },
   deleteAccountAuthToken: {
     type: String,
+    select: false,
     default: null
   },
   deleteAccountAuthExpires: {
     type: Date,
+    select: false,
     default: null
   },
   deleteAccountAuthUsed: {
     type: Boolean,
+    select: false,
     default: false
   },
   deletionStatus: {
     type: String,
     enum: ['active', 'pending_deletion', 'deleted', null],
+    select: false,
     default: 'active'
   },
   passwordChangedAt: {
     type: Date,
+    select: false,
     default: null
   },
   createdAt: {
@@ -266,6 +289,10 @@ const learnerSchema = new mongoose.Schema({
     default: Date.now
   }
 });
+
+const { stripInternalSchemaFields } = require('../utils/serializers');
+learnerSchema.set('toJSON', { transform: stripInternalSchemaFields });
+learnerSchema.set('toObject', { transform: (_doc, ret) => { delete ret.__v; return ret; } });
 
 learnerSchema.index({ lastCheckInDate: -1, createdAt: -1 });
 learnerSchema.index({ createdAt: -1 });

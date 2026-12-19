@@ -92,7 +92,7 @@ export function WeeklyContestLeaderboardPage({ contestId }) {
               <tbody>
                 {leaderboard.map((row, idx) => (
                   <tr
-                    key={row._id || `${row.rank}-${row.username}-${idx}`}
+                    key={`${row.rank}-${row.username}-${idx}`}
                     className={`wc-lb-row${row.isCurrentUser ? ' current-user' : ''}`}
                   >
                     <td className="wc-lb-td" data-label="Rank" style={{ fontWeight: 700, color: 'var(--brand-primary)' }}>#{row.rank}</td>

@@ -40,6 +40,7 @@ router.get('/google/callback', authController.googleOAuthCallback);
 // GitHub OAuth Routes
 router.get('/github', authController.githubOAuthRedirect);
 router.get('/github/callback', authController.githubOAuthCallback);
+router.post('/oauth/exchange', authController.exchangeOAuthCode);
 
 // User Profile & Account Settings Routes
 router.get('/me', protect, authController.getCurrentUser);

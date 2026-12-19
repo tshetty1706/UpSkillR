@@ -72,6 +72,7 @@ const instructorApplicationSchema = new mongoose.Schema(
     },
     password: {
       type: String,
+      select: false,
       required: function () {
         return this.authProvider === 'local';
       }
@@ -88,10 +89,12 @@ const instructorApplicationSchema = new mongoose.Schema(
     },
     googleId: {
       type: String,
+      select: false,
       default: null
     },
     githubId: {
       type: String,
+      select: false,
       default: null
     },
     avatar: {
@@ -120,47 +123,58 @@ const instructorApplicationSchema = new mongoose.Schema(
     },
     verificationOtp: {
       type: String,
+      select: false,
       default: null
     },
     otpExpiresAt: {
       type: Date,
+      select: false,
       default: null
     },
     otpPurpose: {
       type: String,
       enum: ['signup', 'login', null],
+      select: false,
       default: null
     },
     otpAttempts: {
       type: Number,
+      select: false,
       default: 0
     },
     otpChallengeId: {
       type: String,
+      select: false,
       default: null
     },
     otpResendCooldownUntil: {
       type: Date,
+      select: false,
       default: null
     },
     resetPasswordOtp: {
       type: String,
+      select: false,
       default: null
     },
     resetPasswordExpires: {
       type: Date,
+      select: false,
       default: null
     },
     resetPasswordAttempts: {
       type: Number,
+      select: false,
       default: 0
     },
     resetPasswordCooldown: {
       type: Date,
+      select: false,
       default: null
     },
     passwordChangedAt: {
       type: Date,
+      select: false,
       default: null
     },
     applicationStatus: {
@@ -209,6 +223,7 @@ const instructorApplicationSchema = new mongoose.Schema(
       primaryTeachingStyle: { type: String, default: '' },
       primaryTeachingStyles: { type: [String], default: [] },
       primaryTeachingStyleOther: { type: String, default: '' },
+      sampleVideoLinks: { type: [String], default: [] },
       sampleVideoUrl: { type: String, default: '' }
     },
     // 5. Courses & Expertise
@@ -291,6 +306,9 @@ const instructorApplicationSchema = new mongoose.Schema(
 instructorApplicationSchema.index({ applicationStatus: 1, submittedAt: -1, updatedAt: -1 });
 instructorApplicationSchema.index({ applicationStatus: 1, approvedAt: -1, updatedAt: -1 });
 instructorApplicationSchema.index({ applicationStatus: 1, updatedAt: -1 });
+
+const { stripInternalSchemaFields } = require('../utils/serializers');
+instructorApplicationSchema.set('toJSON', { transform: stripInternalSchemaFields });
 
 module.exports = mongoose.model(
   'InstructorApplication',
