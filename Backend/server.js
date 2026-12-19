@@ -4,6 +4,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const { mongooseQueryTimingPlugin } = require('./utils/mongooseTiming');
 const { requestTimingMiddleware } = require('./middleware/requestTiming');
+const { logMissingMuxSigningKeys, logMissingMuxWebhookSecret } = require('./utils/videoSecurity');
 
 mongoose.plugin(mongooseQueryTimingPlugin);
 if (process.env.NODE_ENV !== 'production' && process.env.MONGOOSE_DEBUG === 'true') {
@@ -55,18 +56,42 @@ const corsOptions = {
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Timezone', 'Cache-Control', 'Pragma'],
-  exposedHeaders: ['Content-Disposition'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Timezone', 'Cache-Control', 'Pragma', 'Range'],
+  exposedHeaders: ['Content-Disposition', 'Content-Range', 'Accept-Ranges', 'Content-Length'],
   optionsSuccessStatus: 204
 };
 
-// Middleware
-app.use(compression({ threshold: 1024 }));
+// Middleware: disable gzip/brotli compression for video proxy routes (media is already compressed)
+app.use(compression({
+  threshold: 1024,
+  filter: (req, res) => {
+    const u = req.originalUrl || req.url || '';
+    if (u.includes('/video/') || u.includes('/videos/')) {
+      return false;
+    }
+    return compression.filter(req, res);
+  }
+}));
 app.use(cors(corsOptions));
 app.options(/.*/, cors(corsOptions));
-app.use(express.json({ limit: '50mb' }));
+app.use(express.json({
+  limit: '50mb',
+  verify: (req, res, buf) => {
+    if (req.originalUrl && req.originalUrl.startsWith('/api/media/mux-webhook')) {
+      req.rawBody = Buffer.from(buf);
+    }
+  }
+}));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 app.use(requestTimingMiddleware);
+
+// Block public static access to course videos — served only via authenticated Range route
+app.use('/uploads/videos', (req, res) => {
+  return res.status(403).json({
+    success: false,
+    message: 'Direct access to course videos is forbidden. Use the authenticated playback endpoint.'
+  });
+});
 
 // Serve static uploads (profile photos & resumes) with browser caching
 app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
@@ -282,6 +307,8 @@ const runDbMigration = async () => {
 // Start HTTP server immediately so port 5000 accepts requests without connection drops
 app.listen(PORT, () => {
   console.log(`UpSkillR Backend Server running on http://localhost:${PORT}`);
+  logMissingMuxSigningKeys('startup', true);
+  logMissingMuxWebhookSecret('startup', true);
 });
 
 const MONGO_URL = process.env.MONGO_URL;

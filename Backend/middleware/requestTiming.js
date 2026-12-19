@@ -18,6 +18,11 @@ function normalizeRouteLabel(req) {
  * duration (ms), and response size (bytes). Warns on slow requests (> 500 ms).
  */
 function requestTimingMiddleware(req, res, next) {
+  const rawUrl = req.originalUrl || req.url || '';
+  if (rawUrl.includes('/video/') && (rawUrl.includes('/courses/'))) {
+    // Skip payload/URL/timing capture on video proxy routes to avoid logging opaque tokens or buffering overhead
+    return next();
+  }
   const startNs = process.hrtime.bigint();
   let bytesWritten = 0;
 

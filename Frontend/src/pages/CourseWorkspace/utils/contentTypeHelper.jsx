@@ -59,12 +59,12 @@ export const normalizeContentType = (item, lesson = null) => {
     return 'quiz';
   }
 
-  // Check valid video source (must be a non-empty string, not just an empty object)
+  // Check valid video source (opaque proxy URL or hasVideo flag)
   const videoUrl = item?.video?.videoUrl || item?.video?.url || item?.video?.fileUrl;
-  const muxId = item?.video?.muxPlaybackId;
+  const hasVideoFlag = Boolean(item?.video?.hasVideo);
   if (
-    (typeof videoUrl === 'string' && videoUrl.trim().length > 0) ||
-    (typeof muxId === 'string' && muxId.trim().length > 0)
+    hasVideoFlag ||
+    (typeof videoUrl === 'string' && videoUrl.trim().length > 0)
   ) {
     return 'video';
   }

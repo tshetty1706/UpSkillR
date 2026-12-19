@@ -43,59 +43,119 @@ export const VideoLesson = ({
   const hlsInstanceRef = useRef(null);
   const controlsTimeoutRef = useRef(null);
 
-  // 1. Resolve Exact Lesson Video Metadata (NO UNRELATED DEMO FALLBACKS)
+  // 1. Resolve Opaque Backend Proxy Video URLs (browser NEVER receives provider URLs, playback IDs, or asset IDs)
   const videoObj = contentItem?.video || contentItem?.videoDetails || {};
 
-  let muxPlaybackId = (videoObj.muxPlaybackId || contentItem?.muxPlaybackId || '').trim();
-  // Filter out mock IDs
-  if (muxPlaybackId && (muxPlaybackId.startsWith('mock_') || muxPlaybackId.startsWith('mux_mock_') || muxPlaybackId.startsWith('stream_'))) {
-    muxPlaybackId = '';
-  }
-
-  // Derive URLs from current lesson item only
-  const rawUrl = (
-    videoObj.videoUrl ||
-    videoObj.url ||
-    videoObj.fileUrl ||
-    contentItem?.fileUrl ||
-    contentItem?.mediaUrl ||
-    ''
-  ).trim();
-
-  const isDeadBlob = rawUrl.startsWith('blob:');
-  let cleanRawUrl = isDeadBlob ? '' : rawUrl;
-
-  // Resolve relative /uploads/ paths with BACKEND_URL
-  if (cleanRawUrl.startsWith('/uploads/')) {
-    const base = (BACKEND_URL || '').replace(/\/+$/, '');
-    cleanRawUrl = `${base}${cleanRawUrl}`;
-  }
-
-  let provider = 'none';
-  let primaryStreamUrl = '';
-  let fallbackMp4Url = (videoObj.mp4Url || '').trim();
-
-  if (muxPlaybackId) {
-    provider = 'mux';
-    primaryStreamUrl = `https://stream.mux.com/${muxPlaybackId}.m3u8`;
-    fallbackMp4Url = `https://stream.mux.com/${muxPlaybackId}/capped-1080p.mp4`;
-  } else if (cleanRawUrl.includes('cloudinary.com')) {
-    provider = 'cloudinary';
-    let safeCloudinary = cleanRawUrl.replace(/^http:/, 'https:');
-    if (safeCloudinary.includes('/image/upload/') && safeCloudinary.match(/\.(mp4|mov|webm|mkv|m4v)(\?.*)?$/i)) {
-      safeCloudinary = safeCloudinary.replace('/image/upload/', '/video/upload/');
+  const backendBase = (BACKEND_URL || '').replace(/\/+$/, '');
+  const toFullBackendUrl = (u) => {
+    const trimmed = String(u || '').trim();
+    if (!trimmed || trimmed.startsWith('blob:')) return '';
+    if (trimmed.startsWith('/api/') || trimmed.startsWith('/uploads/')) {
+      return `${backendBase}${trimmed}`;
     }
-    primaryStreamUrl = safeCloudinary;
-    fallbackMp4Url = safeCloudinary;
-  } else if (cleanRawUrl.includes('/uploads/')) {
-    provider = 'local';
-    primaryStreamUrl = cleanRawUrl;
-    fallbackMp4Url = cleanRawUrl;
-  } else if (cleanRawUrl && !cleanRawUrl.startsWith('blob:')) {
-    provider = 'direct';
-    primaryStreamUrl = cleanRawUrl;
-    fallbackMp4Url = cleanRawUrl;
-  }
+    return trimmed;
+  };
+
+  // Opaque short-lived playback session (ONLY for Safari native HLS, <video src> MP4 fallback, and proxied poster <img>)
+  const [proxySession, setProxySession] = useState(null);
+  const pendingResumeRef = useRef(null);
+  const sessionRefreshTimerRef = useRef(null);
+  const sessionRetryCountRef = useRef(0);
+  const activeSessionRef = useRef(null);
+
+  const effectiveCourseIdForSession = course?._id || courseId || '';
+  const effectiveLessonIdForSession = lesson?._id || contentItem?._id || '';
+  const effectiveItemIdForSession = contentItem?._id || '';
+  const effectiveItemKey = `${effectiveCourseIdForSession}:${effectiveLessonIdForSession}:${effectiveItemIdForSession}`;
+
+  const rawHlsUrl = toFullBackendUrl(videoObj.hlsUrl || (videoObj.providerType === 'hls' ? videoObj.videoUrl : ''));
+  const rawMp4Url = toFullBackendUrl(videoObj.mp4Url || (videoObj.providerType === 'mp4' ? videoObj.videoUrl : ''));
+  const rawFallbackUrl = toFullBackendUrl(videoObj.videoUrl || videoObj.url || videoObj.fileUrl || contentItem?.fileUrl || contentItem?.mediaUrl || '');
+
+  const primaryStreamUrl = rawHlsUrl || rawFallbackUrl || rawMp4Url;
+  const fallbackMp4Url = rawMp4Url || rawFallbackUrl || '';
+  const isProxiedHls = Boolean(primaryStreamUrl && primaryStreamUrl.includes('/video/master.m3u8'));
+  const isProxiedThumbnail = Boolean(videoObj.thumbnailUrl && videoObj.thumbnailUrl.includes('/video/thumbnail'));
+
+  // Helper to create/renew opaque playback session for Safari native HLS, MP4 fallback, or proxied thumbnail
+  const createOrRenewSession = useCallback(async (preservePosition = false) => {
+    if (!effectiveCourseIdForSession || !effectiveLessonIdForSession) return null;
+    try {
+      const token = sessionStorage.getItem('upskillr_token');
+      const query = effectiveItemIdForSession ? `?itemId=${encodeURIComponent(effectiveItemIdForSession)}` : '';
+      const res = await fetch(
+        `${API_BASE}/courses/${effectiveCourseIdForSession}/lessons/${effectiveLessonIdForSession}/video/session${query}`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.sid) {
+        return null;
+      }
+
+      if (preservePosition && activeVideoRef.current) {
+        pendingResumeRef.current = {
+          time: activeVideoRef.current.currentTime || 0,
+          play: !activeVideoRef.current.paused
+        };
+      }
+
+      const fullSession = {
+        sid: data.sid,
+        expiresAt: data.expiresAt,
+        expiresInSeconds: Number(data.expiresInSeconds) || 900,
+        hlsUrl: toFullBackendUrl(data.hlsUrl),
+        mp4Url: toFullBackendUrl(data.mp4Url),
+        videoUrl: toFullBackendUrl(data.videoUrl),
+        thumbnailUrl: toFullBackendUrl(data.thumbnailUrl)
+      };
+
+      activeSessionRef.current = fullSession;
+      setProxySession(fullSession);
+
+      // Seamlessly renew session ~2 minutes before expiry
+      if (sessionRefreshTimerRef.current) clearTimeout(sessionRefreshTimerRef.current);
+      const renewMs = Math.max(30 * 1000, (fullSession.expiresInSeconds - 120) * 1000);
+      sessionRefreshTimerRef.current = setTimeout(() => {
+        createOrRenewSession(true);
+      }, renewMs);
+
+      return fullSession;
+    } catch (_) {
+      return null;
+    }
+  }, [effectiveCourseIdForSession, effectiveLessonIdForSession, effectiveItemIdForSession, activeVideoRef]);
+
+  // Revoke session and reset state when switching lessons/unmounting
+  useEffect(() => {
+    setProxySession(null);
+    pendingResumeRef.current = null;
+    sessionRetryCountRef.current = 0;
+
+    return () => {
+      if (sessionRefreshTimerRef.current) {
+        clearTimeout(sessionRefreshTimerRef.current);
+        sessionRefreshTimerRef.current = null;
+      }
+      const prev = activeSessionRef.current;
+      activeSessionRef.current = null;
+      if (prev?.sid && effectiveCourseIdForSession && effectiveLessonIdForSession) {
+        const token = sessionStorage.getItem('upskillr_token');
+        fetch(
+          `${API_BASE}/courses/${effectiveCourseIdForSession}/lessons/${effectiveLessonIdForSession}/video/session?sid=${encodeURIComponent(prev.sid)}`,
+          {
+            method: 'DELETE',
+            keepalive: true,
+            credentials: 'include',
+            headers: token ? { Authorization: `Bearer ${token}` } : {}
+          }
+        ).catch(() => {});
+      }
+    };
+  }, [effectiveItemKey, effectiveCourseIdForSession, effectiveLessonIdForSession]);
 
   // Playback state
   const [isPlaying, setIsPlaying] = useState(false);
@@ -119,7 +179,8 @@ export const VideoLesson = ({
 
   // Active playable source (HLS stream or MP4 fallback)
   const activeSource = usingFallbackMp4 ? (fallbackMp4Url || primaryStreamUrl) : (primaryStreamUrl || fallbackMp4Url);
-  const isExplicitUnavailable = videoObj.status === 'unavailable' || contentItem?.status === 'unavailable';
+  const isSigningUnavailable = videoObj.status === 'signing_unavailable';
+  const isExplicitUnavailable = videoObj.status === 'unavailable' || contentItem?.status === 'unavailable' || isSigningUnavailable;
   const hasValidSource = Boolean(activeSource && activeSource.length > 0) && !isExplicitUnavailable;
   const isProcessing = videoObj.status === 'processing' || contentItem?.status === 'processing';
 
@@ -377,10 +438,12 @@ export const VideoLesson = ({
     };
   }, [syncWatchProgress]);
 
-  // Poster resolution from the exact lesson item
-  let posterUrl = videoObj.thumbnailUrl || course?.thumbnail || '';
+  // Poster resolution: inline data URI / course thumbnail OR authenticated thumbnail proxy (never image.mux.com)
+  let posterUrl = isProxiedThumbnail
+    ? (proxySession?.thumbnailUrl || course?.thumbnail || '')
+    : (videoObj.thumbnailUrl || course?.thumbnail || '');
   if (posterUrl.startsWith('blob:')) {
-    posterUrl = muxPlaybackId ? `https://image.mux.com/${muxPlaybackId}/thumbnail.jpg?time=2` : '';
+    posterUrl = course?.thumbnail && !course.thumbnail.startsWith('blob:') ? course.thumbnail : '';
   }
 
   // Attached notes list for this lesson
@@ -439,9 +502,30 @@ export const VideoLesson = ({
     let cancelled = false;
     const isHlsStream = activeSource.includes('.m3u8') && !usingFallbackMp4;
 
+    const applyPendingResume = (targetVideoEl) => {
+      const pending = pendingResumeRef.current;
+      if (!pending || !targetVideoEl) return;
+      pendingResumeRef.current = null;
+      const seekAndResume = () => {
+        if (pending.time > 0 && Number.isFinite(pending.time)) {
+          try {
+            targetVideoEl.currentTime = pending.time;
+          } catch (_) { /* ignore */ }
+        }
+        if (pending.play) {
+          targetVideoEl.play().catch(() => { /* autoplay guard */ });
+        }
+      };
+      if (targetVideoEl.readyState >= 1) {
+        seekAndResume();
+      } else {
+        targetVideoEl.addEventListener('loadedmetadata', seekAndResume, { once: true });
+      }
+    };
+
     if (isHlsStream) {
       import('hls.js')
-        .then(({ default: Hls }) => {
+        .then(async ({ default: Hls }) => {
           if (cancelled || !activeVideoRef.current) return;
           if (Hls.isSupported()) {
             const hls = new Hls({
@@ -449,7 +533,18 @@ export const VideoLesson = ({
               lowLatencyMode: true,
               backBufferLength: 90,
               capLevelToPlayerSize: true,
-              autoStartLoad: true
+              autoStartLoad: true,
+              xhrSetup: (xhr, url) => {
+                // Attach Bearer token ONLY to our own backend proxy requests
+                const isOwnBackend = !backendBase || url.startsWith(backendBase) || url.startsWith('/api/');
+                if (isOwnBackend) {
+                  const token = sessionStorage.getItem('upskillr_token');
+                  if (token) {
+                    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+                  }
+                  xhr.withCredentials = true;
+                }
+              }
             });
             hlsInstanceRef.current = hls;
 
@@ -459,10 +554,21 @@ export const VideoLesson = ({
             hls.on(Hls.Events.MANIFEST_PARSED, () => {
               setIsLoading(false);
               setHasError(false);
+              sessionRetryCountRef.current = 0;
+              applyPendingResume(videoEl);
             });
 
             hls.on(Hls.Events.ERROR, (event, data) => {
-              console.warn('[HLS.js event]', data.type, data.details, data.fatal);
+              const httpCode = data?.response?.code;
+              if (httpCode === 401 || httpCode === 403) {
+                if (data.fatal) {
+                  hls.destroy();
+                  hlsInstanceRef.current = null;
+                  setHasError(true);
+                  setErrorMessage('Your session expired or access was denied. Please sign in again.');
+                }
+                return;
+              }
               if (data.fatal) {
                 switch (data.type) {
                   case Hls.ErrorTypes.NETWORK_ERROR:
@@ -485,11 +591,19 @@ export const VideoLesson = ({
               }
             });
           } else if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
-            videoEl.src = activeSource;
+            // Safari native HLS cannot attach custom Authorization headers — use short-lived opaque playback session
+            const sess = activeSessionRef.current || await createOrRenewSession(false);
+            if (cancelled || !activeVideoRef.current) return;
+            const safariUrl = sess?.hlsUrl || activeSource;
+            videoEl.src = safariUrl;
             videoEl.load();
+            applyPendingResume(videoEl);
           } else {
-            videoEl.src = fallbackMp4Url || activeSource;
+            const sess = activeSessionRef.current || await createOrRenewSession(false);
+            if (cancelled || !activeVideoRef.current) return;
+            videoEl.src = sess?.mp4Url || fallbackMp4Url || activeSource;
             videoEl.load();
+            applyPendingResume(videoEl);
           }
         })
         .catch(() => {
@@ -499,9 +613,14 @@ export const VideoLesson = ({
           }
         });
     } else {
-      // Direct MP4 / Cloudinary / Local file
-      videoEl.src = activeSource;
-      videoEl.load();
+      // Plain <video src> MP4 fallback (Cloudinary / local / Mux MP4) uses short-lived opaque playback session
+      (async () => {
+        const sess = activeSessionRef.current || await createOrRenewSession(false);
+        if (cancelled || !activeVideoRef.current) return;
+        videoEl.src = sess?.mp4Url || activeSource;
+        videoEl.load();
+        applyPendingResume(videoEl);
+      })();
     }
 
     return () => {
@@ -511,7 +630,7 @@ export const VideoLesson = ({
         hlsInstanceRef.current = null;
       }
     };
-  }, [activeSource, usingFallbackMp4, retryCount, hasValidSource, activeVideoRef, fallbackMp4Url]);
+  }, [activeSource, usingFallbackMp4, retryCount, hasValidSource, activeVideoRef, fallbackMp4Url, backendBase, createOrRenewSession]);
 
   // 4. Fullscreen Change Listener
   useEffect(() => {
@@ -678,9 +797,20 @@ export const VideoLesson = ({
     setIsLoading(false);
   };
 
-  const handleVideoError = (e) => {
-    console.error('Video element error:', e);
+  const handleVideoError = async () => {
     setIsLoading(false);
+
+    // For Safari native HLS or MP4 fallback using an opaque session, try renewing session once
+    if ((usingFallbackMp4 || !isProxiedHls || activeSessionRef.current) && sessionRetryCountRef.current < 2) {
+      sessionRetryCountRef.current += 1;
+      const renewed = await createOrRenewSession(true);
+      if (renewed && activeVideoRef.current) {
+        activeVideoRef.current.src = usingFallbackMp4 ? (renewed.mp4Url || renewed.videoUrl) : (renewed.hlsUrl || renewed.mp4Url);
+        activeVideoRef.current.load();
+        return;
+      }
+    }
+
     if (!usingFallbackMp4 && fallbackMp4Url && fallbackMp4Url !== activeSource) {
       setUsingFallbackMp4(true);
       return;
@@ -925,8 +1055,12 @@ export const VideoLesson = ({
       <div className="content-type-video-view">
         <EmptyContentState
           type="video"
-          title="Video Not Available"
-          message="The video for this lesson is missing or unavailable. If you are the instructor, please re-upload it in Course Studio."
+          title={isSigningUnavailable ? 'Video Temporarily Unavailable' : 'Video Not Available'}
+          message={
+            isSigningUnavailable
+              ? 'Secure video playback is temporarily unavailable because server signing keys are not configured. Please try again shortly.'
+              : 'The video for this lesson is missing or unavailable. If you are the instructor, please re-upload it in Course Studio.'
+          }
         />
         <div className="content-meta-article">
           <h2 className="lesson-heading-title">{contentItem?.title || lesson?.title}</h2>

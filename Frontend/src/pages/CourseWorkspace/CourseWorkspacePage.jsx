@@ -677,12 +677,10 @@ export const CourseWorkspacePage = ({ courseId, user = null }) => {
   const hasPlayableVideo = useMemo(() => {
     if (contentType !== 'video') return false;
     const vUrl = activeContentItem?.video?.videoUrl || activeLesson?.video?.videoUrl || activeLesson?.videoUrl;
-    const muxId = activeContentItem?.video?.muxPlaybackId || activeLesson?.video?.muxPlaybackId;
-    const cloudUrl = activeContentItem?.video?.cloudinaryUrl;
+    const hasFlag = Boolean(activeContentItem?.video?.hasVideo);
     return Boolean(
-      (typeof vUrl === 'string' && vUrl.trim().length > 0) ||
-      (typeof muxId === 'string' && muxId.trim().length > 0) ||
-      (typeof cloudUrl === 'string' && cloudUrl.trim().length > 0)
+      hasFlag ||
+      (typeof vUrl === 'string' && vUrl.trim().length > 0)
     );
   }, [contentType, activeContentItem, activeLesson]);
 

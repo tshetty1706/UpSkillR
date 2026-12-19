@@ -55,6 +55,12 @@ const contentItemSchema = new mongoose.Schema({
   video: {
     muxAssetId: { type: String, default: '' },
     muxPlaybackId: { type: String, default: '' },
+    muxSignedPlaybackId: { type: String, default: '' },
+    muxPublicPlaybackId: { type: String, default: '' },
+    playbackPolicy: { type: String, enum: ['public', 'signed', ''], default: '' },
+    provider: { type: String, default: '' },
+    cloudinaryPublicId: { type: String, default: '' },
+    deliveryType: { type: String, default: '' },
     videoUrl: { type: String, default: '' },
     url: { type: String, default: '' },
     fileUrl: { type: String, default: '' },

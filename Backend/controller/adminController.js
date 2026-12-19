@@ -438,6 +438,10 @@ exports.getCourseDetails = async (req, res) => {
         }
       : course;
 
+    const { normalizeCourseVideosForPreview } = require('./courseController');
+    const reqBaseUrl = `${req.headers['x-forwarded-proto'] || req.protocol || 'http'}://${req.headers['x-forwarded-host'] || req.get('host') || 'localhost:5000'}`;
+    normalizeCourseVideosForPreview(hydratedCourse, { reqBaseUrl, stripInternalIds: false });
+
     return res.status(200).json({
       success: true,
       course: hydratedCourse,

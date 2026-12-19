@@ -59,6 +59,14 @@ When deploying the Frontend on Vercel and the Backend on Render (cross-site HTTP
 - `GOOGLE_CALLBACK_URL=https://upskillr-uhey.onrender.com/api/auth/google/callback`
 - `GITHUB_CALLBACK_URL=https://upskillr-uhey.onrender.com/api/auth/github/callback`
 - Plus `MONGO_URL`, `JWT_SECRET`, `RESET_TOKEN_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and mail/media credentials.
+- **Video reverse proxy & Mux upstream signing**:
+  - `MUX_TOKEN_ID` and `MUX_TOKEN_SECRET` (Mux API access token)
+  - `MUX_SIGNING_KEY_ID` (Mux Signing Key ID for server-side upstream signing; never sent to browser)
+  - `MUX_SIGNING_PRIVATE_KEY` (base64-encoded RSA private key for `MUX_SIGNING_KEY_ID`)
+  - `MUX_WEBHOOK_SECRET` (Mux Webhook Signing Secret for verifying `mux-signature` on `POST /api/media/mux-webhook`)
+  - `VIDEO_PROXY_SESSION_TTL_SECONDS` (default `900` = 15 minutes; session TTL for Safari native HLS / MP4 fallback)
+  - Optional: `VIDEO_PROXY_SECRET`, `VIDEO_PROXY_RATE_LIMIT_PER_MIN` (`300`), `VIDEO_PROXY_MAX_CONCURRENT` (`40`), `VIDEO_PROXY_MAX_CONCURRENT_PER_USER` (`6`), `VIDEO_PROXY_BIND_IP` (`false`), `MUX_TOKEN_TTL_SECONDS` (`10800`)
+  - Note: Missing signing keys cause new Mux uploads and signed-asset upstream requests to fail closed (HTTP 503). Missing `MUX_WEBHOOK_SECRET` rejects webhook requests (HTTP 503).
 
 ### Vercel (Frontend) Environment Variables
 - `VITE_API_URL=https://upskillr-uhey.onrender.com`

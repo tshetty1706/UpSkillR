@@ -202,8 +202,7 @@ export const DedicatedVideoUpload = ({
         throw new Error(credData.message || 'Failed to initialize video upload session.');
       }
 
-      let finalAssetId = '';
-      let finalPlaybackId = '';
+      let finalUploadTicket = '';
       let finalDuration = detectedDuration || 564;
       let finalVideoUrl = '';
       let finalThumbnail = capturedThumbnails[0] || '';
@@ -250,14 +249,9 @@ export const DedicatedVideoUpload = ({
               headers: authHeaders
             });
             const statusData = await statusRes.json();
-            if (statusData.status === 'ready' && statusData.playbackId) {
-              finalAssetId = statusData.assetId;
-              finalPlaybackId = statusData.playbackId;
+            if (statusData.status === 'ready' && (statusData.uploadTicket || statusData.hasVideo)) {
+              finalUploadTicket = statusData.uploadTicket || '';
               finalDuration = statusData.duration || detectedDuration || 564;
-              finalVideoUrl = `https://stream.mux.com/${finalPlaybackId}.m3u8`;
-              if (!finalThumbnail) {
-                finalThumbnail = `https://image.mux.com/${finalPlaybackId}/thumbnail.jpg?time=2`;
-              }
               isReady = true;
               break;
             } else if (statusData.status === 'failed') {
@@ -269,16 +263,11 @@ export const DedicatedVideoUpload = ({
         }
 
         if (!isReady) {
-          // Upload succeeded on Mux, but encoding is still in progress — keep playbackId empty instead of putting uploadId into stream.mux.com
-          finalAssetId = credData.assetId || credData.uploadId;
-          finalPlaybackId = '';
+          finalUploadTicket = '';
           finalVideoUrl = '';
-          if (!finalThumbnail && capturedThumbnails.length > 0) {
-            finalThumbnail = capturedThumbnails[0];
-          }
         }
       } else {
-        // Direct server-side upload fallback to persistent storage
+        // Direct server-side upload fallback to authenticated Cloudinary or protected local storage
         setUploadProgress(40);
         setUploadStage('uploading');
         setStatusMessage('Uploading video to persistent storage...');
@@ -293,14 +282,10 @@ export const DedicatedVideoUpload = ({
         });
 
         const uploadDirectData = await uploadDirectRes.json();
-        if (uploadDirectRes.ok && uploadDirectData.success && uploadDirectData.url) {
-          finalVideoUrl = uploadDirectData.url;
-          finalPlaybackId = '';
-          finalAssetId = uploadDirectData.assetId || `local_${Date.now()}`;
+        if (uploadDirectRes.ok && uploadDirectData.success) {
+          finalUploadTicket = uploadDirectData.uploadTicket || '';
           finalDuration = detectedDuration || 60;
-          if (!finalThumbnail && capturedThumbnails.length > 0) {
-            finalThumbnail = capturedThumbnails[0];
-          }
+          credData._storedFilename = uploadDirectData.fileName || '';
         } else {
           throw new Error(uploadDirectData.message || 'Direct video upload to server failed.');
         }
@@ -315,7 +300,7 @@ export const DedicatedVideoUpload = ({
       const rawTitle = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
       const cleanTitle = rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1);
 
-      // Create unsaved video item payload with real thumbnails and playable URL
+      // Create unsaved video item payload using opaque uploadTicket (NO provider IDs or URLs)
       const unsavedItem = {
         _id: null,
         lessonId: activeLesson._id,
@@ -324,12 +309,12 @@ export const DedicatedVideoUpload = ({
         state: 'draft',
         isNewUnsaved: true,
         video: {
-          muxAssetId: finalAssetId,
-          muxPlaybackId: finalPlaybackId,
-          videoUrl: finalVideoUrl || (finalPlaybackId ? `https://stream.mux.com/${finalPlaybackId}.m3u8` : localBlobUrl),
-          url: finalVideoUrl || (finalPlaybackId ? `https://stream.mux.com/${finalPlaybackId}.m3u8` : localBlobUrl),
-          fileUrl: finalVideoUrl || (finalPlaybackId ? `https://stream.mux.com/${finalPlaybackId}.m3u8` : localBlobUrl),
-          mp4Url: finalPlaybackId ? `https://stream.mux.com/${finalPlaybackId}/capped-1080p.mp4` : '',
+          uploadTicket: finalUploadTicket,
+          hasVideo: Boolean(finalUploadTicket),
+          videoUrl: localBlobUrl,
+          url: localBlobUrl,
+          fileUrl: localBlobUrl,
+          mp4Url: '',
           previewBlobUrl: localBlobUrl,
           duration: Number(finalDuration) || detectedDuration || 0,
           trimStart: 0,
@@ -338,9 +323,9 @@ export const DedicatedVideoUpload = ({
           addToLessonNotes: false,
           thumbnailUrl: capturedThumbnails[0] || finalThumbnail,
           thumbnails: capturedThumbnails.length > 0 ? capturedThumbnails : (finalThumbnail ? [finalThumbnail] : []),
-          fileName: file.name,
+          fileName: credData._storedFilename || file.name,
           fileSize: formatBytes(file.size),
-          status: (finalPlaybackId || finalVideoUrl) ? 'ready' : 'processing'
+          status: finalUploadTicket ? 'ready' : 'processing'
         }
       };
 

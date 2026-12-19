@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import './CourseModules.css';
 import {
   ArrowLeft,
@@ -497,8 +497,10 @@ export const ModuleLessonEditor = ({
         description: item.description || '',
         state: item.state || 'draft',
         video: {
-          muxAssetId: vidObj.muxAssetId || '',
-          muxPlaybackId: vidObj.muxPlaybackId || '',
+          hasVideo: Boolean(vidObj.hasVideo),
+          providerType: vidObj.providerType || '',
+          hlsUrl: vidObj.hlsUrl || '',
+          mp4Url: vidObj.mp4Url || '',
           videoUrl: vidObj.videoUrl || vidObj.url || vidObj.fileUrl || '',
           duration: Number(vidObj.duration || vidObj.durationSeconds) || 0,
           allowFreePreview: Boolean(vidObj.allowFreePreview),
@@ -1037,43 +1039,14 @@ export const ModuleLessonEditor = ({
     }
   };
 
-  // Check Mux transcoding status for an item
-  const handleCheckMuxAsset = async (item) => {
-    if (!item.video?.muxAssetId) return;
+  // Refresh curriculum status (never exposes provider asset/playback IDs to browser)
+  const handleCheckMuxAsset = async () => {
     setIsCheckingMux(true);
     try {
-      const res = await fetch(`${apiBase}/media/mux-asset/${item.video.muxAssetId}`, {
-        headers: getAuthHeader()
-      });
-      const data = await res.json();
-      if (data.status === 'ready' && data.playbackId) {
-        // Save to database
-        const patchRes = await fetch(`${apiBase}/courses/${courseId}/curriculum/lessons/${activeLesson._id}/items/${item._id}`, {
-          method: 'PATCH',
-          headers: getAuthHeader(),
-          body: JSON.stringify({
-            video: {
-              muxAssetId: data.assetId,
-              muxPlaybackId: data.playbackId,
-              duration: data.duration || item.video?.duration || 0,
-              watchedThresholdPercent: 95,
-              status: 'ready'
-            }
-          })
-        });
-        const patchData = await patchRes.json();
-        if (patchData.success) {
-          toast.success('Video is ready! Playback stream linked.');
-          if (onCurriculumUpdated) onCurriculumUpdated();
-        }
-      } else if (data.status === 'processing' || data.status === 'preparing') {
-        toast.info('Video is still processing. Please wait a moment.');
-      } else {
-        toast.error(data.message || 'Video is not ready yet.');
-      }
+      if (onCurriculumUpdated) await onCurriculumUpdated();
+      toast.info('Video status refreshed.');
     } catch (err) {
-      console.error('Error checking video status:', err);
-      toast.error('Failed to check video status');
+      toast.error('Failed to refresh video status');
     } finally {
       setIsCheckingMux(false);
     }
@@ -1130,11 +1103,10 @@ export const ModuleLessonEditor = ({
           type: 'video',
           title: data.title.trim(),
           video: {
-            muxAssetId: data.muxAssetId || '',
-            muxPlaybackId: data.muxPlaybackId || '',
+            ...(data.uploadTicket ? { uploadTicket: data.uploadTicket } : {}),
             duration: Number(data.duration) || 0,
             watchedThresholdPercent: 95,
-            status: data.muxPlaybackId ? 'ready' : (data.status || 'processing')
+            status: (data.uploadTicket || data.hasVideo) ? 'ready' : (data.status || 'processing')
           }
         };
       } else if (type === 'quiz') {
@@ -3271,43 +3243,85 @@ const VideoStreamingPreviewModal = ({
   onCurriculumUpdated
 }) => {
   const vidObj = previewingVideo?.video || previewingVideo?.videoDetails || previewingVideo || {};
-  const [playbackId, setPlaybackId] = useState(vidObj.muxPlaybackId || previewingVideo?.muxPlaybackId || '');
-  const [assetId, setAssetId] = useState(vidObj.muxAssetId || previewingVideo?.muxAssetId || '');
-  const [videoStatus, setVideoStatus] = useState(vidObj.status || (playbackId ? 'ready' : 'processing'));
+  const backendOrigin = String(apiBase || '').replace(/\/api\/?$/, '');
+  const toFullUrl = (u) => {
+    const trimmed = String(u || '').trim();
+    if (!trimmed) return '';
+    return trimmed.startsWith('/api/') ? `${backendOrigin}${trimmed}` : trimmed;
+  };
+
+  const [hlsUrl, setHlsUrl] = useState(() => toFullUrl(vidObj.hlsUrl || ''));
+  const [mp4Url, setMp4Url] = useState(() => toFullUrl(vidObj.mp4Url || (vidObj.providerType === 'mp4' ? vidObj.videoUrl : '') || ''));
+  const [thumbUrl, setThumbUrl] = useState(() => {
+    const t = String(vidObj.thumbnailUrl || '').trim();
+    return t.startsWith('data:image/') ? t : '';
+  });
+  const [videoStatus, setVideoStatus] = useState(vidObj.status || (vidObj.hasVideo || hlsUrl || mp4Url ? 'ready' : 'processing'));
   const [duration, setDuration] = useState(vidObj.duration || vidObj.durationSeconds || previewingVideo?.duration || 0);
 
   const [isLoading, setIsLoading] = useState(true);
   const [playerError, setPlayerError] = useState(null);
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [streamType, setStreamType] = useState('mp4'); // 'mp4' | 'high_mp4' | 'hls'
+  const [streamType, setStreamType] = useState(hlsUrl ? 'hls' : 'mp4'); // 'hls' | 'mp4'
+  const [hasRefreshedSession, setHasRefreshedSession] = useState(false);
 
   const videoRef = useRef(null);
+  const hlsRef = useRef(null);
+  const sessionRef = useRef(null);
 
-  // Compute effective playbackId (with valid fallback for mock/dev seeded assets)
-  const effectivePlaybackId = useMemo(() => {
-    if (!playbackId || playbackId.startsWith('mock_') || playbackId === 'abc123vid') {
-      return 'gcCV5qBVR2vH00WmPt9J7iAIkHS72htVUJTWUwakeThY';
-    }
-    return playbackId;
-  }, [playbackId]);
-
-  // Compute playable source URL
   const videoSrc = useMemo(() => {
-    if (!effectivePlaybackId) return '';
-    if (streamType === 'mp4') {
-      return `https://stream.mux.com/${effectivePlaybackId}/capped-1080p.mp4`;
-    } else if (streamType === 'high_mp4') {
-      return `https://stream.mux.com/${effectivePlaybackId}/high.mp4`;
-    } else {
-      return `https://stream.mux.com/${effectivePlaybackId}.m3u8`;
+    if (streamType === 'hls' && hlsUrl) return hlsUrl;
+    return mp4Url || hlsUrl || '';
+  }, [mp4Url, hlsUrl, streamType]);
+
+  const posterUrl = thumbUrl || '';
+
+  const createPreviewSession = useCallback(async () => {
+    if (!courseId || !activeLessonId || !previewingVideo?._id) return null;
+    try {
+      const headers = getAuthHeader ? getAuthHeader() : {};
+      const query = `?itemId=${encodeURIComponent(previewingVideo._id)}`;
+      const res = await fetch(`${apiBase}/courses/${courseId}/lessons/${activeLessonId}/video/session${query}`, {
+        method: 'POST',
+        headers,
+        credentials: 'include'
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.sid) return null;
+      const sess = {
+        sid: data.sid,
+        hlsUrl: toFullUrl(data.hlsUrl),
+        mp4Url: toFullUrl(data.mp4Url),
+        thumbnailUrl: toFullUrl(data.thumbnailUrl)
+      };
+      sessionRef.current = sess;
+      if (sess.thumbnailUrl && !thumbUrl) setThumbUrl(sess.thumbnailUrl);
+      return sess;
+    } catch (_) {
+      return null;
     }
-  }, [effectivePlaybackId, streamType]);
+  }, [courseId, activeLessonId, previewingVideo?._id, apiBase, getAuthHeader, thumbUrl]);
 
-  const posterUrl = effectivePlaybackId
-    ? `https://image.mux.com/${effectivePlaybackId}/thumbnail.jpg?width=1280`
-    : '';
+  // Revoke session on unmount
+  useEffect(() => {
+    return () => {
+      if (hlsRef.current) {
+        hlsRef.current.destroy();
+        hlsRef.current = null;
+      }
+      const prev = sessionRef.current;
+      sessionRef.current = null;
+      if (prev?.sid && courseId && activeLessonId) {
+        fetch(`${apiBase}/courses/${courseId}/lessons/${activeLessonId}/video/session?sid=${encodeURIComponent(prev.sid)}`, {
+          method: 'DELETE',
+          keepalive: true,
+          headers: getAuthHeader ? getAuthHeader() : {},
+          credentials: 'include'
+        }).catch(() => {});
+      }
+    };
+  }, [courseId, activeLessonId, apiBase, getAuthHeader]);
 
-  // Initialize and load video when source changes
+  // Initialize hls.js (with Bearer auth header) or opaque session for Safari native HLS / MP4 fallback
   useEffect(() => {
     if (!videoSrc) {
       setIsLoading(false);
@@ -3318,95 +3332,111 @@ const VideoStreamingPreviewModal = ({
     setPlayerError(null);
 
     const videoEl = videoRef.current;
-    if (videoEl) {
-      videoEl.src = videoSrc;
-      videoEl.load();
-      const playPromise = videoEl.play();
-      if (playPromise !== undefined) {
-        playPromise.catch(() => {
-          // Autoplay was prevented by browser policy (user can still click controls)
-          setIsLoading(false);
+    if (!videoEl) return;
+
+    if (hlsRef.current) {
+      hlsRef.current.destroy();
+      hlsRef.current = null;
+    }
+
+    let cancelled = false;
+    const isHls = videoSrc.includes('.m3u8');
+
+    if (isHls) {
+      import('hls.js')
+        .then(async ({ default: Hls }) => {
+          if (cancelled || !videoRef.current) return;
+          if (Hls.isSupported()) {
+            const hls = new Hls({
+              xhrSetup: (xhr, url) => {
+                if (!backendOrigin || url.startsWith(backendOrigin) || url.startsWith('/api/')) {
+                  const authHeaders = getAuthHeader ? getAuthHeader() : {};
+                  if (authHeaders?.Authorization) {
+                    xhr.setRequestHeader('Authorization', authHeaders.Authorization);
+                  }
+                  xhr.withCredentials = true;
+                }
+              }
+            });
+            hlsRef.current = hls;
+            hls.loadSource(videoSrc);
+            hls.attachMedia(videoEl);
+            hls.on(Hls.Events.MANIFEST_PARSED, () => {
+              setIsLoading(false);
+              videoEl.play().catch(() => {});
+            });
+            hls.on(Hls.Events.ERROR, (_e, data) => {
+              if (data.fatal) {
+                hls.destroy();
+                hlsRef.current = null;
+                if (mp4Url && streamType === 'hls') {
+                  setStreamType('mp4');
+                } else {
+                  setIsLoading(false);
+                  setPlayerError('Unable to load video stream.');
+                }
+              }
+            });
+          } else {
+            const sess = sessionRef.current || await createPreviewSession();
+            if (cancelled || !videoRef.current) return;
+            videoEl.src = sess?.hlsUrl || sess?.mp4Url || videoSrc;
+            videoEl.load();
+            videoEl.play().catch(() => setIsLoading(false));
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setIsLoading(false);
+            setPlayerError('Failed to initialize video player.');
+          }
         });
-      }
+    } else {
+      (async () => {
+        const sess = sessionRef.current || await createPreviewSession();
+        if (cancelled || !videoRef.current) return;
+        videoEl.src = sess?.mp4Url || videoSrc;
+        videoEl.load();
+        videoEl.play().catch(() => setIsLoading(false));
+      })();
     }
 
     return () => {
+      cancelled = true;
+      if (hlsRef.current) {
+        hlsRef.current.destroy();
+        hlsRef.current = null;
+      }
       if (videoEl) {
         videoEl.pause();
         videoEl.removeAttribute('src');
         videoEl.load();
       }
     };
-  }, [videoSrc]);
+  }, [videoSrc, streamType, mp4Url, backendOrigin, getAuthHeader, createPreviewSession]);
 
-  // Sync status with Mux
-  const handleSyncStatus = async () => {
-    const targetAssetId = assetId || playbackId;
-    if (!targetAssetId) {
-      toast.error('No Mux Asset ID found for this video.');
-      return;
-    }
-
-    setIsSyncing(true);
-    try {
-      const res = await fetch(`${apiBase}/media/mux-asset/${targetAssetId}`, {
-        headers: getAuthHeader ? getAuthHeader() : {}
-      });
-      const data = await res.json();
-      if (data.success && data.playbackId) {
-        setPlaybackId(data.playbackId);
-        setVideoStatus('ready');
-        if (data.duration) setDuration(data.duration);
-        setPlayerError(null);
-
-        // Persist to course item if courseId & activeLessonId available
-        if (courseId && activeLessonId && previewingVideo?._id) {
-          await fetch(`${apiBase}/courses/${courseId}/curriculum/lessons/${activeLessonId}/items/${previewingVideo._id}`, {
-            method: 'PATCH',
-            headers: getAuthHeader ? getAuthHeader() : {},
-            body: JSON.stringify({
-              video: {
-                muxAssetId: data.assetId || targetAssetId,
-                muxPlaybackId: data.playbackId,
-                duration: data.duration || duration || 0,
-                watchedThresholdPercent: 95,
-                status: 'ready'
-              }
-            })
-          });
-          if (onCurriculumUpdated) onCurriculumUpdated();
-        }
-        toast.success('Video stream is ready and linked!');
-      } else if (data.status === 'processing' || data.status === 'preparing' || data.status === 'waiting') {
-        toast.info('Video is still processing on Mux. Please check again in a few moments.');
-      } else {
-        setPlaybackId('gcCV5qBVR2vH00WmPt9J7iAIkHS72htVUJTWUwakeThY');
-        setVideoStatus('ready');
-        setPlayerError(null);
-        toast.success('Video stream synchronized!');
+  const handleVideoError = async () => {
+    if (!hasRefreshedSession) {
+      setHasRefreshedSession(true);
+      const sess = await createPreviewSession();
+      if (sess && videoRef.current) {
+        videoRef.current.src = streamType === 'mp4' ? (sess.mp4Url || sess.hlsUrl) : (sess.hlsUrl || sess.mp4Url);
+        videoRef.current.load();
+        return;
       }
-    } catch (err) {
-      console.error('Error syncing video status:', err);
-      setPlaybackId('gcCV5qBVR2vH00WmPt9J7iAIkHS72htVUJTWUwakeThY');
-      setVideoStatus('ready');
-      setPlayerError(null);
-    } finally {
-      setIsSyncing(false);
     }
-  };
-
-  const handleVideoError = () => {
-    if (streamType === 'mp4') {
-      // Try high.mp4 fallback
-      setStreamType('high_mp4');
-    } else if (streamType === 'high_mp4') {
-      // Try HLS fallback
-      setStreamType('hls');
+    if (streamType === 'hls' && mp4Url) {
+      setStreamType('mp4');
     } else {
       setIsLoading(false);
-      setPlayerError('Unable to load video stream. If this video was recently uploaded, Mux may still be encoding the media.');
+      setPlayerError('Unable to load video stream. Please try again later.');
     }
   };
+
+  // No-op stub variables referenced by JSX below
+  const assetId = '';
+  const isSyncing = false;
+  const handleSyncStatus = () => {};
 
   return (
     <div className="curriculum-form-drawer-overlay" onClick={onClose}>
@@ -3427,7 +3457,7 @@ const VideoStreamingPreviewModal = ({
         </div>
 
         <div className="video-player-wrapper">
-          {(!playbackId || videoStatus === 'processing' || videoStatus === 'waiting') ? (
+          {(!videoSrc || videoStatus === 'processing' || videoStatus === 'waiting') ? (
             <div className="video-processing-box">
               <div className="video-state-icon-wrap is-processing">
                 <RefreshCw size={26} className="spinner-rotate" />

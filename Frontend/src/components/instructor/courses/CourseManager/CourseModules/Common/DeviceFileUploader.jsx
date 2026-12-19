@@ -168,6 +168,9 @@ export const DeviceFileUploader = ({
           body: JSON.stringify({ type: 'video' })
         });
         const credData = await credRes.json();
+        if (!credRes.ok || !credData.success) {
+          throw new Error(credData.message || 'Video upload is not available right now.');
+        }
 
         if (credData.uploadUrl) {
           // Direct browser upload
@@ -192,11 +195,9 @@ export const DeviceFileUploader = ({
                 headers: authHeaders
               });
               const statusData = await statusRes.json();
-              if (statusData.status === 'ready' && statusData.playbackId) {
-                finalAssetId = statusData.assetId;
-                finalPlaybackId = statusData.playbackId;
+              if (statusData.status === 'ready' && (statusData.uploadTicket || statusData.hasVideo)) {
                 finalDuration = statusData.duration || clientVideoDuration || 0;
-                finalUrl = statusData.videoUrl || `https://stream.mux.com/${finalPlaybackId}.m3u8`;
+                finalUrl = '';
                 isMuxReady = true;
                 finalStatus = 'ready';
                 break;

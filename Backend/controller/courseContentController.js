@@ -5,6 +5,25 @@ const mongoose = require('mongoose');
 const { notifyStudentsOnNewContent } = require('./notificationController');
 const { courseCache, normalizeVideoContentItem } = require('./courseController');
 const { uploadBufferToCloudinary, getUploadCredentials, deleteCloudinaryAsset, deleteMuxAsset } = require('./mediaController');
+const { buildSignedCloudinaryVideoUrl, buildProtectedLocalVideoUrl, redactVideoSecrets } = require('../utils/videoSecurity');
+const { encryptUploadTicket, decryptUploadTicket } = require('../utils/videoProxy');
+
+// Never persist proxy URLs, signed tokens, or provider CDN URLs sent back from browser
+const sanitizeVideoUrlForStorage = (url) => {
+  if (!url || typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.startsWith('blob:')) return '';
+  if (trimmed.includes('api.cloudinary.com/v1_1/') && trimmed.includes('/video/download')) {
+    return '';
+  }
+  if (trimmed.includes('/api/courses/') && (trimmed.includes('/video/') || trimmed.includes('/videos/'))) {
+    return '';
+  }
+  if (trimmed.includes('stream.mux.com') || trimmed.includes('image.mux.com')) {
+    return '';
+  }
+  return trimmed;
+};
 
 // Check whether any remaining item in the course still references a given asset ID or URL
 const isAssetReferencedInCourse = (course, assetId, mediaUrl, excludeItemId = null) => {
@@ -12,7 +31,7 @@ const isAssetReferencedInCourse = (course, assetId, mediaUrl, excludeItemId = nu
     for (const les of mod.lessons || []) {
       for (const it of les.items || []) {
         if (excludeItemId && String(it._id) === String(excludeItemId)) continue;
-        if (assetId && it.video?.muxAssetId === assetId) return true;
+        if (assetId && (it.video?.muxAssetId === assetId || it.video?.cloudinaryPublicId === assetId)) return true;
         const urls = [it.video?.videoUrl, it.video?.url, it.video?.fileUrl, it.fileUrl, it.mediaUrl];
         if (mediaUrl && urls.includes(mediaUrl)) return true;
       }
@@ -27,6 +46,7 @@ const cleanupItemAssets = (course, item, excludeItemId = null) => {
   const itemType = (item.type || '').toLowerCase();
   if (itemType === 'video' || item.video) {
     const mAssetId = item.video?.muxAssetId || '';
+    const cldPublicId = item.video?.cloudinaryPublicId || '';
     const vUrl = item.video?.videoUrl || item.video?.url || item.video?.fileUrl || item.fileUrl || '';
     if (
       mAssetId &&
@@ -38,8 +58,9 @@ const cleanupItemAssets = (course, item, excludeItemId = null) => {
     ) {
       deleteMuxAsset(mAssetId).catch(() => { });
     }
-    if (vUrl && vUrl.includes('cloudinary.com') && !isAssetReferencedInCourse(course, null, vUrl, excludeItemId)) {
-      deleteCloudinaryAsset(vUrl, 'video').catch(() => { });
+    const cldTarget = cldPublicId || (vUrl && vUrl.includes('cloudinary.com') ? vUrl : '');
+    if (cldTarget && !isAssetReferencedInCourse(course, cldPublicId || null, vUrl || null, excludeItemId)) {
+      deleteCloudinaryAsset(cldTarget, 'video', { deliveryType: item.video?.deliveryType || 'authenticated' }).catch(() => { });
     } else if (vUrl && vUrl.includes('/uploads/videos/') && !isAssetReferencedInCourse(course, null, vUrl, excludeItemId)) {
       try {
         const vidPath = path.join(__dirname, '..', 'uploads', 'videos', path.basename(vUrl.split(/[?#]/)[0]));
@@ -234,14 +255,15 @@ exports.getCurriculumTree = async (req, res) => {
             const lessonCanPub = canPublishLesson(lesson);
             const items = lesson.items || lesson.contentItems || [];
 
-            // Sort items by sortKey
+            // Sort items by sortKey and normalize video items into opaque proxy URLs (never expose provider IDs/URLs)
             const sortedItems = (items || [])
               .slice()
               .sort((a, b) => (a.sortKey || 'a0').localeCompare(b.sortKey || 'a0'))
               .map(item => {
                 const itemCanPub = canPublishItem(item);
+                const normalized = normalizeVideoContentItem(item, { courseId: course._id, lessonId: lesson._id });
                 return {
-                  ...item,
+                  ...normalized,
                   canPublish: itemCanPub,
                   autoDraft: item.state === 'draft' && !itemCanPub
                 };
@@ -835,40 +857,70 @@ exports.createContentItem = async (req, res) => {
       markdownContent: req.body.markdownContent || req.body.content || req.body.bodyMarkdown || '',
       content: req.body.content || req.body.markdownContent || req.body.bodyMarkdown || '',
       bodyMarkdown: req.body.bodyMarkdown || req.body.markdownContent || req.body.content || '',
-      fileUrl: req.body.fileUrl || req.body.mediaUrl || '',
-      mediaUrl: req.body.mediaUrl || req.body.fileUrl || '',
+      fileUrl: cleanType === 'video' ? sanitizeVideoUrlForStorage(req.body.fileUrl || req.body.mediaUrl || '') : (req.body.fileUrl || req.body.mediaUrl || ''),
+      mediaUrl: cleanType === 'video' ? sanitizeVideoUrlForStorage(req.body.mediaUrl || req.body.fileUrl || '') : (req.body.mediaUrl || req.body.fileUrl || ''),
       fileName: req.body.fileName || '',
       fileSize: Number(req.body.fileSize) || 0,
-      video: {
-        muxAssetId: video.muxAssetId || '',
-        muxPlaybackId: video.muxPlaybackId || '',
-        videoUrl: video.videoUrl || video.url || video.fileUrl || '',
-        url: video.url || video.videoUrl || video.fileUrl || '',
-        fileUrl: video.fileUrl || video.videoUrl || video.url || '',
-        duration: Number(video.duration) || 0,
-        watchedThresholdPercent: Number(video.watchedThresholdPercent) || 90,
-        allowScrubAhead: video.allowScrubAhead !== false,
-        status: (video.muxPlaybackId || video.videoUrl || video.url || video.fileUrl) ? 'ready' : (video.status || 'processing'),
-        allowFreePreview: Boolean(video.allowFreePreview),
-        addToLessonNotes: Boolean(video.addToLessonNotes),
-        thumbnailUrl: video.thumbnailUrl || '',
-        fileName: video.fileName || ''
-      },
-      videoDetails: {
-        muxAssetId: video.muxAssetId || '',
-        muxPlaybackId: video.muxPlaybackId || '',
-        videoUrl: video.videoUrl || video.url || video.fileUrl || '',
-        url: video.url || video.videoUrl || video.fileUrl || '',
-        fileUrl: video.fileUrl || video.videoUrl || video.url || '',
-        duration: video.duration ? `${video.duration} min` : '10 min',
-        durationSeconds: Number(video.duration) || 0,
-        watchedPctThreshold: Number(video.watchedThresholdPercent) || 90,
-        allowScrubAhead: video.allowScrubAhead !== false,
-        allowFreePreview: Boolean(video.allowFreePreview),
-        addToLessonNotes: Boolean(video.addToLessonNotes),
-        thumbnailUrl: video.thumbnailUrl || '',
-        fileName: video.fileName || ''
-      },
+      video: (() => {
+        const ticketData = video.uploadTicket ? decryptUploadTicket(video.uploadTicket) : null;
+        const mAssetId = ticketData?.muxAssetId || video.muxAssetId || '';
+        const mPlaybackId = ticketData?.muxPlaybackId || video.muxPlaybackId || video.muxSignedPlaybackId || '';
+        const mSignedId = ticketData?.muxSignedPlaybackId || video.muxSignedPlaybackId || (ticketData?.playbackPolicy === 'signed' ? mPlaybackId : '');
+        const pPolicy = ticketData?.playbackPolicy || video.playbackPolicy || '';
+        const prov = ticketData?.provider || video.provider || '';
+        const cldId = ticketData?.cloudinaryPublicId || video.cloudinaryPublicId || '';
+        const dType = ticketData?.deliveryType || video.deliveryType || '';
+        const safeUrl = sanitizeVideoUrlForStorage(video.videoUrl || video.url || video.fileUrl || '');
+        return {
+          muxAssetId: mAssetId,
+          muxPlaybackId: mPlaybackId,
+          muxSignedPlaybackId: mSignedId,
+          playbackPolicy: pPolicy,
+          provider: prov,
+          cloudinaryPublicId: cldId,
+          deliveryType: dType,
+          videoUrl: safeUrl,
+          url: safeUrl,
+          fileUrl: safeUrl,
+          duration: Number(video.duration) || Number(ticketData?.duration) || 0,
+          watchedThresholdPercent: Number(video.watchedThresholdPercent) || 90,
+          allowScrubAhead: video.allowScrubAhead !== false,
+          status: (mPlaybackId || mSignedId || cldId || safeUrl || (prov === 'local' && (ticketData?.fileName || video.fileName))) ? 'ready' : (video.status || 'processing'),
+          allowFreePreview: Boolean(video.allowFreePreview),
+          addToLessonNotes: Boolean(video.addToLessonNotes),
+          thumbnailUrl: (video.thumbnailUrl || '').includes('image.mux.com') ? '' : (video.thumbnailUrl || ''),
+          fileName: ticketData?.fileName || video.fileName || ''
+        };
+      })(),
+      videoDetails: (() => {
+        const ticketData = video.uploadTicket ? decryptUploadTicket(video.uploadTicket) : null;
+        const mAssetId = ticketData?.muxAssetId || video.muxAssetId || '';
+        const mPlaybackId = ticketData?.muxPlaybackId || video.muxPlaybackId || video.muxSignedPlaybackId || '';
+        const mSignedId = ticketData?.muxSignedPlaybackId || video.muxSignedPlaybackId || '';
+        const prov = ticketData?.provider || video.provider || '';
+        const cldId = ticketData?.cloudinaryPublicId || video.cloudinaryPublicId || '';
+        const safeUrl = sanitizeVideoUrlForStorage(video.videoUrl || video.url || video.fileUrl || '');
+        return {
+          muxAssetId: mAssetId,
+          muxPlaybackId: mPlaybackId,
+          muxSignedPlaybackId: mSignedId,
+          playbackPolicy: ticketData?.playbackPolicy || video.playbackPolicy || '',
+          provider: prov,
+          cloudinaryPublicId: cldId,
+          deliveryType: ticketData?.deliveryType || video.deliveryType || '',
+          videoUrl: safeUrl,
+          url: safeUrl,
+          fileUrl: safeUrl,
+          duration: video.duration ? `${video.duration} min` : '10 min',
+          durationSeconds: Number(video.duration) || Number(ticketData?.duration) || 0,
+          watchedPctThreshold: Number(video.watchedThresholdPercent) || 90,
+          allowScrubAhead: video.allowScrubAhead !== false,
+          allowFreePreview: Boolean(video.allowFreePreview),
+          addToLessonNotes: Boolean(video.addToLessonNotes),
+          thumbnailUrl: (video.thumbnailUrl || '').includes('image.mux.com') ? '' : (video.thumbnailUrl || ''),
+          fileName: ticketData?.fileName || video.fileName || ''
+        };
+      })(),
       quiz: {
         instructions: quiz.instructions || '',
         passThresholdPercent: Number(quiz.passThresholdPercent) || 70,
@@ -915,7 +967,7 @@ exports.createContentItem = async (req, res) => {
     res.status(201).json({
       success: true,
       message: `${typeLabel} item created in draft state.`,
-      item: newItem
+      item: cleanType === 'video' ? normalizeVideoContentItem(newItem, { courseId: course._id, lessonId: targetLesson._id }) : newItem
     });
   } catch (err) {
     res.status(err.status || 500).json({ success: false, message: err.message });
@@ -955,34 +1007,60 @@ exports.updateContentItem = async (req, res) => {
 
     // Rule A.6.1 & A.6.2: Versioning logic
     if (targetItem.type === 'video' && video) {
+      const ticketData = video.uploadTicket ? decryptUploadTicket(video.uploadTicket) : null;
       const oldMuxAssetId = targetItem.video?.muxAssetId || '';
       const oldVideoUrl = targetItem.video?.videoUrl || targetItem.video?.url || targetItem.video?.fileUrl || '';
+      const oldCldPublicId = targetItem.video?.cloudinaryPublicId || '';
 
-      const incomingMuxAssetId = video.muxAssetId !== undefined ? video.muxAssetId : undefined;
-      const incomingMuxPlaybackId = video.muxPlaybackId !== undefined ? video.muxPlaybackId : undefined;
-      const incomingVideoUrl = video.videoUrl !== undefined
+      const incomingMuxAssetId = ticketData?.muxAssetId !== undefined ? ticketData.muxAssetId : (video.muxAssetId !== undefined ? video.muxAssetId : undefined);
+      const incomingMuxPlaybackId = ticketData?.muxPlaybackId !== undefined ? ticketData.muxPlaybackId : (video.muxPlaybackId !== undefined ? video.muxPlaybackId : undefined);
+      const incomingMuxSignedId = ticketData?.muxSignedPlaybackId !== undefined ? ticketData.muxSignedPlaybackId : (video.muxSignedPlaybackId !== undefined ? video.muxSignedPlaybackId : undefined);
+      const incomingCldPublicId = ticketData?.cloudinaryPublicId !== undefined ? ticketData.cloudinaryPublicId : (video.cloudinaryPublicId !== undefined ? video.cloudinaryPublicId : undefined);
+      const rawIncomingVideoUrl = video.videoUrl !== undefined
         ? video.videoUrl
         : (video.url !== undefined ? video.url : video.fileUrl);
+      const sanitizedIncomingVideoUrl = rawIncomingVideoUrl !== undefined ? sanitizeVideoUrlForStorage(rawIncomingVideoUrl) : undefined;
 
       const resolvedMuxPlaybackId = incomingMuxPlaybackId !== undefined
-        ? (incomingMuxPlaybackId || ((incomingVideoUrl || '').trim() ? '' : (targetItem.video?.muxPlaybackId || '')))
+        ? (incomingMuxPlaybackId || ((sanitizedIncomingVideoUrl || '').trim() ? '' : (targetItem.video?.muxPlaybackId || '')))
         : (targetItem.video?.muxPlaybackId || '');
 
+      const resolvedMuxSignedPlaybackId = incomingMuxSignedId !== undefined
+        ? incomingMuxSignedId
+        : ((ticketData?.playbackPolicy || video.playbackPolicy) === 'signed' && incomingMuxPlaybackId ? incomingMuxPlaybackId : (targetItem.video?.muxSignedPlaybackId || ''));
+
       const resolvedMuxAssetId = incomingMuxAssetId !== undefined
-        ? (incomingMuxAssetId || ((incomingVideoUrl || '').trim() ? '' : oldMuxAssetId))
+        ? (incomingMuxAssetId || ((sanitizedIncomingVideoUrl || '').trim() ? '' : oldMuxAssetId))
         : oldMuxAssetId;
 
+      const resolvedCldPublicId = incomingCldPublicId !== undefined
+        ? incomingCldPublicId
+        : oldCldPublicId;
+
+      const resolvedPlaybackPolicy = ticketData?.playbackPolicy !== undefined
+        ? ticketData.playbackPolicy
+        : (video.playbackPolicy !== undefined ? video.playbackPolicy : (resolvedMuxSignedPlaybackId ? 'signed' : (targetItem.video?.playbackPolicy || '')));
+
+      const resolvedDeliveryType = ticketData?.deliveryType !== undefined
+        ? ticketData.deliveryType
+        : (video.deliveryType !== undefined ? video.deliveryType : (targetItem.video?.deliveryType || ''));
+
+      const resolvedProvider = ticketData?.provider !== undefined
+        ? ticketData.provider
+        : (video.provider !== undefined ? video.provider : (targetItem.video?.provider || (resolvedMuxPlaybackId ? 'mux' : (resolvedCldPublicId ? 'cloudinary' : ''))));
+
       let resolvedVideoUrl = '';
-      if (incomingVideoUrl !== undefined && incomingVideoUrl !== '') {
-        resolvedVideoUrl = incomingVideoUrl;
+      if (sanitizedIncomingVideoUrl !== undefined && sanitizedIncomingVideoUrl !== '') {
+        resolvedVideoUrl = sanitizedIncomingVideoUrl;
       } else if (resolvedMuxPlaybackId && resolvedMuxPlaybackId !== targetItem.video?.muxPlaybackId) {
-        resolvedVideoUrl = `https://stream.mux.com/${resolvedMuxPlaybackId}.m3u8`;
+        resolvedVideoUrl = '';
       } else {
-        resolvedVideoUrl = oldVideoUrl;
+        resolvedVideoUrl = sanitizeVideoUrlForStorage(oldVideoUrl);
       }
 
       const mediaReplaced = Boolean(
         (resolvedMuxAssetId && resolvedMuxAssetId !== oldMuxAssetId) ||
+        (resolvedCldPublicId && resolvedCldPublicId !== oldCldPublicId) ||
         (resolvedVideoUrl && resolvedVideoUrl !== oldVideoUrl)
       );
 
@@ -992,24 +1070,32 @@ exports.updateContentItem = async (req, res) => {
         versionBumped = true;
       }
 
-      const oldSnapshot = mediaReplaced ? { type: 'video', video: { muxAssetId: oldMuxAssetId, videoUrl: oldVideoUrl } } : null;
+      const oldSnapshot = mediaReplaced
+        ? { type: 'video', video: { muxAssetId: oldMuxAssetId, cloudinaryPublicId: oldCldPublicId, deliveryType: targetItem.video?.deliveryType || 'authenticated', videoUrl: oldVideoUrl } }
+        : null;
+
+      const incomingThumb = video.thumbnailUrl !== undefined ? video.thumbnailUrl : (targetItem.video?.thumbnailUrl || '');
+      const cleanThumb = String(incomingThumb || '').includes('image.mux.com') ? '' : incomingThumb;
 
       targetItem.video = {
         muxAssetId: resolvedMuxAssetId,
         muxPlaybackId: resolvedMuxPlaybackId,
+        muxSignedPlaybackId: resolvedMuxSignedPlaybackId,
+        muxPublicPlaybackId: targetItem.video?.muxPublicPlaybackId || '',
+        playbackPolicy: resolvedPlaybackPolicy,
+        provider: resolvedProvider,
+        cloudinaryPublicId: resolvedCldPublicId,
+        deliveryType: resolvedDeliveryType,
         videoUrl: resolvedVideoUrl,
         url: resolvedVideoUrl,
         fileUrl: resolvedVideoUrl,
-        mp4Url: video.mp4Url !== undefined
-          ? video.mp4Url
-          : (resolvedMuxPlaybackId ? `https://stream.mux.com/${resolvedMuxPlaybackId}/capped-1080p.mp4` : resolvedVideoUrl),
         duration: Number(video.duration) || targetItem.video?.duration || 0,
         watchedThresholdPercent: Number(video.watchedThresholdPercent) || targetItem.video?.watchedThresholdPercent || 90,
         allowScrubAhead: video.allowScrubAhead !== undefined ? video.allowScrubAhead : true,
-        status: (resolvedMuxPlaybackId || resolvedVideoUrl) ? 'ready' : (video.status || targetItem.video?.status || 'processing'),
+        status: (resolvedMuxPlaybackId || resolvedMuxSignedPlaybackId || resolvedCldPublicId || resolvedVideoUrl) ? 'ready' : (video.status || targetItem.video?.status || 'processing'),
         allowFreePreview: video.allowFreePreview !== undefined ? Boolean(video.allowFreePreview) : Boolean(targetItem.video?.allowFreePreview),
         addToLessonNotes: video.addToLessonNotes !== undefined ? Boolean(video.addToLessonNotes) : Boolean(targetItem.video?.addToLessonNotes),
-        thumbnailUrl: video.thumbnailUrl !== undefined ? video.thumbnailUrl : (targetItem.video?.thumbnailUrl || ''),
+        thumbnailUrl: cleanThumb,
         fileName: video.fileName !== undefined ? video.fileName : (targetItem.video?.fileName || '')
       };
       targetItem.videoDetails = {
@@ -1097,7 +1183,7 @@ exports.updateContentItem = async (req, res) => {
     res.json({
       success: true,
       message: `Content item updated.${versionBumped ? ' Version incremented.' : ''}`,
-      item: targetItem,
+      item: targetItem.type === 'video' ? normalizeVideoContentItem(targetItem, { courseId: course._id, lessonId: targetLesson._id }) : targetItem,
       versionBumped
     });
   } catch (err) {
@@ -1824,51 +1910,61 @@ exports.uploadVideoFromDevice = async (req, res) => {
       return getUploadCredentials(req, res);
     }
 
-    // If client uploaded a memory buffer
+    // If client uploaded a memory buffer, upload as 'authenticated' Cloudinary video (never public)
     let uploadRes = null;
     try {
       uploadRes = await uploadBufferToCloudinary(
         req.file.buffer,
         req.file.mimetype,
         req.file.originalname,
-        'upskillr_course_videos'
+        'upskillr_course_videos',
+        { deliveryType: 'authenticated' }
       );
     } catch (cloudErr) {
-      console.warn('Cloudinary video upload warning (falling back to persistent local storage):', cloudErr.message);
+      console.warn('Cloudinary video upload warning (falling back to protected local storage):', redactVideoSecrets(cloudErr.message));
     }
 
-    let finalUrl = uploadRes?.secure_url;
-    let publicId = uploadRes?.public_id;
+    let publicId = uploadRes?.public_id || '';
+    let provider = 'local';
+    let deliveryType = 'local';
+    let storedFilename = '';
 
-    if (!finalUrl || finalUrl.startsWith('data:') || !publicId) {
+    if (uploadRes?.secure_url && !uploadRes.secure_url.startsWith('data:') && publicId) {
+      provider = 'cloudinary';
+      deliveryType = uploadRes.delivery_type || 'authenticated';
+    } else {
       const uploadsDir = path.join(__dirname, '..', 'uploads', 'videos');
       if (!fs.existsSync(uploadsDir)) {
         fs.mkdirSync(uploadsDir, { recursive: true });
       }
       const ext = path.extname(req.file.originalname) || '.mp4';
       const safeBase = req.file.originalname.replace(/[^a-zA-Z0-9.-]/g, '_');
-      const filename = `vid_${Date.now()}_${safeBase.endsWith(ext) ? safeBase : safeBase + ext}`;
-      const filePath = path.join(uploadsDir, filename);
+      storedFilename = `vid_${Date.now()}_${safeBase.endsWith(ext) ? safeBase : safeBase + ext}`;
+      const filePath = path.join(uploadsDir, storedFilename);
       await fs.promises.writeFile(filePath, req.file.buffer);
-
-      const host = req.headers['x-forwarded-host'] || req.get('host') || 'localhost:5000';
-      const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-      finalUrl = `${protocol}://${host}/uploads/videos/${filename}`;
       publicId = `local_vid_${Date.now()}`;
+      provider = 'local';
+      deliveryType = 'local';
     }
+
+    // Return opaque encrypted uploadTicket — NEVER expose provider URLs or public IDs to the browser
+    const uploadTicket = encryptUploadTicket({
+      provider,
+      deliveryType,
+      cloudinaryPublicId: provider === 'cloudinary' ? publicId : '',
+      fileName: storedFilename || req.file.originalname
+    });
 
     res.json({
       success: true,
-      provider: finalUrl.includes('cloudinary.com') ? 'cloudinary' : 'local',
-      url: finalUrl,
-      playbackId: '',
-      assetId: publicId,
-      fileName: req.file.originalname,
+      status: 'ready',
+      uploadTicket,
+      fileName: storedFilename || req.file.originalname,
       fileSize: req.file.size
     });
   } catch (err) {
-    console.error('uploadVideoFromDevice error:', err.message);
-    res.status(500).json({ success: false, message: err.message || 'Failed to upload video.' });
+    console.error('uploadVideoFromDevice error:', redactVideoSecrets(err.message));
+    res.status(500).json({ success: false, message: 'Failed to upload video.' });
   }
 };
 

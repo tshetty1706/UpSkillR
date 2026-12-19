@@ -22,6 +22,13 @@ const { sanitizeCourseQuestionsForDisplay } = require('../utils/qaAuthorDisplay'
 const { isCourseCertificateEnabled, syncCourseCertificateFields } = require('../utils/courseCertificate');
 const { appCache } = require('../utils/memoryCache');
 const { runInBackground } = require('../utils/asyncSideEffects');
+const {
+  isMuxSigningConfigured,
+  logMissingMuxSigningKeys,
+  isMockPlaybackId,
+  redactVideoSecrets
+} = require('../utils/videoSecurity');
+const { buildVideoProxyUrls } = require('../utils/videoProxy');
 const JWT_SECRET = process.env.JWT_SECRET || 'upskillr_jwt_secret_key_2026_super_secure';
 
 // Fast In-Memory Cache for Course Catalog & Overview (TTL: 45s)
@@ -65,150 +72,160 @@ const getCachedLocalVideoFiles = (uploadDir) => {
   return cachedVideoDirFiles;
 };
 
-// Helper to normalize video item metadata strictly without substituting unrelated fallback videos
-const normalizeVideoContentItem = (item) => {
+// Helper to normalize video item metadata into opaque reverse-proxy URLs.
+// The browser NEVER receives provider URLs, playback IDs, asset IDs, or upstream tokens.
+const normalizeVideoContentItem = (item, options = {}) => {
   if (!item) return item;
+  const { courseId = '', lessonId = '' } = options;
   const itemObj = item.toObject ? item.toObject() : { ...item };
-  // Only apply to items that are actually videos (do not touch articles, quizzes, or notes)
-  if (itemObj.type !== 'video') {
+  if (String(itemObj.type || '').toLowerCase() !== 'video') {
     return itemObj;
   }
 
   const rawVideo = itemObj.video || itemObj.videoDetails || {};
   const v = { ...rawVideo };
 
-  // 1. Resolve Mux playback ID (ignore mock IDs)
-  let playbackId = (v.muxPlaybackId || itemObj.muxPlaybackId || '').trim();
-  if (playbackId && (playbackId.startsWith('mock_') || playbackId.startsWith('mux_mock_') || playbackId.startsWith('stream_'))) {
-    playbackId = '';
-  }
+  // 1. Detect provider strictly on server (never return provider identifiers to client)
+  const rawSignedId = (v.muxSignedPlaybackId || '').trim();
+  const rawPlaybackId = (v.muxPlaybackId || itemObj.muxPlaybackId || '').trim();
+  const isSignedPolicy = v.playbackPolicy === 'signed' || Boolean(rawSignedId && !isMockPlaybackId(rawSignedId));
+  const activeMuxId = isSignedPolicy
+    ? (!isMockPlaybackId(rawSignedId) ? rawSignedId : (!isMockPlaybackId(rawPlaybackId) ? rawPlaybackId : ''))
+    : (!isMockPlaybackId(rawPlaybackId) ? rawPlaybackId : '');
 
-  // 2. Resolve URLs
   let rawUrl = (v.videoUrl || v.url || v.fileUrl || itemObj.fileUrl || itemObj.mediaUrl || '').trim();
-  const isDeadBlob = rawUrl.startsWith('blob:');
-  if (isDeadBlob) {
-    rawUrl = '';
-  }
+  if (rawUrl.startsWith('blob:')) rawUrl = '';
 
-  let provider = 'none';
-  let videoUrl = '';
-  let mp4Url = (v.mp4Url || '').trim();
-  let status = v.status || 'unavailable';
-
-  const backendBase = (process.env.BACKEND_URL || 'http://localhost:5000').replace(/\/+$/, '');
-  const uploadDir = path.join(__dirname, '..', 'uploads', 'videos');
+  const cloudinaryPublicId = (v.cloudinaryPublicId || (v.muxAssetId && String(v.muxAssetId).includes('/') ? v.muxAssetId : '')).trim();
   const fileName = (v.fileName || itemObj.fileName || '').trim();
+  const uploadDir = path.join(__dirname, '..', 'uploads', 'videos');
 
-  const findLocalVideoFileUrl = (preferredBasename = '') => {
+  const findLocalVideoFilename = (preferredBasename = '') => {
     const files = getCachedLocalVideoFiles(uploadDir);
     if (!files || files.length === 0) return '';
-    if (preferredBasename && files.includes(preferredBasename)) {
-      return `${backendBase}/uploads/videos/${preferredBasename}`;
-    }
+    if (preferredBasename && files.includes(preferredBasename)) return preferredBasename;
     if (fileName) {
-      if (files.includes(fileName)) {
-        return `${backendBase}/uploads/videos/${fileName}`;
-      }
+      if (files.includes(fileName)) return fileName;
       const matched = files.find(f => f.endsWith(`_${fileName}`) || f.toLowerCase() === fileName.toLowerCase());
-      if (matched) {
-        return `${backendBase}/uploads/videos/${matched}`;
-      }
+      if (matched) return matched;
     }
     return '';
   };
 
-  // Check if file exists in local storage /uploads/videos/ when no URL or playbackId is present
-  if (!rawUrl && !playbackId && fileName) {
-    rawUrl = findLocalVideoFileUrl();
+  let localFileFound = '';
+  if (!rawUrl && !activeMuxId && !cloudinaryPublicId && fileName) {
+    localFileFound = findLocalVideoFilename();
+  }
+  if (!activeMuxId && rawUrl && rawUrl.includes('/uploads/videos/')) {
+    const requestedFile = path.basename(rawUrl.split(/[?#]/)[0]);
+    localFileFound = findLocalVideoFilename(requestedFile);
+    if (!localFileFound) rawUrl = '';
   }
 
-  // Verify local /uploads/videos/ URLs actually exist on disk (e.g. gitignored uploads from another machine)
-  if (!playbackId && rawUrl && (rawUrl.startsWith('/uploads/videos/') || rawUrl.includes('/uploads/videos/'))) {
-    const cleanPathPart = rawUrl.split(/[?#]/)[0];
-    const requestedFile = path.basename(cleanPathPart);
-    rawUrl = findLocalVideoFileUrl(requestedFile);
-  }
+  let detectedProvider = 'none';
+  let status = v.status || 'unavailable';
 
-  // Auto-recovery for known instructor-uploaded video assets
-  if (!playbackId && !rawUrl) {
-    const itemIdStr = String(itemObj._id || '');
-    const itemTitle = (itemObj.title || '').trim();
-    if (itemIdStr === '6ae4a7e85b9ad4a824ca5022' || itemTitle.includes('65acc77d')) {
-      playbackId = '77HlP5JNTtEktlixjDDb8ZhXWK68GhZO9ZgL02xhH2vQ';
-      v.muxAssetId = 'vyyS16Cm6dWvMA02vrXNGhZVshNzmZPeHEvd83WJkDo8';
-      v.duration = 10;
+  if (activeMuxId) {
+    detectedProvider = 'mux';
+    if (isSignedPolicy && !isMuxSigningConfigured()) {
+      logMissingMuxSigningKeys('normalizeVideoContentItem-signed');
+      status = 'signing_unavailable';
+    } else {
+      if (!isMuxSigningConfigured()) {
+        logMissingMuxSigningKeys('normalizeVideoContentItem-legacy-public');
+      }
+      status = 'ready';
     }
-  }
-
-  if (playbackId) {
-    provider = 'mux';
-    videoUrl = `https://stream.mux.com/${playbackId}.m3u8`;
-    mp4Url = `https://stream.mux.com/${playbackId}/capped-1080p.mp4`;
+  } else if (cloudinaryPublicId || rawUrl.includes('cloudinary.com')) {
+    detectedProvider = 'cloudinary';
     status = 'ready';
-  } else if (rawUrl.includes('cloudinary.com')) {
-    provider = 'cloudinary';
-    let cleanCloudinary = rawUrl.replace(/^http:/, 'https:');
-    if (cleanCloudinary.includes('/image/upload/') && (cleanCloudinary.match(/\.(mp4|mov|webm|mkv|m4v)(\?.*)?$/i) || v.resource_type === 'video')) {
-      cleanCloudinary = cleanCloudinary.replace('/image/upload/', '/video/upload/');
-    }
-    videoUrl = cleanCloudinary;
-    mp4Url = cleanCloudinary;
-    status = 'ready';
-  } else if (rawUrl.startsWith('/uploads/') || rawUrl.includes('/uploads/')) {
-    provider = 'local';
-    videoUrl = rawUrl.startsWith('/uploads/') ? `${backendBase}${rawUrl}` : rawUrl;
-    mp4Url = videoUrl;
-    status = 'ready';
-  } else if (rawUrl && !rawUrl.startsWith('blob:')) {
-    provider = 'direct';
-    videoUrl = rawUrl;
-    mp4Url = rawUrl;
-    status = 'ready';
+  } else if (localFileFound || v.provider === 'local' || v.deliveryType === 'local') {
+    detectedProvider = localFileFound ? 'local' : 'none';
+    status = localFileFound ? 'ready' : 'unavailable';
   } else {
-    // Strictly NO fallback demo/sample videos!
-    provider = 'none';
-    videoUrl = '';
-    mp4Url = '';
     status = (v.status === 'processing') ? 'processing' : 'unavailable';
   }
 
-  // 3. Resolve thumbnail
-  let thumbnailUrl = (v.thumbnailUrl || itemObj.thumbnailUrl || '').trim();
-  if (!thumbnailUrl || thumbnailUrl.startsWith('blob:')) {
-    if (provider === 'mux' && playbackId) {
-      thumbnailUrl = `https://image.mux.com/${playbackId}/thumbnail.jpg?time=2`;
-    } else {
-      thumbnailUrl = '';
+  const effectiveCourseId = String(courseId || itemObj.courseId || '');
+  const effectiveLessonId = String(lessonId || itemObj._id || '');
+  const effectiveItemId = String(itemObj._id || '');
+
+  const rawThumb = (v.thumbnailUrl || itemObj.thumbnailUrl || '').trim();
+  const hasInlineThumb = rawThumb.startsWith('data:image/');
+
+  let hlsUrl = '';
+  let mp4Url = '';
+  let videoUrl = '';
+  let thumbnailUrl = hasInlineThumb ? rawThumb : '';
+
+  if (status === 'ready' && detectedProvider !== 'none' && effectiveCourseId && effectiveLessonId) {
+    const proxy = buildVideoProxyUrls({
+      courseId: effectiveCourseId,
+      lessonId: effectiveLessonId,
+      itemId: effectiveItemId,
+      provider: detectedProvider,
+      hasInlineThumb
+    });
+    hlsUrl = proxy.hlsUrl;
+    mp4Url = proxy.mp4Url;
+    videoUrl = proxy.videoUrl;
+    if (!hasInlineThumb && detectedProvider === 'mux') {
+      thumbnailUrl = proxy.thumbnailUrl;
     }
   }
 
   const durationSec = Number(v.duration) || Number(v.durationSeconds) || 0;
+  const providerType = detectedProvider === 'mux' ? 'hls' : (detectedProvider === 'none' ? 'none' : 'mp4');
 
-  const normalizedVideo = {
-    ...v,
-    provider,
-    muxAssetId: playbackId ? (v.muxAssetId || '') : '',
-    muxPlaybackId: playbackId,
+  // Strict opaque video object — NO provider URLs, NO playback IDs, NO asset IDs, NO upstream tokens
+  const opaqueVideo = {
+    hasVideo: status === 'ready' && detectedProvider !== 'none',
+    providerType,
     videoUrl,
     url: videoUrl,
     fileUrl: videoUrl,
     mp4Url,
-    hlsUrl: provider === 'mux' ? videoUrl : '',
+    hlsUrl,
     thumbnailUrl,
     status,
     duration: durationSec,
     allowScrubAhead: v.allowScrubAhead !== false,
-    watchedThresholdPercent: Number(v.watchedThresholdPercent) || 90
+    watchedThresholdPercent: Number(v.watchedThresholdPercent) || 90,
+    allowFreePreview: Boolean(v.allowFreePreview),
+    addToLessonNotes: Boolean(v.addToLessonNotes),
+    fileName
   };
 
-  itemObj.video = normalizedVideo;
-  itemObj.videoDetails = { ...normalizedVideo };
+  itemObj.video = opaqueVideo;
+  itemObj.videoDetails = { ...opaqueVideo };
   itemObj.fileUrl = videoUrl;
   itemObj.mediaUrl = videoUrl;
+  // Ensure no provider identifiers leak on top-level item fields either
+  delete itemObj.muxAssetId;
+  delete itemObj.muxPlaybackId;
+  delete itemObj.muxSignedPlaybackId;
+  delete itemObj.muxPublicPlaybackId;
+  delete itemObj.uploadId;
+  delete itemObj.cloudinaryPublicId;
+  delete itemObj.cloudinaryUrl;
 
   return itemObj;
 };
 exports.normalizeVideoContentItem = normalizeVideoContentItem;
+
+const normalizeCourseVideosForPreview = (courseObj) => {
+  if (!courseObj || !Array.isArray(courseObj.modules)) return courseObj;
+  const cid = String(courseObj._id || '');
+  courseObj.modules = courseObj.modules.map((mod) => ({
+    ...mod,
+    lessons: (mod.lessons || []).map((les) => ({
+      ...les,
+      items: (les.items || []).map((item) => normalizeVideoContentItem(item, { courseId: cid, lessonId: les._id }))
+    }))
+  }));
+  return courseObj;
+};
+exports.normalizeCourseVideosForPreview = normalizeCourseVideosForPreview;
 
 const stripHeavyItemContent = (item) => {
   if (!item) return item;
@@ -272,7 +289,7 @@ const sanitizeCourseForLearner = (course, { includeMarkdown = true, includeQuizQ
           lesObj.items = rawItems
             .filter(i => isCoursePublished || (i.state === 'published' || i.status === 'published'))
             .map((item) => {
-              const normalized = normalizeVideoContentItem(item);
+              const normalized = normalizeVideoContentItem(item, { courseId: courseObj._id, lessonId: lesObj._id });
               if (!includeMarkdown || !includeQuizQuestions) {
                 return stripHeavyItemContent(normalized);
               }
@@ -788,8 +805,9 @@ exports.getCourseById = async (req, res) => {
 
     const enrolCount = await Enrolment.countDocuments({ courseId: course._id });
     const courseObj = course.toObject ? course.toObject() : { ...course };
+    const reqBaseUrl = `${req.headers['x-forwarded-proto'] || req.protocol || 'http'}://${req.headers['x-forwarded-host'] || req.get('host') || 'localhost:5000'}`;
+    normalizeCourseVideosForPreview(courseObj, { reqBaseUrl, stripInternalIds: false });
     courseObj.learnersCount = enrolCount;
-  await attachResolvedInstructorToCourses([courseObj]);
     courseObj.moduleCount = (courseObj.modules || []).length;
     courseObj.modulesCount = (courseObj.modules || []).length;
     await attachResolvedInstructorToCourses([courseObj]);
@@ -850,12 +868,13 @@ exports.getCourseUniversal = async (req, res) => {
           if (decoded && (decoded.role === 'instructor' || decoded.role === 'admin')) {
             const course = await Course.findById(courseId);
             if (course) {
-              if (course.instructorId.toString() === decoded.id.toString()) {
+              if (decoded.role === 'admin' || course.instructorId.toString() === decoded.id.toString()) {
                 req.user = decoded;
                 req.course = course;
                 return exports.getCourseById(req, res);
               }
-              if (!course.isPublished) {
+              const isPublishedCourse = ['published', 'completed'].includes(course.status || course.state);
+              if (!isPublishedCourse) {
                 return res.status(403).json({
                   success: false,
                   message: 'Forbidden. You do not have permission to view another instructor’s unpublished course.'
@@ -1019,11 +1038,12 @@ exports.deleteCourse = async (req, res) => {
         for (const item of lesson.items || []) {
           const vUrl = item.video?.videoUrl || item.video?.url || item.video?.fileUrl || item.fileUrl || '';
           const mAssetId = item.video?.muxAssetId || '';
+          const cldPublicId = item.video?.cloudinaryPublicId || '';
           if (mAssetId && !mAssetId.startsWith('mock_') && !mAssetId.startsWith('mux_mock_') && !mAssetId.startsWith('local_') && !mAssetId.includes('/')) {
             deleteMuxAsset(mAssetId).catch(() => { });
           }
-          if (vUrl && vUrl.includes('cloudinary.com')) {
-            deleteCloudinaryAsset(vUrl, 'video').catch(() => { });
+          if (cldPublicId || (vUrl && vUrl.includes('cloudinary.com'))) {
+            deleteCloudinaryAsset(cldPublicId || vUrl, 'video', { deliveryType: item.video?.deliveryType || 'authenticated' }).catch(() => { });
           } else if (vUrl && vUrl.includes('/uploads/videos/')) {
             try {
               const vidPath = path.join(__dirname, '../uploads/videos', path.basename(vUrl.split(/[?#]/)[0]));
@@ -2745,10 +2765,11 @@ const getVideoDetailsForLesson = (course, targetIdentifier, explicitLessonId = n
   const itemType = (matchedItem?.type || '').toLowerCase();
   const lessonType = (matchedLesson?.type || '').toLowerCase();
   const rawVideoUrl = matchedItem?.video?.videoUrl || matchedLesson?.video?.videoUrl || matchedLesson?.videoUrl || '';
-  const rawMuxId = matchedItem?.video?.muxPlaybackId || matchedLesson?.video?.muxPlaybackId || '';
+  const rawMuxId = matchedItem?.video?.muxSignedPlaybackId || matchedItem?.video?.muxPlaybackId || matchedLesson?.video?.muxPlaybackId || '';
   const hasPlayableVideo = Boolean(
     (typeof rawVideoUrl === 'string' && rawVideoUrl.trim().length > 0) ||
     (typeof rawMuxId === 'string' && rawMuxId.trim().length > 0) ||
+    (typeof matchedItem?.video?.cloudinaryPublicId === 'string' && matchedItem.video.cloudinaryPublicId.trim().length > 0) ||
     (typeof matchedItem?.video?.cloudinaryUrl === 'string' && matchedItem.video.cloudinaryUrl.trim().length > 0)
   );
 
@@ -3196,7 +3217,7 @@ exports.getLessonContent = async (req, res) => {
           lesObj.items = rawItems
             .filter((i) => isCoursePublished || i.state === 'published' || i.status === 'published')
             .map((item) => {
-              const normalized = normalizeVideoContentItem(item);
+              const normalized = normalizeVideoContentItem(item, { courseId: course._id, lessonId: lesObj._id });
               if (normalized.quiz && typeof normalized.quiz === 'object') {
                 const qCount = Array.isArray(normalized.quiz.questions) ? normalized.quiz.questions.length : (normalized.quiz.questionCount || 0);
                 normalized.quiz = { ...normalized.quiz, questionCount: qCount };
@@ -3230,8 +3251,144 @@ exports.getLessonContent = async (req, res) => {
       lesson: targetLesson
     });
   } catch (error) {
-    console.error('getLessonContent error:', error);
+    console.error('getLessonContent error:', redactVideoSecrets(error.message));
     return res.status(500).json({ success: false, message: 'Server error loading lesson content.' });
+  }
+};
+
+// ─── Helper: Verify video access for learner (enrolled), instructor (owner), or admin ───
+const verifyVideoAccessForUser = async (courseId, user) => {
+  if (!user || !mongoose.Types.ObjectId.isValid(courseId)) {
+    return { allowed: false, status: 400, message: 'Invalid course ID format.' };
+  }
+
+  const course = await Course.findById(courseId)
+    .select('instructorId status state modules._id modules.state modules.status modules.lessons._id modules.lessons.state modules.lessons.status modules.lessons.items')
+    .lean();
+
+  if (!course) {
+    return { allowed: false, status: 404, message: 'Course not found.' };
+  }
+
+  if (user.role === 'admin') {
+    return { allowed: true, course, role: 'admin' };
+  }
+
+  if (user.role === 'instructor') {
+    if (String(course.instructorId) === String(user.id)) {
+      return { allowed: true, course, role: 'instructor' };
+    }
+    return { allowed: false, status: 403, message: 'Forbidden. You do not own this course.' };
+  }
+
+  if (user.role === 'learner') {
+    const enrolment = await Enrolment.findOne({ learnerId: user.id, courseId }).select('_id').lean();
+    if (!enrolment) {
+      return { allowed: false, status: 403, code: 'NOT_ENROLLED', message: 'Enrollment required.' };
+    }
+    return { allowed: true, course, role: 'learner' };
+  }
+
+  return { allowed: false, status: 403, message: 'Access denied.' };
+};
+
+// (Signed playback-token endpoint reverted in favor of server-side opaque reverse proxy under /video/*)
+
+// ─── GET /api/courses/:courseId/videos/:itemId/stream ───
+// Authenticated local fallback video streaming endpoint with HTTP Range (206) support.
+exports.streamProtectedLocalVideo = async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+
+  try {
+    const { courseId, itemId } = req.params;
+    const access = await verifyVideoAccessForUser(courseId, req.user);
+    if (!access.allowed) {
+      return res.status(access.status).json({
+        success: false,
+        ...(access.code ? { code: access.code } : {}),
+        message: access.message
+      });
+    }
+
+    const { course, role } = access;
+    let targetItem = null;
+    for (const mod of (course.modules || [])) {
+      for (const les of (mod.lessons || [])) {
+        const found = (les.items || []).find((i) => String(i._id) === String(itemId));
+        if (found) {
+          targetItem = found;
+          break;
+        }
+      }
+      if (targetItem) break;
+    }
+
+    if (!targetItem || String(targetItem.type || '').toLowerCase() !== 'video') {
+      return res.status(404).json({ success: false, message: 'Video not found.' });
+    }
+
+    const isCoursePublished = ['published', 'completed'].includes(course.status) || ['published', 'completed'].includes(course.state);
+    if (role === 'learner' && !isCoursePublished && targetItem.state !== 'published' && targetItem.status !== 'published') {
+      return res.status(403).json({ success: false, message: 'This video is not published.' });
+    }
+
+    const v = targetItem.video || {};
+    const rawCandidate = (v.fileName || targetItem.fileName || v.videoUrl || v.url || v.fileUrl || targetItem.fileUrl || '').trim();
+    const safeName = path.basename(rawCandidate.split(/[?#]/)[0]);
+    if (!safeName || safeName === '.' || safeName === '..') {
+      return res.status(404).json({ success: false, message: 'Local video file not found.' });
+    }
+
+    const videosDir = path.resolve(__dirname, '..', 'uploads', 'videos');
+    const resolvedPath = path.resolve(videosDir, safeName);
+    if (!resolvedPath.startsWith(videosDir + path.sep) || !fs.existsSync(resolvedPath)) {
+      return res.status(404).json({ success: false, message: 'Local video file not found.' });
+    }
+
+    const stat = fs.statSync(resolvedPath);
+    const fileSize = stat.size;
+    const ext = path.extname(resolvedPath).toLowerCase();
+    const mimeMap = {
+      '.mp4': 'video/mp4',
+      '.mov': 'video/quicktime',
+      '.webm': 'video/webm',
+      '.mkv': 'video/x-matroska',
+      '.avi': 'video/x-msvideo'
+    };
+    const contentType = mimeMap[ext] || 'video/mp4';
+    const range = req.headers.range;
+
+    if (range) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+      if (!match) {
+        res.setHeader('Content-Range', `bytes */${fileSize}`);
+        return res.status(416).end();
+      }
+      const start = match[1] ? parseInt(match[1], 10) : 0;
+      const end = match[2] ? parseInt(match[2], 10) : fileSize - 1;
+      if (isNaN(start) || isNaN(end) || start >= fileSize || end >= fileSize || start > end) {
+        res.setHeader('Content-Range', `bytes */${fileSize}`);
+        return res.status(416).end();
+      }
+      const chunkSize = (end - start) + 1;
+      res.writeHead(206, {
+        'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': chunkSize,
+        'Content-Type': contentType
+      });
+      fs.createReadStream(resolvedPath, { start, end }).pipe(res);
+    } else {
+      res.writeHead(200, {
+        'Accept-Ranges': 'bytes',
+        'Content-Length': fileSize,
+        'Content-Type': contentType
+      });
+      fs.createReadStream(resolvedPath).pipe(res);
+    }
+  } catch (error) {
+    console.error('streamProtectedLocalVideo error:', redactVideoSecrets(error.message));
+    return res.status(500).json({ success: false, message: 'Error streaming video.' });
   }
 };
 
@@ -4819,7 +4976,9 @@ exports.getCourseOverview = async (req, res) => {
       overview = { ...overviewDoc, certificate: certEnabled };
     }
 
-    const courseObj = course.toObject();
+    const courseObj = course.toObject ? course.toObject() : { ...course };
+    const reqBaseUrl = `${req.headers['x-forwarded-proto'] || req.protocol || 'http'}://${req.headers['x-forwarded-host'] || req.get('host') || 'localhost:5000'}`;
+    normalizeCourseVideosForPreview(courseObj, { reqBaseUrl, stripInternalIds: false });
     await attachResolvedInstructorToCourses([courseObj]);
 
     return res.status(200).json({ success: true, course: courseObj, overview, reviews });

@@ -13,6 +13,7 @@ const learnerController = require('../controller/learnerController');
 const quizController = require('../controller/quizController');
 const learnerAssessmentController = require('../controller/learnerAssessmentController');
 const notificationController = require('../controller/notificationController');
+const videoProxyController = require('../controller/videoProxyController');
 const {
   protect,
   requireLearner,
@@ -89,6 +90,15 @@ router.get('/learner/my-enrolments', protect, requireLearner, courseController.g
 router.get('/:courseId/overview-bundle', protect, requireLearner, courseController.getCourseOverviewBundle);
 router.get('/:courseId/learning', protect, requireLearner, courseController.getEnrolledCourseLearning);
 router.get('/:courseId/lessons/:lessonId/content', protect, requireLearner, courseController.getLessonContent);
+// Opaque reverse-proxy video endpoints (auth + enrollment/ownership checked on every request)
+router.post('/:courseId/lessons/:lessonId/video/session', videoProxyController.createVideoPlaybackSession);
+router.delete('/:courseId/lessons/:lessonId/video/session', videoProxyController.revokeVideoPlaybackSession);
+router.get('/:courseId/lessons/:lessonId/video/master.m3u8', videoProxyController.proxyMasterManifest);
+router.get('/:courseId/lessons/:lessonId/video/playlist', videoProxyController.proxyVariantPlaylist);
+router.get('/:courseId/lessons/:lessonId/video/seg', videoProxyController.proxySegment);
+router.get('/:courseId/lessons/:lessonId/video/file.mp4', videoProxyController.proxyVideoFile);
+router.get('/:courseId/lessons/:lessonId/video/thumbnail', videoProxyController.proxyThumbnail);
+router.get('/:courseId/videos/:itemId/stream', protect, courseController.streamProtectedLocalVideo);
 router.get('/:courseId/progress', protect, requireLearner, courseController.getCourseProgress);
 router.post('/:courseId/progress', protect, requireLearner, courseController.updateLessonProgress);
 router.post('/progress', protect, requireLearner, courseController.updateLessonProgress);

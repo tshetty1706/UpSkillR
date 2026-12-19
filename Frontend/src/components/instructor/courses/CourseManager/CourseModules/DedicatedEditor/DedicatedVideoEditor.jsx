@@ -64,41 +64,37 @@ export const DedicatedVideoEditor = ({
   const [allowFreePreview, setAllowFreePreview] = useState(() => Boolean(vidMeta.allowFreePreview));
   const [addToLessonNotes, setAddToLessonNotes] = useState(() => Boolean(vidMeta.addToLessonNotes));
 
-  // Video media state
-  const [muxAssetId, setMuxAssetId] = useState(() => vidMeta.muxAssetId || '');
-  const [muxPlaybackId, setMuxPlaybackId] = useState(() => vidMeta.muxPlaybackId || '');
-  const [externalUrl, setExternalUrl] = useState(() => vidMeta.videoUrl || vidMeta.url || vidMeta.fileUrl || '');
+  // Video media state (opaque proxy URLs + encrypted uploadTicket; never exposes provider IDs or URLs)
+  const backendOrigin = String(apiBase || '').replace(/\/api\/?$/, '');
+  const toFullProxyUrl = (u) => {
+    const trimmed = String(u || '').trim();
+    return trimmed.startsWith('/api/') ? `${backendOrigin}${trimmed}` : trimmed;
+  };
+  const [uploadTicket, setUploadTicket] = useState(() => vidMeta.uploadTicket || '');
+  const [signedHlsUrl, setSignedHlsUrl] = useState(() => toFullProxyUrl(vidMeta.hlsUrl || ''));
+  const [signedMp4Url, setSignedMp4Url] = useState(() => toFullProxyUrl(vidMeta.mp4Url || ''));
+  const [externalUrl, setExternalUrl] = useState(() => toFullProxyUrl(vidMeta.videoUrl || vidMeta.url || vidMeta.fileUrl || ''));
   const [duration, setDuration] = useState(() => Number(vidMeta.duration || vidMeta.durationSeconds) || 564); // 9m 24s default
   const [fileName, setFileName] = useState(() => vidMeta.fileName || 'lecture-video.mp4');
   const [fileSizeDisplay, setFileSizeDisplay] = useState(() => vidMeta.fileSize || '142.4 MB • Uploaded');
   const [thumbnailUrl, setThumbnailUrl] = useState(() => {
-    if (vidMeta.thumbnailUrl && !vidMeta.thumbnailUrl.startsWith('blob:') && !vidMeta.thumbnailUrl.includes('unsplash.com')) {
+    if (vidMeta.thumbnailUrl && vidMeta.thumbnailUrl.startsWith('data:image/')) {
       return vidMeta.thumbnailUrl;
     }
-    if (vidMeta.thumbnails && Array.isArray(vidMeta.thumbnails) && vidMeta.thumbnails[0] && !vidMeta.thumbnails[0].startsWith('blob:') && !vidMeta.thumbnails[0].includes('unsplash.com')) {
+    if (vidMeta.thumbnails && Array.isArray(vidMeta.thumbnails) && vidMeta.thumbnails[0] && String(vidMeta.thumbnails[0]).startsWith('data:image/')) {
       return vidMeta.thumbnails[0];
-    }
-    if (vidMeta.muxPlaybackId && !vidMeta.muxPlaybackId.startsWith('mock_') && !vidMeta.muxPlaybackId.startsWith('stream_')) {
-      return `https://image.mux.com/${vidMeta.muxPlaybackId}/thumbnail.jpg?time=2`;
     }
     return '';
   });
 
-  // Thumbnail options (accepting 3 extracted real frames)
+  // Thumbnail options (inline extracted frames only)
   const [thumbnailOptions, setThumbnailOptions] = useState(() => {
     if (vidMeta.thumbnails && Array.isArray(vidMeta.thumbnails) && vidMeta.thumbnails.length > 0) {
-      const valid = vidMeta.thumbnails.filter((u) => u && !u.startsWith('blob:') && !u.includes('unsplash.com'));
+      const valid = vidMeta.thumbnails.filter((u) => u && String(u).startsWith('data:image/'));
       if (valid.length > 0) return valid;
     }
-    if (vidMeta.thumbnailUrl && !vidMeta.thumbnailUrl.startsWith('blob:') && !vidMeta.thumbnailUrl.includes('unsplash.com')) {
+    if (vidMeta.thumbnailUrl && String(vidMeta.thumbnailUrl).startsWith('data:image/')) {
       return [vidMeta.thumbnailUrl];
-    }
-    if (vidMeta.muxPlaybackId && !vidMeta.muxPlaybackId.startsWith('mock_') && !vidMeta.muxPlaybackId.startsWith('stream_')) {
-      return [
-        `https://image.mux.com/${vidMeta.muxPlaybackId}/thumbnail.jpg?time=2`,
-        `https://image.mux.com/${vidMeta.muxPlaybackId}/thumbnail.jpg?time=15`,
-        `https://image.mux.com/${vidMeta.muxPlaybackId}/thumbnail.jpg?time=30`
-      ];
     }
     return [];
   });
@@ -446,6 +442,9 @@ export const DedicatedVideoEditor = ({
         body: JSON.stringify({ type: 'video' })
       });
       const credData = await credRes.json();
+      if (!credRes.ok || !credData.success) {
+        throw new Error(credData.message || 'Video upload is currently unavailable.');
+      }
 
       if (credData.uploadUrl) {
         setUploadProgress(25);
@@ -485,22 +484,14 @@ export const DedicatedVideoEditor = ({
               headers: authHeaders
             });
             const statusData = await statusRes.json();
-            if (statusData.status === 'ready' && statusData.playbackId) {
-              setMuxAssetId(statusData.assetId);
-              setMuxPlaybackId(statusData.playbackId);
-              setExternalUrl(`https://stream.mux.com/${statusData.playbackId}.m3u8`);
+            if (statusData.status === 'ready' && (statusData.uploadTicket || statusData.hasVideo)) {
+              setUploadTicket(statusData.uploadTicket || '');
               const finalDur = statusData.duration || clientDuration || 564;
               setDuration(finalDur);
-              setThumbnailUrl(`https://image.mux.com/${statusData.playbackId}/thumbnail.jpg?time=2`);
-              setThumbnailOptions([
-                `https://image.mux.com/${statusData.playbackId}/thumbnail.jpg?time=2`,
-                `https://image.mux.com/${statusData.playbackId}/thumbnail.jpg?time=15`,
-                `https://image.mux.com/${statusData.playbackId}/thumbnail.jpg?time=30`
-              ]);
               isReady = true;
               break;
             } else if (statusData.status === 'failed') {
-              throw new Error(statusData.message || 'Mux video processing failed.');
+              throw new Error(statusData.message || 'Video processing failed.');
             }
           } catch (pErr) {
             console.warn('Poll attempt:', pollAttempts, pErr);
@@ -508,15 +499,13 @@ export const DedicatedVideoEditor = ({
         }
 
         if (!isReady) {
-          setMuxAssetId(credData.assetId || credData.uploadId);
-          setMuxPlaybackId('');
-          setExternalUrl('');
+          setUploadTicket('');
           toast?.info?.('Video uploaded! Encoding will finish in background.');
         } else {
           toast?.success?.('Video processed and ready for streaming!');
         }
       } else {
-        // Direct server-side upload fallback to persistent storage
+        // Direct server-side upload fallback to authenticated Cloudinary or protected local storage
         setUploadProgress(40);
         setUploadStatusText('Uploading video to persistent storage...');
 
@@ -532,10 +521,11 @@ export const DedicatedVideoEditor = ({
         });
 
         const uploadDirectData = await uploadDirectRes.json();
-        if (uploadDirectRes.ok && uploadDirectData.success && uploadDirectData.url) {
-          setExternalUrl(uploadDirectData.url);
-          setMuxAssetId(uploadDirectData.assetId || `local_${Date.now()}`);
-          setMuxPlaybackId('');
+        if (uploadDirectRes.ok && uploadDirectData.success) {
+          setUploadTicket(uploadDirectData.uploadTicket || '');
+          if (uploadDirectData.fileName) {
+            setFileName(uploadDirectData.fileName);
+          }
           setThumbnailOptions([]);
           setThumbnailUrl('');
           if (clientDuration > 0) {
@@ -606,14 +596,10 @@ export const DedicatedVideoEditor = ({
       const token = sessionStorage.getItem('upskillr_token');
       const authHeaders = token ? { Authorization: `Bearer ${token}` } : getAuthHeader();
 
-      const isBlob = typeof externalUrl === 'string' && externalUrl.startsWith('blob:');
-      const resolvedVideoUrl = (!isBlob && externalUrl)
-        ? externalUrl
-        : (muxPlaybackId ? `https://stream.mux.com/${muxPlaybackId}.m3u8` : '');
-      const resolvedMp4Url = muxPlaybackId ? `https://stream.mux.com/${muxPlaybackId}/capped-1080p.mp4` : resolvedVideoUrl;
-      const cleanThumbnail = (thumbnailUrl && !thumbnailUrl.startsWith('blob:'))
+      const cleanThumbnail = (thumbnailUrl && !thumbnailUrl.startsWith('blob:') && !thumbnailUrl.includes('image.mux.com') && !thumbnailUrl.includes('/video/thumbnail'))
         ? thumbnailUrl
-        : (muxPlaybackId ? `https://image.mux.com/${muxPlaybackId}/thumbnail.jpg?time=2` : '');
+        : '';
+      const cleanThumbsList = (thumbnailOptions || []).filter((t) => t && String(t).startsWith('data:image/'));
 
       const payload = {
         title: title.trim(),
@@ -621,17 +607,12 @@ export const DedicatedVideoEditor = ({
         type: 'video',
         state: publicationStatus,
         video: {
-          muxAssetId: muxAssetId || '',
-          muxPlaybackId: muxPlaybackId || '',
-          videoUrl: resolvedVideoUrl,
-          url: resolvedVideoUrl,
-          fileUrl: resolvedVideoUrl,
-          mp4Url: resolvedMp4Url,
+          ...(uploadTicket ? { uploadTicket } : {}),
           duration: Number(duration) || 564,
           allowFreePreview: Boolean(allowFreePreview),
           addToLessonNotes: Boolean(addToLessonNotes),
           thumbnailUrl: cleanThumbnail,
-          thumbnails: thumbnailOptions || [],
+          thumbnails: cleanThumbsList,
           fileName: fileName || '',
           status: 'ready'
         }
@@ -687,46 +668,76 @@ export const DedicatedVideoEditor = ({
 
   const [useHlsFallback, setUseHlsFallback] = useState(false);
 
-  // Determine playable video stream source (prefer local blob/uploaded file)
-  const activeVideoSrc = (externalUrl && (externalUrl.startsWith('blob:') || (externalUrl.startsWith('http') && !externalUrl.includes('stream.mux.com'))))
+  // Determine playable video stream source from opaque backend proxy URLs (prefer HLS for hls.js)
+  const activeVideoSrc = (externalUrl && externalUrl.startsWith('blob:'))
     ? externalUrl
-    : (muxPlaybackId && !muxPlaybackId.startsWith('mock_') && !muxPlaybackId.startsWith('stream_') && !muxPlaybackId.startsWith('asset_') && !muxPlaybackId.startsWith('upload_'))
-      ? (useHlsFallback
-        ? `https://stream.mux.com/${muxPlaybackId}.m3u8`
-        : `https://stream.mux.com/${muxPlaybackId}/capped-1080p.mp4`)
-      : externalUrl || '';
+    : (useHlsFallback
+      ? (signedMp4Url || signedHlsUrl || externalUrl || '')
+      : (signedHlsUrl || signedMp4Url || externalUrl || ''));
 
   useEffect(() => {
     setUseHlsFallback(false);
-  }, [muxPlaybackId, externalUrl]);
+  }, [uploadTicket, externalUrl]);
 
   useEffect(() => {
     const videoEl = videoRef.current;
-    if (!videoEl || !activeVideoSrc || !activeVideoSrc.includes('.m3u8')) return;
-
-    if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
+    if (!videoEl || !activeVideoSrc) return;
+    if (activeVideoSrc.startsWith('blob:')) {
       videoEl.src = activeVideoSrc;
       return;
     }
 
     let cancelled = false;
     let hls = null;
-    import('hls.js')
-      .then(({ default: Hls }) => {
-        if (cancelled || !videoRef.current) return;
-        if (Hls.isSupported()) {
-          hls = new Hls();
-          hls.loadSource(activeVideoSrc);
-          hls.attachMedia(videoEl);
+    const isHls = activeVideoSrc.includes('.m3u8');
+
+    const loadViaSession = async () => {
+      if (!courseId || !activeLesson?._id || !itemId) return;
+      try {
+        const authHeaders = getAuthHeader ? getAuthHeader() : {};
+        const res = await fetch(
+          `${apiBase}/courses/${courseId}/lessons/${activeLesson._id}/video/session?itemId=${encodeURIComponent(itemId)}`,
+          { method: 'POST', credentials: 'include', headers: authHeaders }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!cancelled && videoRef.current && res.ok && data.success) {
+          videoRef.current.src = toFullProxyUrl(isHls ? (data.hlsUrl || data.mp4Url) : (data.mp4Url || data.hlsUrl));
         }
-      })
-      .catch(() => {});
+      } catch (_) {}
+    };
+
+    if (isHls) {
+      import('hls.js')
+        .then(({ default: Hls }) => {
+          if (cancelled || !videoRef.current) return;
+          if (Hls.isSupported()) {
+            hls = new Hls({
+              xhrSetup: (xhr, url) => {
+                if (!backendOrigin || url.startsWith(backendOrigin) || url.startsWith('/api/')) {
+                  const authHeaders = getAuthHeader ? getAuthHeader() : {};
+                  if (authHeaders?.Authorization) {
+                    xhr.setRequestHeader('Authorization', authHeaders.Authorization);
+                  }
+                  xhr.withCredentials = true;
+                }
+              }
+            });
+            hls.loadSource(activeVideoSrc);
+            hls.attachMedia(videoEl);
+          } else if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
+            loadViaSession();
+          }
+        })
+        .catch(() => {});
+    } else if (activeVideoSrc.includes('/video/file.mp4')) {
+      loadViaSession();
+    }
 
     return () => {
       cancelled = true;
       if (hls) hls.destroy();
     };
-  }, [activeVideoSrc]);
+  }, [activeVideoSrc, apiBase, backendOrigin, courseId, activeLesson?._id, itemId, getAuthHeader]);
 
   // Ruler tick intervals
   const totalDuration = duration || 564;
@@ -1324,7 +1335,7 @@ export const DedicatedVideoEditor = ({
                 <CheckCircle2 size={20} className="dve-success-icon" />
                 <div className="dve-success-text-group">
                   <h4 className="dve-success-title">
-                    {muxPlaybackId || externalUrl ? 'Video processed successfully' : 'Video ready'}
+                    {uploadTicket || externalUrl ? 'Video processed successfully' : 'Video ready'}
                   </h4>
                   <p className="dve-success-meta">
                     Duration: {formatSecondsLong(duration)} | Resolution: 1080p (Full HD)
