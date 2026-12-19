@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { AlertTriangle, ExternalLink, Loader2 } from 'lucide-react';
 import { API_BASE } from '../../../config/api';
 import { emitSyncEvent, useSyncEvent } from '../../../utils/syncEvents';
+import './InstructorIssuesView.css';
 
 const STATUS_PRIORITY = {
   Pending: 0,
@@ -101,99 +102,79 @@ export function InstructorIssuesView({ onIssuesRead }) {
   };
 
   return (
-    <div style={{ width: '100%' }}>
-      <div style={{ marginBottom: '24px' }}>
-        <h1 style={{ fontSize: '24px', fontWeight: 700, margin: 0 }}>Issues</h1>
-        <p style={{ margin: '6px 0 0', opacity: 0.75, fontSize: '14px' }}>
+    <div className="instructor-issues-page">
+      <div className="instructor-issues-header">
+        <h1 className="instructor-issues-title">Issues</h1>
+        <p className="instructor-issues-subtitle">
           Review and resolve learner-reported issues across your courses.
         </p>
       </div>
 
       {error && (
-        <div style={{ padding: '12px 16px', borderRadius: '10px', background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.35)', color: '#f87171', marginBottom: '16px' }}>
+        <div className="instructor-issues-error">
           {error}
         </div>
       )}
 
       {loading ? (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '32px 0', opacity: 0.8 }}>
+        <div className="instructor-issues-loading">
           <Loader2 size={18} className="animate-spin" />
           <span>Loading issues...</span>
         </div>
       ) : issues.length === 0 ? (
-        <div style={{ padding: '40px 24px', textAlign: 'center', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.02)' }}>
+        <div className="instructor-issues-empty">
           <AlertTriangle size={28} style={{ margin: '0 auto 10px', opacity: 0.6 }} />
-          <h3 style={{ margin: '0 0 6px', fontSize: '16px' }}>No issues reported</h3>
-          <p style={{ margin: 0, opacity: 0.7, fontSize: '13.5px' }}>
+          <h3>No issues reported</h3>
+          <p>
             Issues reported by learners in your courses will appear here.
           </p>
         </div>
       ) : (
-        <div style={{ borderRadius: '14px', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.02)', overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '14px' }}>
+        <div className="instructor-issues-table-wrap">
+          <table className="instructor-issues-table">
             <thead>
-              <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', background: 'rgba(10, 79, 37, 0.2)' }}>
-                <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.06em', opacity: 0.85 }}>Issue Name</th>
-                <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.06em', opacity: 0.85 }}>Course Name</th>
-                <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.06em', opacity: 0.85 }}>Progress</th>
-                <th style={{ padding: '14px 16px', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.06em', opacity: 0.85, textAlign: 'right' }}>Actions</th>
+              <tr>
+                <th>Issue Name</th>
+                <th>Course Name</th>
+                <th>Progress</th>
+                <th className="actions-col">Actions</th>
               </tr>
             </thead>
             <tbody>
               {issues.map((issue) => {
                 const courseId = issue.courseId?._id || issue.courseId;
                 return (
-                  <tr key={issue._id} style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-                    <td style={{ padding: '16px', verticalAlign: 'middle' }}>
-                      <div style={{ fontWeight: 600 }}>
+                  <tr key={issue._id}>
+                    <td>
+                      <div className="instructor-issue-title">
                         {issue.itemTitle || (issue.itemType === 'assessment' ? 'Assessment Issue' : 'Quiz Issue')}
                       </div>
-                      <div style={{ fontSize: '12.5px', opacity: 0.7, marginTop: '3px', maxWidth: '340px' }}>
+                      <div className="instructor-issue-desc">
                         {issue.description}
                       </div>
                     </td>
-                    <td style={{ padding: '16px', verticalAlign: 'middle', opacity: 0.9 }}>
+                    <td>
                       {issue.courseId?.title || 'Course'}
                     </td>
-                    <td style={{ padding: '16px', verticalAlign: 'middle' }}>
+                    <td>
                       <select
+                        className="instructor-issue-select"
                         value={issue.status}
                         disabled={updatingId === issue._id}
                         onChange={(e) => handleStatusChange(issue._id, e.target.value)}
                         aria-label={`Update progress for ${issue.itemTitle || 'issue'}`}
-                        style={{
-                          padding: '7px 12px',
-                          borderRadius: '8px',
-                          border: '1px solid rgba(255,255,255,0.15)',
-                          background: '#0d1411',
-                          color: '#f3f6f4',
-                          fontSize: '13px',
-                          cursor: updatingId === issue._id ? 'not-allowed' : 'pointer'
-                        }}
                       >
                         <option value="Pending">Pending</option>
                         <option value="In Progress">In Progress</option>
                         <option value="Completed">Completed</option>
                       </select>
                     </td>
-                    <td style={{ padding: '16px', verticalAlign: 'middle', textAlign: 'right' }}>
+                    <td className="actions-col">
                       <button
                         type="button"
+                        className="instructor-issue-view-btn"
                         onClick={() => handleViewCourse(courseId)}
                         disabled={!courseId}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                          padding: '7px 14px',
-                          borderRadius: '8px',
-                          border: 'none',
-                          background: '#0A4F25',
-                          color: '#fff',
-                          fontSize: '12.5px',
-                          fontWeight: 600,
-                          cursor: courseId ? 'pointer' : 'not-allowed'
-                        }}
                       >
                         <span>View Course</span>
                         <ExternalLink size={13} />

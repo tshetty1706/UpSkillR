@@ -427,6 +427,13 @@ export function AdminDashboard({ user, onLogout }) {
 
   return (
     <div className="admin-shell">
+      {sidebarOpen && (
+        <div
+          className="admin-sidebar-backdrop"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
       <aside className={`admin-sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div>
           <div className="admin-brand">
@@ -437,6 +444,14 @@ export function AdminDashboard({ user, onLogout }) {
               <div className="admin-brand-title">UpSkillR</div>
               <div className="admin-brand-sub upskillr-role-chip">ADMIN WORKSPACE</div>
             </div>
+            <button
+              type="button"
+              className="admin-sidebar-close-btn"
+              onClick={() => setSidebarOpen(false)}
+              aria-label="Close sidebar"
+            >
+              <X size={18} />
+            </button>
           </div>
 
           <div className="admin-nav-label">WORKSPACE</div>

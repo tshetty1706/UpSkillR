@@ -562,7 +562,7 @@ const attachResolvedInstructorToCourses = async (courses) => {
       { _id: { $in: [...objectIds, ...appIdsFromInstructors] } }
     ]
   })
-    .select('instructorId fullName email avatar designation bio isVerified')
+    .select('instructorId fullName email avatar designation professionalInfo.currentRole personalInfo.professionalTitle bio isVerified')
     .lean();
 
   const appByInstructorId = new Map();
@@ -581,7 +581,7 @@ const attachResolvedInstructorToCourses = async (courses) => {
       fullName: app?.fullName || inst.fullName || '',
       email: app?.email || inst.email || '',
       avatar: app?.avatar || inst.avatar || '',
-      designation: app?.designation || inst.designation || '',
+      designation: app?.designation || app?.professionalInfo?.currentRole || app?.personalInfo?.professionalTitle || inst.designation || '',
       bio: app?.bio || inst.bio || '',
       isVerified: inst.isVerified ?? app?.isVerified ?? false
     });
@@ -597,7 +597,7 @@ const attachResolvedInstructorToCourses = async (courses) => {
         fullName: app.fullName || '',
         email: app.email || '',
         avatar: app.avatar || '',
-        designation: app.designation || '',
+        designation: app.designation || app.professionalInfo?.currentRole || app.personalInfo?.professionalTitle || '',
         bio: app.bio || '',
         isVerified: app.isVerified ?? false
       });
@@ -789,6 +789,7 @@ exports.getCourseById = async (req, res) => {
     const enrolCount = await Enrolment.countDocuments({ courseId: course._id });
     const courseObj = course.toObject ? course.toObject() : { ...course };
     courseObj.learnersCount = enrolCount;
+  await attachResolvedInstructorToCourses([courseObj]);
     courseObj.moduleCount = (courseObj.modules || []).length;
     courseObj.modulesCount = (courseObj.modules || []).length;
     await attachResolvedInstructorToCourses([courseObj]);
@@ -811,7 +812,6 @@ exports.getPublicCourseById = async (req, res) => {
     const [course, enrolCount] = await Promise.all([
       Course.findOne({ _id: id, status: { $in: ['published', 'completed'] } })
         .select('-modules.lessons.items.markdownContent -modules.lessons.items.content -modules.lessons.items.bodyMarkdown -modules.lessons.items.quiz.questions -notes -courseAssessments.questions')
-        .populate('instructorId', 'fullName avatar designation bio')
         .lean(),
       Enrolment.countDocuments({ courseId: id })
     ]);
@@ -822,6 +822,7 @@ exports.getPublicCourseById = async (req, res) => {
 
     const courseObj = await resolveInstructorAvatarForCourse(sanitizeCourseForPublicOverview(course));
     courseObj.learnersCount = enrolCount;
+  await attachResolvedInstructorToCourses([courseObj]);
     await attachResolvedInstructorToCourses([courseObj]);
 
     res.set('Cache-Control', 'public, max-age=45, stale-while-revalidate=90');
@@ -2139,7 +2140,6 @@ exports.getPublishedCourses = async (req, res) => {
     const [courses, moduleCounts, enrolmentsGrouped, reviewsGrouped] = await Promise.all([
       Course.find(filter)
         .select('title category skillLevel language price description shortDescription certificate thumbnail instructorId instructorName rating reviewCount overviewViews status courseAssessments createdAt updatedAt')
-        .populate('instructorId', 'fullName avatar designation bio')
         .sort({ createdAt: -1 })
         .lean(),
       Course.aggregate([
@@ -2191,6 +2191,31 @@ exports.getPublishedCourses = async (req, res) => {
       }
     });
 
+    // Batch-resolve live instructor details from InstructorApplication (avoids N+1 queries)
+    const InstructorApplication = require('../model/InstructorApplication');
+    const rawInstructorIds = [...new Set(
+      courses
+        .map((c) => (c.instructorId && typeof c.instructorId === 'object' ? c.instructorId._id : c.instructorId))
+        .filter((id) => id && mongoose.Types.ObjectId.isValid(id))
+        .map((id) => String(id))
+    )];
+    const instructorAppMap = new Map();
+    if (rawInstructorIds.length > 0) {
+      const objectIds = rawInstructorIds.map((id) => new mongoose.Types.ObjectId(id));
+      const apps = await InstructorApplication.find({
+        $or: [
+          { instructorId: { $in: objectIds } },
+          { _id: { $in: objectIds } }
+        ]
+      })
+        .select('_id instructorId fullName avatar designation professionalInfo.currentRole personalInfo.professionalTitle bio')
+        .lean();
+      apps.forEach((app) => {
+        if (app.instructorId) instructorAppMap.set(String(app.instructorId), app);
+        if (app._id) instructorAppMap.set(String(app._id), app);
+      });
+    }
+
     const courseList = courses.map((c) => {
       const idKey = c._id.toString();
       const mCount = moduleCountMap[idKey] || 0;
@@ -2200,28 +2225,27 @@ exports.getPublishedCourses = async (req, res) => {
       const revStats = reviewStatsMap[idKey];
       c.rating = revStats ? revStats.rating : null;
       c.reviewCount = revStats ? revStats.reviewCount : 0;
-      if (c.instructorId && typeof c.instructorId === 'object') {
-        const inst = c.instructorId;
-        c.instructorAvatar = inst.avatar;
-        c.instructorName = inst.fullName || c.instructorName;
-        c.instructorDesignation = inst.designation || inst.specialization || 'Software Engineer';
-        c.instructor = {
-          _id: inst._id,
-          name: inst.fullName || c.instructorName,
-          fullName: inst.fullName || c.instructorName,
-          avatar: inst.avatar,
-          designation: inst.designation || 'Software Engineer',
-          bio: inst.bio || ''
-        };
-      } else {
-        c.instructorDesignation = c.instructorDesignation || 'Software Engineer';
-        c.instructor = {
-          name: c.instructorName,
-          fullName: c.instructorName,
-          avatar: c.instructorAvatar || null,
-          designation: c.instructorDesignation
-        };
-      }
+
+      const inst = (c.instructorId && typeof c.instructorId === 'object') ? c.instructorId : null;
+      const instIdStr = inst?._id ? String(inst._id) : (c.instructorId ? String(c.instructorId) : null);
+      const appDoc = instIdStr ? instructorAppMap.get(instIdStr) : null;
+
+      const liveName = appDoc?.fullName || inst?.fullName || c.instructorName || 'UpSkillr Instructor';
+      const liveAvatar = appDoc?.avatar ?? inst?.avatar ?? c.instructorAvatar ?? null;
+      const liveDesignation = appDoc?.designation || appDoc?.professionalInfo?.currentRole || appDoc?.personalInfo?.professionalTitle || inst?.designation || inst?.specialization || c.instructorDesignation || 'Software Engineer';
+      const liveBio = appDoc?.bio || inst?.bio || '';
+
+      c.instructorAvatar = liveAvatar;
+      c.instructorName = liveName;
+      c.instructorDesignation = liveDesignation;
+      c.instructor = {
+        _id: inst?._id || appDoc?.instructorId || appDoc?._id || c.instructorId || undefined,
+        name: liveName,
+        fullName: liveName,
+        avatar: liveAvatar,
+        designation: liveDesignation,
+        bio: liveBio
+      };
 
       // Ensure normalized description
       c.description = c.description || c.shortDescription || c.fullDescription || '';
@@ -3048,7 +3072,6 @@ async function buildEnrolledCourseLearningPayload(courseId, learnerId, { include
     Enrolment.findOne({ learnerId, courseId }).lean(),
     Course.findById(courseId)
       .select(courseSelect)
-      .populate('instructorId', 'fullName avatar designation bio')
       .lean(),
     Enrolment.countDocuments({ courseId })
   ]);
@@ -3086,6 +3109,7 @@ async function buildEnrolledCourseLearningPayload(courseId, learnerId, { include
     })
   );
   courseObj.learnersCount = enrolCount;
+  await attachResolvedInstructorToCourses([courseObj]);
 
   const certEnabled = isCourseCertificateEnabled(course);
 
@@ -4616,7 +4640,7 @@ exports.getPublicCourseOverview = async (req, res) => {
     // Parallel fetch for all independent overview components + countDocuments instead of loading all Enrolments
     const [overviewDoc, instructorUser, totalEnrolments, questions, reviews] = await Promise.all([
       CourseOverview.findOne({ courseId: id }).lean(),
-      course.instructorId ? Instructor.findById(course.instructorId).select('fullName avatar profilePhoto bio headline email').lean() : null,
+      course.instructorId ? Instructor.findById(course.instructorId).select('applicationId fullName avatar profilePhoto bio headline email').lean() : null,
       Enrolment.countDocuments({ courseId: id }),
       CourseQuestion.find({ courseId: id })
         .sort({ createdAt: -1 })
@@ -4661,33 +4685,34 @@ exports.getPublicCourseOverview = async (req, res) => {
     }
 
     let appDoc = null;
-    if (course.instructorId && (!instructorUser || !(instructorUser.avatar || instructorUser.profilePhoto))) {
+    if (course.instructorId) {
       appDoc = await InstructorApplication.findOne({
         $or: [
           { _id: course.instructorId },
           { instructorId: course.instructorId },
+          ...(instructorUser?.applicationId ? [{ _id: instructorUser.applicationId }] : []),
           ...(instructorUser?.email ? [{ email: instructorUser.email }] : [])
         ]
       })
-        .select('fullName name profilePhoto avatar headline designation bio email')
+        .select('fullName name profilePhoto avatar headline designation professionalInfo.currentRole personalInfo.professionalTitle bio email')
         .lean();
     }
 
     let instructorProfile = null;
-    if (instructorUser || appDoc) {
+    if (appDoc || instructorUser) {
       const resolvedPhoto =
+        appDoc?.avatar ||
+        appDoc?.profilePhoto ||
         instructorUser?.avatar ||
         instructorUser?.profilePhoto ||
-        appDoc?.profilePhoto ||
-        appDoc?.avatar ||
         '';
       instructorProfile = {
-        name: instructorUser?.fullName || appDoc?.fullName || appDoc?.name || course.instructorName || 'UpSkillr Instructor',
+        name: appDoc?.fullName || appDoc?.name || instructorUser?.fullName || course.instructorName || 'UpSkillr Instructor',
         profilePhoto: resolvedPhoto,
         avatar: resolvedPhoto,
-        bio: instructorUser?.bio || appDoc?.bio || '',
-        headline: instructorUser?.headline || appDoc?.headline || appDoc?.designation || 'UpSkillr Instructor',
-        email: instructorUser?.email || appDoc?.email || ''
+        bio: appDoc?.bio || instructorUser?.bio || '',
+        headline: appDoc?.designation || appDoc?.professionalInfo?.currentRole || appDoc?.personalInfo?.professionalTitle || appDoc?.headline || instructorUser?.headline || 'UpSkillr Instructor',
+        email: appDoc?.email || instructorUser?.email || ''
       };
     }
 
@@ -4717,9 +4742,23 @@ exports.getPublicCourseOverview = async (req, res) => {
     });
 
     const courseObj = await resolveInstructorAvatarForCourse(sanitizeCourseForPublicOverview(course));
-    if (courseObj?.instructorAvatar && instructorProfile && !instructorProfile.avatar) {
-      instructorProfile.avatar = courseObj.instructorAvatar;
-      instructorProfile.profilePhoto = courseObj.instructorAvatar;
+    if (instructorProfile) {
+      if (instructorProfile.name) {
+        courseObj.instructorName = instructorProfile.name;
+      }
+      if (!courseObj.instructor) {
+        courseObj.instructor = {
+          fullName: instructorProfile.name,
+          avatar: instructorProfile.avatar,
+          designation: instructorProfile.headline,
+          bio: instructorProfile.bio,
+          email: instructorProfile.email
+        };
+      }
+      if (courseObj?.instructorAvatar && !instructorProfile.avatar) {
+        instructorProfile.avatar = courseObj.instructorAvatar;
+        instructorProfile.profilePhoto = courseObj.instructorAvatar;
+      }
     }
 
     const responsePayload = {

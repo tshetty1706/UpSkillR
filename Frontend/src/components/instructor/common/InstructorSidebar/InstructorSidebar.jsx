@@ -16,7 +16,9 @@ import {
   Moon,
   Home,
   MessageSquare,
-  Mail
+  Mail,
+  Menu,
+  X
 } from 'lucide-react';
 import { useTheme } from '../../../../context/ThemeContext';
 import './InstructorSidebar.css';
@@ -26,6 +28,7 @@ import { LogoutModal } from '../../../common/LogoutModal/LogoutModal';
 export const InstructorSidebar = ({ activeTab, setActiveTab, user, unreadAdminMessagesCount = 0, unreadInquiriesCount = 0, onLogout }) => {
   const { theme, toggleTheme, isDarkMode } = useTheme();
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const navSections = [
     {
       title: 'MAIN',
@@ -60,28 +63,63 @@ export const InstructorSidebar = ({ activeTab, setActiveTab, user, unreadAdminMe
   ];
 
   return (
-    <aside className="instructor-sidebar">
-      {/* Top Branding Badge */}
-      <div className="sidebar-header">
-        <a
-          href="/"
-          className="sidebar-brand"
-          onClick={(e) => {
-            e.preventDefault();
-            window.history.pushState({}, '', '/');
-            window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: '/' } }));
-          }}
-          style={{ textDecoration: 'none', cursor: 'pointer' }}
+    <>
+      {/* Mobile / Tablet Topbar */}
+      <div className="instructor-mobile-topbar">
+        <button
+          type="button"
+          className="instructor-mobile-menu-btn"
+          onClick={() => setMobileOpen(true)}
+          aria-label="Open navigation menu"
         >
-          <div className="sidebar-brand-icon">
-            <BookMarked size={20} />
-          </div>
-          <div className="sidebar-brand-info">
-            <span className="sidebar-brand-name">UpSkillr</span>
-            <span className="sidebar-brand-badge">Instructor Studio</span>
-          </div>
-        </a>
+          <Menu size={22} />
+        </button>
+        <div className="instructor-mobile-brand">
+          <BookMarked size={18} />
+          <span>Instructor Studio</span>
+        </div>
       </div>
+
+      {/* Backdrop for mobile/tablet drawer */}
+      {mobileOpen && (
+        <div
+          className="instructor-sidebar-backdrop"
+          onClick={() => setMobileOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      <aside className={`instructor-sidebar ${mobileOpen ? 'open' : ''}`}>
+        {/* Top Branding Badge */}
+        <div className="sidebar-header">
+          <a
+            href="/"
+            className="sidebar-brand"
+            onClick={(e) => {
+              e.preventDefault();
+              setMobileOpen(false);
+              window.history.pushState({}, '', '/');
+              window.dispatchEvent(new CustomEvent('upskillr_navigate', { detail: { path: '/' } }));
+            }}
+            style={{ textDecoration: 'none', cursor: 'pointer' }}
+          >
+            <div className="sidebar-brand-icon">
+              <BookMarked size={20} />
+            </div>
+            <div className="sidebar-brand-info">
+              <span className="sidebar-brand-name">UpSkillr</span>
+              <span className="sidebar-brand-badge">Instructor Studio</span>
+            </div>
+          </a>
+          <button
+            type="button"
+            className="instructor-sidebar-close-btn"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Close navigation menu"
+          >
+            <X size={20} />
+          </button>
+        </div>
 
       {/* Navigation Sections */}
       <nav className="sidebar-nav" aria-label="Instructor Navigation">
@@ -104,6 +142,7 @@ export const InstructorSidebar = ({ activeTab, setActiveTab, user, unreadAdminMe
                         } else {
                           setActiveTab(item.id);
                         }
+                        setMobileOpen(false);
                       }}
                     >
                       <IconComponent size={18} className="sidebar-btn-icon" />
@@ -145,7 +184,10 @@ export const InstructorSidebar = ({ activeTab, setActiveTab, user, unreadAdminMe
         <button
           type="button"
           className={`sidebar-user-card ${activeTab === 'profile' ? 'active' : ''}`}
-          onClick={() => setActiveTab('profile')}
+          onClick={() => {
+            setActiveTab('profile');
+            setMobileOpen(false);
+          }}
           title="Open Profile & Settings"
           aria-label="Open Profile & Settings"
         >
@@ -185,5 +227,6 @@ export const InstructorSidebar = ({ activeTab, setActiveTab, user, unreadAdminMe
         onConfirm={onLogout}
       />
     </aside>
+    </>
   );
 };

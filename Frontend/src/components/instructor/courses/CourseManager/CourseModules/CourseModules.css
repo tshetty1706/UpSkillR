@@ -92,13 +92,13 @@
 /* Navigation Cards Grid */
 .content-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   gap: 24px;
   margin-top: 8px;
 }
 
 .content-cards-grid.two-cards-grid {
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
   width: 100%;
 }
 
@@ -3321,6 +3321,15 @@
   .curriculum-hierarchy-sidebar.is-collapsed {
     width: 54px;
     min-width: 54px;
+  }
+
+  .curriculum-hierarchy-sidebar.is-closed {
+    width: 0;
+    min-width: 0;
+    padding: 0;
+    border-right: none;
+    overflow: hidden;
+    visibility: hidden;
   }
 
   .curriculum-main-editor-pane {
@@ -9018,6 +9027,15 @@
     min-width: 54px;
   }
 
+  .curriculum-hierarchy-sidebar.is-closed {
+    width: 0;
+    min-width: 0;
+    padding: 0;
+    border-right: none;
+    overflow: hidden;
+    visibility: hidden;
+  }
+
   .curriculum-main-editor-pane {
     padding: 20px 24px 36px;
   }
@@ -9058,7 +9076,7 @@
   }
 
   .curriculum-collapsed-dock {
-    display: none;
+    display: flex;
   }
 
   .curriculum-split-workspace {

@@ -294,7 +294,7 @@
    ══════════════════════════════════════════════════════════════════════════ */
 .dve-two-column-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(370px, 0.95fr);
+  grid-template-columns: minmax(0, 1.25fr) minmax(min(100%, 370px), 0.95fr);
   gap: 18px;
   align-items: stretch;
   width: 100%;

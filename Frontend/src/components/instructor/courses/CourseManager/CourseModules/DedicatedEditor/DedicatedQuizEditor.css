@@ -318,6 +318,9 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
   box-sizing: border-box;
 }
 
@@ -2038,7 +2041,7 @@
 
 @media (max-width: 1023px) {
   .dqe-layout-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
 

@@ -28,16 +28,16 @@
 
 
 @media (max-width: 1023px) {
+  .instructor-studio-body {
+    flex-direction: column;
+  }
+
   .workspace-container {
     padding: 0 24px;
   }
 }
 
 @media (max-width: 767px) {
-  .instructor-studio-body {
-    flex-direction: column;
-  }
-  
   .workspace-container {
     padding: 0 16px;
   }
@@ -49,5 +49,5 @@
 
 .instructor-main-workspace {
   min-width: 0;
-  overflow-x: hidden;
+  width: 100%;
 }

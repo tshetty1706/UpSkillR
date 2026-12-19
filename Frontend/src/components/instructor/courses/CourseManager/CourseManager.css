@@ -270,6 +270,7 @@
   padding: 6px;
   box-shadow: var(--shadow-sm);
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
 }
 
@@ -1077,7 +1078,7 @@
 /* What You'll Learn Outcomes Grid */
 .workspace-outcomes-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -1852,6 +1853,17 @@ input:checked + .slider-round:before {
 
   .workspace-preview-modal-backdrop {
     padding: 0.75rem;
+  }
+
+  .workspace-tab-btn {
+    padding: 0 14px;
+    font-size: 0.85rem;
+  }
+
+  .syllabus-toggle-all-btn {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
   }
 }
 
